@@ -143,13 +143,13 @@ namespace {
 
 static void DrawUITree(UI_Manager* ui_manager, UINodeIndex n)
 {
-    if (!n) return;
-    const uint32_t child_count = ui_manager->ChildCount(n);
+    const UINode* node = ui_manager->GetNode(n);
+    if (!node) return;
     const std::string label = ui_manager->NodeLabel(n);
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_DefaultOpen
                              | ImGuiTreeNodeFlags_SpanAvailWidth;
-    if (child_count == 0) flags |= ImGuiTreeNodeFlags_Leaf;
+    if (node->children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
     const bool selected = (g_sel.kind == SelKind::UINode && g_sel.ui_node == n);
     if (selected) flags |= ImGuiTreeNodeFlags_Selected;
 
@@ -159,8 +159,8 @@ static void DrawUITree(UI_Manager* ui_manager, UINodeIndex n)
         else { g_sel = Selection{}; g_sel.kind = SelKind::UINode; g_sel.ui_node = n; }
     }
     if (open) {
-        for (uint32_t i = 0; i < child_count; ++i)
-            DrawUITree(ui_manager, ui_manager->ChildAt(n, i));
+        for (size_t i = 0; i < node->children.size(); ++i)
+            DrawUITree(ui_manager, node->children[i]);
         ImGui::TreePop();
     }
 }

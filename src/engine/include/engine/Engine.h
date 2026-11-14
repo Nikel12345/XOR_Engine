@@ -104,6 +104,8 @@ public:
     void LoadUI();
     void SaveUI();
 
+    void TickFunc();
+
     void PrepareFunc(uint8_t idx);
 
     void UploadFunc(uint8_t slot);
@@ -150,6 +152,7 @@ private:
     void InitPasses();
 
     EngineSizeState size_state;
+    std::function<void()> game_iterate;
 
     // Рендер-поток стоит на всю загрузку сцены: компромисс «редактор читает живой ECS без замков»
     std::mutex scene_swap_mutex;

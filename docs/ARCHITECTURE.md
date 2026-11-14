@@ -94,7 +94,9 @@ XOR Engine — набор статических библиотек. Прило�
   не открывается.
 - **UI** — две независимые вещи под одним префиксом: `UI_ImGui` / `UI_Hierarchy` / `UI_Inspector` /
   `UI_AssetBrowser` / `UI_ComponentEditor` — редактор на ImGui; `UI_Manager` + `UI_DataModule` /
-  `UI_ClipDataModule` — UI приложения как ECS-энтити с flex-раскладкой Yoga; `UI_Markup` — разбор UI-файла (HTML + CSS).
+  `UI_ClipDataModule` — UI приложения как ECS-энтити с flex-раскладкой Yoga; `UI_Markup`, `UI_Style`,
+  `UI_Document` и `UI_Text` — функции без состояния, которыми он пользуется: разбор UI-файла
+  (HTML + CSS), свойства стиля, элементы документа и раскладка текста.
 
 Дальше — `BatchBuilder` (дерево батчей по рецептам), `DrawPopulation` (рецепты сущностей и
 раскладка PIB) и ядро цикла: `Engine.cpp`, `Engine_Frame.cpp`, `Engine_Scene.cpp`.

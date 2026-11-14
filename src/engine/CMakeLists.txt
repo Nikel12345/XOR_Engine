@@ -284,9 +284,13 @@ set(ENGINE_CORE_SRC
     src/EngineContext.cpp
     src/TextureLoader.cpp
     src/UI_Manager.cpp
-    src/UI_Manager_Load.cpp
-    src/UI_Manager_Interaction.cpp
+    src/UI_Manager_Build.cpp
+    src/UI_Manager_Emit.cpp
+    src/UI_Manager_Input.cpp
     src/UI_Markup.cpp
+    src/UI_Style.cpp
+    src/UI_Text.cpp
+    src/UI_Document.cpp
 )
 set(ENGINE_CORE_HDR
     include/engine/Engine.h
@@ -302,6 +306,11 @@ set(ENGINE_CORE_HDR
     include/engine/PCH_Engine.h
     include/engine/EngineContext.h
     include/engine/UI_Manager.h
+    include/engine/UI_Index.h
+    include/engine/UI_Style.h
+    include/engine/UI_Text.h
+    include/engine/UI_Node.h
+    include/engine/UI_Document.h
     include/engine/UI_Interaction.h
     include/engine/UI_Markup.h
 )
@@ -346,7 +355,7 @@ target_include_directories(Engine PUBLIC
 target_include_directories(Engine PRIVATE
     "${XOR_Engine_SOURCE_DIR}/external/SDL3_image/include"   # только TextureLoader.cpp
     "${XOR_Engine_SOURCE_DIR}/external/SDL3_ttf/include"     # только FontManager.cpp (растеризация глифов)
-    "${XOR_Engine_SOURCE_DIR}/external/yoga"                 # только UI_Manager.cpp (#include <yoga/...>)
+    "${XOR_Engine_SOURCE_DIR}/external/yoga"                 # только UI_Manager*.cpp и UI_Style.cpp (#include <yoga/...>)
 )
 
 # Свой PCH: PCH.h + imgui.h (8 из 38 TU зовут ImGui). Отдельный он не ради скорости, а по

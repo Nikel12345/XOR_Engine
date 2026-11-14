@@ -343,36 +343,10 @@ void EngineContext::RegisterSceneDestructor(const SceneName& scene_name, SceneDe
 	scene->destructors.push_back(std::move(destructor));
 }
 
-void EngineContext::ProcessUIClicks()
-{
-	std::vector<InputManager::MouseButtonEvent> events;
-	input_manager->DrainMouseButtonEvents(events);
-	for (const InputManager::MouseButtonEvent& event : events) {
-		if (event.button != SDL_BUTTON_LEFT) continue;
-		if (UI_ImGui::WantCaptureMouse()) {
-			ui_manager->CancelPress();
-			ui_manager->ClearFocus();
-		}
-		else if (event.down) ui_manager->PressAt(event.x, event.y, event.shift);
-		else ui_manager->ReleaseAt(event.x, event.y);
-	}
-}
-
-void EngineContext::ProcessUIInput()
-{
-	std::vector<UIInputEvent> events;
-	input_manager->DrainUIInputEvents(events);
-	if (UI_ImGui::WantCaptureMouse())
-		std::erase_if(events, [](const UIInputEvent& event) { return std::holds_alternative<UIWheelInput>(event); });
-	ui_manager->HandleInput(events);
-	ui_manager->UpdateScrollbars(this, input_manager->MouseX(), input_manager->MouseY());
-	input_manager->SetTextInputWanted(ui_manager->WantCaptureKeyboard());
-}
-
 bool EngineContext::WantCaptureMouse() const
 {
-	return UI_ImGui::WantCaptureMouse()
-		|| ui_manager->WantCaptureMouse(input_manager->MouseX(), input_manager->MouseY());
+	const InputSnapshot& input = input_manager->GetSDL_Input();
+	return UI_ImGui::WantCaptureMouse() || ui_manager->WantCaptureMouse(input.mouse_x, input.mouse_y);
 }
 
 bool EngineContext::WantCaptureKeyboard() const

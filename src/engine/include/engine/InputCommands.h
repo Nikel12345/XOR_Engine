@@ -7,7 +7,8 @@
 #include "ShaderTypes.h"
 #include "Aliases.h"
 #include "InputManager.h"
-#include "UI_Manager.h"
+#include "UI_Index.h"
+#include "UI_Style.h"
 
 template<CommandId Id> struct CommandPayload;
 template<CommandId Id> using CommandPayloadT = typename CommandPayload<Id>::type;

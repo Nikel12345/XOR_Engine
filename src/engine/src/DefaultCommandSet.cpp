@@ -100,7 +100,7 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 		[](EngineContext* ctx, const UINodeMaterialCmd& c)
 		{
 			if (UI_Manager* ui_manager = ctx->GetUIManager())
-				ui_manager->EditNodeMaterial(ctx, c.node, c.material);
+				ui_manager->EditNodeMaterial(c.node, c.material);
 		});
 
 	cmd::Register<CommandId::CreateEntity>(im,

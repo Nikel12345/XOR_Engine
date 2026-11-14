@@ -390,11 +390,8 @@ void Engine::InitPasses()
 
 void Engine::SetGameIterate(std::function<void()> cb)
 {
-	thread_controller->SetGameIterationCallback([this, game_iterate = std::move(cb)] {
-		engine_context->ProcessUIClicks();
-		engine_context->ProcessUIInput();
-		game_iterate();
-	});
+	game_iterate = std::move(cb);
+	thread_controller->SetGameIterationCallback([this] { TickFunc(); });
 }
 
 void Engine::UpdateTextInput()

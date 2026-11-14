@@ -57,15 +57,15 @@ namespace {
     {
         static UINodeIndex edited_node;
         static UIStyle       edited;
-        UIStyle style;
-        if (edited_node == n)                 style = edited;
-        else if (!ui_manager->GetNodeStyle(n, style)) return;
+        const UINode* node = ui_manager->GetNode(n);
+        if (!node) return;
+        UIStyle style = edited_node == n ? edited : node->style;
 
-        float layout_w = 0.0f, layout_h = 0.0f;
-        ui_manager->GetNodeLayoutSize(n, layout_w, layout_h);
+        const float layout_w = node->emitted ? node->layout_width  : 0.0f;
+        const float layout_h = node->emitted ? node->layout_height : 0.0f;
 
         // Значение связанного свойства решает переменная: литерал из инспектора оборвал бы связь.
-        const uint32_t bound = ui_manager->BoundProperties(n);
+        const uint32_t bound = node->bound_properties;
         auto bits = [](auto... properties) { return (UIPropertyBit(properties) | ...); };
         auto begin_locked = [bound](uint32_t property_bits) { ImGui::BeginDisabled((bound & property_bits) != 0); };
 
@@ -178,7 +178,7 @@ namespace {
         ImGui::EndDisabled();
         edges_row("Margin T R B L", style.margin, false,
                   bits(UIProperty::MarginTop, UIProperty::MarginRight, UIProperty::MarginBottom, UIProperty::MarginLeft));
-        if (!ui_manager->IsTextNode(n)) {
+        if (!node->TextData()) {
             edges_row("Padding T R B L", style.padding, true,
                       bits(UIProperty::PaddingTop, UIProperty::PaddingRight, UIProperty::PaddingBottom, UIProperty::PaddingLeft));
             begin_locked(bits(UIProperty::Gap));
@@ -208,17 +208,18 @@ namespace {
         MaterialManager* mm = ctx->GetMaterialManager();
         ObjectManager*   om = ctx->GetObjectManager();
         SceneData*    scene = om->GetActiveScene();
+        const UINode* node = ui_manager->GetNode(n);
+        if (!node) return;
         std::string current;
-        Entity e;
-        if (scene && ui_manager->GetNodeEntity(n, e) && om->Has<Renderable>(scene, e)) {
-            SoAElement<Renderable> rend = om->GetComponent<Renderable>(scene, e);
+        if (scene && node->has_entity && om->Has<Renderable>(scene, node->entity)) {
+            SoAElement<Renderable> rend = om->GetComponent<Renderable>(scene, node->entity);
             const std::vector<MaterialSlot>& parts = rend.container().materials[rend.i()];
             if (!parts.empty()) current = mm->MaterialNameOf(parts[0].per_lod[0]);
         }
 
-        ImGui::BeginDisabled((ui_manager->BoundProperties(n) & UIPropertyBit(UIProperty::Material)) != 0);
+        ImGui::BeginDisabled((node->bound_properties & UIPropertyBit(UIProperty::Material)) != 0);
         if (ImGui::BeginCombo("Material", current.empty() ? "(none)" : current.c_str())) {
-            if (!ui_manager->IsTextNode(n) && ImGui::Selectable("(none)", current.empty()))
+            if (!node->TextData() && ImGui::Selectable("(none)", current.empty()))
                 cmd::Push<CommandId::SetUINodeMaterial>(ctx->GetInputManager(), n, std::string{});
             const MaterialRegistry& mreg = mm->Materials();
             for (int32_t mi = 0; mi < mreg.Count(); ++mi) {
@@ -1389,11 +1390,12 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         UI_Manager* ui_manager = ctx->GetUIManager();
         if (!ui_manager) { ImGui::TextDisabled("no UI tree"); break; }
         const UINodeIndex n = g_sel.ui_node;
+        const UINode* node = ui_manager->GetNode(n);
+        if (!node) { ImGui::TextDisabled("Nothing selected."); break; }
         ImGui::Text("UI node: %s", ui_manager->NodeLabel(n).c_str());
-        float dx, dy, dz; ui_manager->GetOffset(n, dx, dy, dz);
-        ImGui::Text("Offset: X=%.0f  Y=%.0f px", dx, dy);
+        ImGui::Text("Offset: X=%.0f  Y=%.0f px", node->offset_x, node->offset_y);
         // У экземпляров цикла один элемент файла на всех, и правку одного экземпляра Save записать не может.
-        const bool loop_instance = ui_manager->IsLoopInstance(n);
+        const bool loop_instance = !node->instance.empty();
         if (loop_instance) ImGui::TextDisabled("Loop instance: style is edited in the file");
         ImGui::BeginDisabled(loop_instance);
         InspectUINodeMaterial(ctx, ui_manager, n);
@@ -1401,34 +1403,32 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         InspectUINodeStyle(ctx, ui_manager, n);
         ImGui::EndDisabled();
         ImGui::Separator();
-        float local[16];
-        if (ui_manager->GetNodeTransform(n, local)) {
-            static constexpr int kLine[16] = { 0, 1, 2, 12,  4, 5, 6, 13,  8, 9, 10, 14,  3, 7, 11, 15 };
-            float lines[16];
-            for (int k = 0; k < 16; ++k) lines[k] = local[kLine[k]];
-            bool changed = false;
-            ImGui::PushID("ui_local");
-            static const char* kLabel[4] = { "x y z w", "a b c d", "e f g h", "i j k l" };
-            for (int r = 0; r < 4; ++r)
-                changed |= ImGui::DragFloat4(kLabel[r], lines + r * 4, 0.01f, 0.0f, 0.0f, "%.3f");
-            ImGui::PopID();
-            if (ImGui::SmallButton("Identity")) {
-                const glm::mat4 id(1.0f);
-                UINodeTransformCmd payload{ n };
-                std::memcpy(payload.matrix, glm::value_ptr(id), sizeof(payload.matrix));
-                cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
-            }
-            else if (changed) {
-                UINodeTransformCmd payload{ n };
-                for (int k = 0; k < 16; ++k) payload.matrix[kLine[k]] = lines[k];
-                cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
-            }
+        static constexpr int kLine[16] = { 0, 1, 2, 12,  4, 5, 6, 13,  8, 9, 10, 14,  3, 7, 11, 15 };
+        const float* local = glm::value_ptr(node->local);
+        float lines[16];
+        for (int k = 0; k < 16; ++k) lines[k] = local[kLine[k]];
+        bool changed = false;
+        ImGui::PushID("ui_local");
+        static const char* kLabel[4] = { "x y z w", "a b c d", "e f g h", "i j k l" };
+        for (int r = 0; r < 4; ++r)
+            changed |= ImGui::DragFloat4(kLabel[r], lines + r * 4, 0.01f, 0.0f, 0.0f, "%.3f");
+        ImGui::PopID();
+        if (ImGui::SmallButton("Identity")) {
+            const glm::mat4 id(1.0f);
+            UINodeTransformCmd payload{ n };
+            std::memcpy(payload.matrix, glm::value_ptr(id), sizeof(payload.matrix));
+            cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
+        }
+        else if (changed) {
+            UINodeTransformCmd payload{ n };
+            for (int k = 0; k < 16; ++k) payload.matrix[kLine[k]] = lines[k];
+            cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
         }
         ImGui::Separator();
         auto nudge_z = [&](float ddz) {
             cmd::Push<CommandId::NudgeUINode>(ctx->GetInputManager(), n, 0.0f, 0.0f, ddz);
         };
-        ImGui::Text("Z %.3f", dz);
+        ImGui::Text("Z %.3f", node->offset_z);
         ImGui::SameLine();
         if (ImGui::SmallButton("-"))         nudge_z(+0.01f);
         ImGui::SameLine();
@@ -1454,10 +1454,11 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
         UI_Manager* ui_manager = ctx->GetUIManager();
         if (!ui_manager) return;
         const UINodeIndex n = g_sel.ui_node;
-        float cx, cy, z;
-        if (!ui_manager->GetNodeNdc(n, cx, cy, z)) return;
+        const UINode* node = ui_manager->GetNode(n);
+        if (!node || !node->shown) return;
+        const float cx = node->ndc_center_x, cy = node->ndc_center_y, z = node->ndc_z;
         float local[16];
-        if (!ui_manager->GetNodeTransform(n, local)) return;
+        std::memcpy(local, glm::value_ptr(node->local), sizeof(local));
 
         DefaultRenderPassNamespace::UICameraPushData ui_camera;
         const RenderPassStep* ui_pass = ctx->GetPassManager()->GetRenderPassStep(DefaultRenderPassNamespace::UI_PASS);

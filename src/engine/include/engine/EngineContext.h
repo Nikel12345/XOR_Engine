@@ -123,8 +123,6 @@ public:
 	void RegisterSceneGenerator(const SceneName& scene_name, SceneGenerator generator);
 	void RegisterSceneDestructor(const SceneName& scene_name, SceneDestructor destructor);
 
-	void ProcessUIClicks();
-	void ProcessUIInput();
 	bool WantCaptureMouse() const;
 	bool WantCaptureKeyboard() const;
 

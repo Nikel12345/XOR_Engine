@@ -14,6 +14,7 @@
 #include "BatchBuilder.h"
 #include "EngineContext.h"
 #include "UI_Manager.h"
+#include "InputManager.h"
 #include "CameraManager.h"
 #include "CameraStruct.h"
 #include "DefaultRenderPassSet.h"
@@ -23,15 +24,21 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "LightDataModule.h"
 
+void Engine::TickFunc()
+{
+	input_manager->StampSDL_Input();
+	ui_manager->HandleInput(input_manager, UI_ImGui::WantCaptureMouse());
+	game_iterate();
+}
+
 void Engine::PrepareFunc(uint8_t slot)
 {
 	buffer_manager->logic_index = slot;
 
 	{
 		PROF_SCOPE(Sim, " ui_emit");
-		ui_manager->ApplyDirtyBindings(engine_context, font_manager, scene_swap_mutex);
+		ui_manager->ApplyDirtyBindings(font_manager, scene_swap_mutex);
 		ui_manager->Emit(engine_context, GetWindowWidth(), GetWindowHeight());
-		ui_manager->UpdateCaret(engine_context);
 	}
 
 	if (Camera* cam = camera_manager->GetActiveCamera()) {
