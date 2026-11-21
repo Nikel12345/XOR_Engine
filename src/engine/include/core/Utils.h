@@ -3,7 +3,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstdint>
-#include <SDL3/sdl.h>
+#include <SDL3/SDL.h>
 #include <cmath>
 #include <mutex>
 #include <iostream>

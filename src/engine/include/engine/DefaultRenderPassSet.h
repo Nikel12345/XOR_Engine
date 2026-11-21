@@ -36,14 +36,8 @@ namespace DefaultRenderPassNamespace
     void SetDefaultShadowPCFRenderPass(EngineContext* ctx, LightDataModule* ldm);
     void SetDefaultShadowVSMRenderPass(EngineContext* ctx, LightDataModule* ldm);
 
-    // Число источников света в LIGHT_BUFFER слота — состояние MAIN/TRANSPARENT прохода, едет
-    // push-константой в его лайтящие программы (fragment slot 0 → b0, space3). Счётчик обязан
-    // приходить ЯВНО: размер буфера для этого не годится (он только растёт, см.
-    // LightDataModule.h), а рендер-поток берёт значение из слепка слота, не из ECS.
-    // КОНТРАКТ: программа, чей fs включает лайтинг-базу (main_pass.frag.hlsl / transparent.
-    // frag.hlsl), ОБЯЗАНА зарегистрировать пуш этой структуры (CreatePushInstruction по имени sp) —
-    // он занимает b0, а UVL/params/раскладка съезжают следом (uvl_slot = binder.frag_count).
-    // Забыли — материальные униформы уедут на регистр ниже, это видно сразу.
+    // Блок типового пуша light_count: число источников в LIGHT_BUFFER слота. Счётчик приходит ЯВНО:
+    // размер буфера для этого не годится (он только растёт, см. LightDataModule.h).
     struct alignas(16) LightCountPushData
     {
         Uint32 light_count;
@@ -67,9 +61,7 @@ namespace DefaultRenderPassNamespace
     // (out_w,out_h) — размер окна: от него все они и считаются.
     void _SetDefaultCommonResources(EngineContext* ctx, uint32_t out_w, uint32_t out_h);
 
-    // ldm — источник счётчика источников света слота (AskNumLights): проход кладёт его в своё
-    // состояние, откуда push-функции программ забирают его в b0 (см. LightCountPushData).
-    void SetDefaultMainRenderPass(EngineContext* ctx, LightDataModule* ldm);
+    void SetDefaultMainRenderPass(EngineContext* ctx);
     void SetDefaultMainRenderPass(EngineContext* ctx, SDL_GPUDevice* dev, SDL_Window* win);
 
     // Состояние DEBUG_PASS: цвет рамок коллайдеров. Тело прохода его не трогает — это чистая
@@ -78,7 +70,7 @@ namespace DefaultRenderPassNamespace
     inline const std::string DEBUG_COLLIDER_STATE = "DebugCollider";
     void SetDebugColliderPass(EngineContext* ctx);
 
-    void SetTransparentPass(EngineContext* ctx, LightDataModule* ldm);   // ldm — см. SetDefaultMainRenderPass
+    void SetTransparentPass(EngineContext* ctx);
 
     // UI-оверлей: рендер UI-энтити (NDC-квады) в scene_hdr ПОСЛЕ bloom, ДО present (не блумится).
     // Своя глубина (main_depth с CLEAR — z-пространство UI отдельное), TextAtlas как глобалка.

@@ -17,7 +17,7 @@ public:
     };
 
     struct Stream {
-        BufferDataName                  buffer_name = nullptr;
+        BufferDataName                  buffer_name;
         const ShaderBase::VertexFormat* format = nullptr;
         uint32_t                        src_offset = 0;
     };
@@ -25,7 +25,7 @@ public:
     GeometryPool(const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs);
 
     uint32_t                   VertexSize()  const { return vertex_size_; }
-    BufferDataName             IndexBuffer() const { return index_buffer_; }
+    const BufferDataName&      IndexBuffer() const { return index_buffer_; }
     const std::vector<Stream>& Streams()     const { return streams_; }
     const std::string&         Name()        const { return debug_name_; }
 
@@ -41,14 +41,12 @@ private:
     static constexpr uint32_t kNoPosition = ~0u;
 
     std::string debug_name_;
-    // На эти два контейнера указывают Stream и ключи реестра буферов: заполняются один раз в
-    // конструкторе, иначе реаллокация повесила бы указатели.
-    std::vector<std::string>              owned_names_;
+    // На formats_ указывает Stream: заполняется один раз в конструкторе, иначе реаллокация
+    // повесила бы указатели.
     std::vector<ShaderBase::VertexFormat> formats_;
     std::vector<Stream>                   streams_;
-    std::string                           index_name_;
 
     uint32_t       vertex_size_ = 0;
-    BufferDataName index_buffer_ = nullptr;
+    BufferDataName index_buffer_;
     uint32_t       position_offset_ = kNoPosition;
 };

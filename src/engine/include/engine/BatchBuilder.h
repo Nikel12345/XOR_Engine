@@ -124,6 +124,7 @@ private:
 		ModelId          root_model;
 	};
 	std::vector<ResolvedGroup> group_scratch;
+	std::vector<MaterialId> seen_materials;
 
 	void BuildRenderBatches(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
 		ShaderManager* sm, BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const DrawPopulation& population);

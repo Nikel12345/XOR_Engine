@@ -42,7 +42,7 @@ void PipeManager::CreateGraphicsPiplenes(const ShaderProgramRegistry& shader_pro
         std::optional<GraphicsPipelineKey> key = MakeGraphicsPipelineKey(*cell.object, sm, pass_manager);
         if (!key) {
             SDL_Log("Pipeline for shader program '%s': vertex/fragment shader or render pass '%s' not found",
-                cell.name.c_str(), cell.object->render_pass_name.c_str());
+                cell.name.c_str(), pass_manager->RenderPassNameOf(cell.object->render_pass_id).c_str());
             continue;
         }
         if (live.count(*key)) continue;
@@ -78,7 +78,7 @@ std::optional<GraphicsPipelineKey> PipeManager::MakeGraphicsPipelineKey(const Sh
     key.vsd   = sm->GetVertexShader(sp.vs_id);
     key.fs_id = sp.fs_id;
     key.fsd   = sm->GetFragmentShader(sp.fs_id);
-    const RenderPassStep* pass = pass_manager->FindRenderPassStep(sp.render_pass_name);
+    const RenderPassStep* pass = pass_manager->GetRenderPassStep(sp.render_pass_id);
     if (!key.vsd || !key.fsd || !pass) return std::nullopt;
     if (!key.vsd->shader_data.shader || !key.fsd->shader_data.shader) return std::nullopt;
 

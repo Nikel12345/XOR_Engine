@@ -58,12 +58,12 @@ void GpuContext::CreateComputePipelines()
 }
 
 void GpuContext::CreateFragmentShader(const std::string& name, const char* path, const ShaderDefines& defines, ResourceTag tags) {
-	shader_manager->CreateFragmentShader(name, path, defines, tags);
+	shader_manager->CreateFragmentShader(name, path, pass_manager, defines, tags);
 }
 
 void GpuContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
 	const std::vector<ShaderBase::VertexSemantic>& pull, const ShaderDefines& defines, ResourceTag tags) {
-	shader_manager->CreateVertexShader(name, hlsl_path, pool, pull, buffer_manager, defines, tags);
+	shader_manager->CreateVertexShader(name, hlsl_path, pool, pull, buffer_manager, pass_manager, defines, tags);
 }
 
 ShaderProgram* GpuContext::CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
@@ -73,7 +73,7 @@ ShaderProgram* GpuContext::CreateShaderProgram(const std::string& name, const Sh
 
 	std::vector<BufferDataName> vertex_buffer_names(vertex_shader_buffers.begin(), vertex_shader_buffers.end());
 	std::vector<BufferDataName> fragment_buffer_names(fragment_shader_buffers.begin(), fragment_shader_buffers.end());
-	return shader_manager->CreateShaderProgram(name, spd, associated_pass_name, vs_name, std::move(vertex_buffer_names), fs_name, std::move(fragment_buffer_names), texture_slots, buffer_manager, tags);
+	return shader_manager->CreateShaderProgram(name, spd, associated_pass_name, vs_name, std::move(vertex_buffer_names), fs_name, std::move(fragment_buffer_names), texture_slots, buffer_manager, pass_manager, tags);
 }
 
 void GpuContext::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags) {
@@ -90,7 +90,7 @@ ComputeShaderProgram* GpuContext::CreateComputeShaderProgram(const std::string& 
 {
 	return shader_manager->CreateComputeShaderProgram(name, cs_name,
 		rw_storage_buffers, ro_storage_buffers, rw_storage_textures, ro_storage_textures, texture_samplers,
-		associated_compute_pass, buffer_manager, texture_manager, tags);
+		associated_compute_pass, buffer_manager, texture_manager, pass_manager, tags);
 }
 
 BufferData* GpuContext::CreateBufferData(BufferDataName name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour) {

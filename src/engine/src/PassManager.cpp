@@ -7,12 +7,15 @@ PassManager::PassManager() {}
 
 bool PassManager::IsPassNameTaken(const std::string& name) const
 {
-	return render_steps.count(name) || compute_steps.count(name)
-		|| compute_prepass_steps.count(name) || blit_steps.count(name);
+	return render_steps.Find(name) || compute_steps.Find(name) || blit_steps.Find(name);
 }
 
 bool PassManager::CanCreatePass(const std::string& name, const char* caller) const
 {
+	if (name.empty()) {
+		SDL_Log("%s: pass with an empty name is not created.", caller);
+		return false;
+	}
 	if (passes_filled) {
 		SDL_Log("%s: pass '%s' is not created - passes are already filled.", caller, name.c_str());
 		return false;
@@ -26,9 +29,9 @@ bool PassManager::CanCreatePass(const std::string& name, const char* caller) con
 
 std::optional<FrameStep> PassManager::FindFrameStep(const std::string& name) const
 {
-	if (auto it = render_steps.find(name); it != render_steps.end())   return FrameStep{ it->second.get() };
-	if (auto it = compute_steps.find(name); it != compute_steps.end()) return FrameStep{ it->second.get() };
-	if (auto it = blit_steps.find(name); it != blit_steps.end())       return FrameStep{ it->second.get() };
+	if (RenderPassStep* rp = render_steps.Get(render_steps.Find(name)))    return FrameStep{ rp };
+	if (ComputePassStep* cp = compute_steps.Get(compute_steps.Find(name))) return FrameStep{ cp };
+	if (BlitPassStep* bp = blit_steps.Get(blit_steps.Find(name)))          return FrameStep{ bp };
 	return std::nullopt;
 }
 
@@ -36,32 +39,35 @@ std::optional<std::list<FrameStep>::iterator> PassManager::FrameInsertPosition(c
 {
 	if (!anchor.after_pass) return ordered_execution.begin();
 	const std::optional<FrameStep> anchor_step = FindFrameStep(*anchor.after_pass);
-	if (!anchor_step) {
+	const auto anchor_it = anchor_step
+		? std::find(ordered_execution.begin(), ordered_execution.end(), *anchor_step)
+		: ordered_execution.end();
+	if (anchor_it == ordered_execution.end()) {
 		SDL_Log("%s: pass '%s' is not created - anchor pass '%s' is not in the frame chain.",
 			caller, name.c_str(), anchor.after_pass->c_str());
 		return std::nullopt;
 	}
-	return std::next(std::find(ordered_execution.begin(), ordered_execution.end(), *anchor_step));
+	return std::next(anchor_it);
 }
 
 std::optional<std::list<ComputePassStep*>::iterator> PassManager::PrepassInsertPosition(const PassAnchor& anchor, const std::string& name, const char* caller)
 {
 	if (!anchor.after_pass) return ordered_compute_prepass_steps.begin();
-	auto anchor_prepass = compute_prepass_steps.find(*anchor.after_pass);
-	if (anchor_prepass == compute_prepass_steps.end()) {
+	const auto anchor_it = std::find(ordered_compute_prepass_steps.begin(), ordered_compute_prepass_steps.end(),
+		compute_steps.Get(compute_steps.Find(*anchor.after_pass)));
+	if (anchor_it == ordered_compute_prepass_steps.end()) {
 		SDL_Log("%s: prepass '%s' is not created - anchor prepass '%s' is not in the prepass chain.",
 			caller, name.c_str(), anchor.after_pass->c_str());
 		return std::nullopt;
 	}
-	return std::next(std::find(ordered_compute_prepass_steps.begin(), ordered_compute_prepass_steps.end(), anchor_prepass->second.get()));
+	return std::next(anchor_it);
 }
 
 RenderPassStep* PassManager::CreateRenderPass(const RenderPassName& name, std::function<void(SDL_GPUCommandBuffer*, PassManager*, RenderPassStep&)> render_function, RenderPassTexturesInfo&& rptd, const PassAnchor& anchor)
 {
-	auto it_pass = render_steps.find(name);
-	if (it_pass != render_steps.end()) {
+	if (RenderPassStep* existing = render_steps.Get(render_steps.Find(name))) {
 		SDL_Log("PassManager::CreateRenderPass: Render pass with name '%s' already exists.", name.c_str());
-		return it_pass->second.get();
+		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateRenderPass")) return nullptr;
 	const auto insert_position = FrameInsertPosition(anchor, name, "PassManager::CreateRenderPass");
@@ -73,17 +79,17 @@ RenderPassStep* PassManager::CreateRenderPass(const RenderPassName& name, std::f
 	data->debug_name = name;
 
 	RenderPassStep* ptr = data.get();
-	render_steps[name] = std::move(data);
+	render_steps.Put(render_steps.Intern(name), std::move(data));
 	ordered_execution.insert(*insert_position, ptr);
 	return ptr;
 }
 
 ComputePassStep* PassManager::CreateComputePass(const ComputePassName& name, std::function<void(SDL_GPUCommandBuffer*, PassManager*, ComputePassStep&, uint8_t)> compute_function, const PassAnchor& anchor)
 {
-	auto it_pass = compute_steps.find(name);
-	if (it_pass != compute_steps.end()) {
+	ComputePassStep* existing = compute_steps.Get(compute_steps.Find(name));
+	if (existing && std::ranges::find(ordered_compute_prepass_steps, existing) == ordered_compute_prepass_steps.end()) {
 		SDL_Log("PassManager::CreateComputePass: Compute pass with name '%s' already exists.", name.c_str());
-		return it_pass->second.get();
+		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateComputePass")) return nullptr;
 	const auto insert_position = FrameInsertPosition(anchor, name, "PassManager::CreateComputePass");
@@ -94,17 +100,17 @@ ComputePassStep* PassManager::CreateComputePass(const ComputePassName& name, std
 	data->debug_name = name;
 
 	ComputePassStep* ptr = data.get();
-	compute_steps[name] = std::move(data);
+	compute_steps.Put(compute_steps.Intern(name), std::move(data));
 	ordered_execution.insert(*insert_position, ptr);
 	return ptr;
 }
 
 ComputePassStep* PassManager::CreateComputePrepass(const ComputePrepassName& name, std::function<void(SDL_GPUCommandBuffer*, PassManager*, ComputePassStep&, uint8_t)> compute_function, const PassAnchor& anchor)
 {
-	auto it_prepass = compute_prepass_steps.find(name);
-	if (it_prepass != compute_prepass_steps.end()) {
+	ComputePassStep* existing = compute_steps.Get(compute_steps.Find(name));
+	if (existing && std::ranges::find(ordered_compute_prepass_steps, existing) != ordered_compute_prepass_steps.end()) {
 		SDL_Log("PassManager::CreateComputePrepass: Compute prepass with name '%s' already exists.", name.c_str());
-		return it_prepass->second.get();
+		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateComputePrepass")) return nullptr;
 	const auto insert_position = PrepassInsertPosition(anchor, name, "PassManager::CreateComputePrepass");
@@ -115,7 +121,7 @@ ComputePassStep* PassManager::CreateComputePrepass(const ComputePrepassName& nam
 	data->debug_name = name;
 
 	ComputePassStep* ptr = data.get();
-	compute_prepass_steps[name] = std::move(data);
+	compute_steps.Put(compute_steps.Intern(name), std::move(data));
 	ordered_compute_prepass_steps.insert(*insert_position, ptr);
 	return ptr;
 }
@@ -127,10 +133,9 @@ BlitPassStep* PassManager::CreateBlitPass(const BlitPassName& name, TextureAtlas
 		SDL_Log("PassManager::CreateBlitPass: '%s' - src/dst atlas is null.", name.c_str());
 		return nullptr;
 	}
-	auto it_blit = blit_steps.find(name);
-	if (it_blit != blit_steps.end()) {
+	if (BlitPassStep* existing = blit_steps.Get(blit_steps.Find(name))) {
 		SDL_Log("PassManager::CreateBlitPass: Blit pass with name '%s' already exists.", name.c_str());
-		return it_blit->second.get();
+		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateBlitPass")) return nullptr;
 	const auto insert_position = FrameInsertPosition(anchor, name, "PassManager::CreateBlitPass");
@@ -147,7 +152,7 @@ BlitPassStep* PassManager::CreateBlitPass(const BlitPassName& name, TextureAtlas
 	data->debug_name = name;
 
 	BlitPassStep* ptr = data.get();
-	blit_steps[name] = std::move(data);
+	blit_steps.Put(blit_steps.Intern(name), std::move(data));
 	ordered_execution.insert(*insert_position, ptr);
 	return ptr;
 }
@@ -195,12 +200,12 @@ std::vector<std::string> PassManager::OrderedPassNames() const
 {
 	std::vector<std::string> names;
 	auto name_of = [](const auto& registry, const auto* step) -> const std::string* {
-		for (const auto& [name, owned_step] : registry)
-			if (owned_step.get() == step) return &name;
+		for (int32_t i = 0; i < registry.Count(); ++i)
+			if (registry.At(i).object.get() == step) return &registry.At(i).name;
 		return nullptr;
 	};
 	for (const ComputePassStep* prepass : ordered_compute_prepass_steps)
-		if (const std::string* name = name_of(compute_prepass_steps, prepass)) names.push_back(*name);
+		if (const std::string* name = name_of(compute_steps, prepass)) names.push_back(*name);
 	for (const FrameStep& step : ordered_execution) {
 		const std::string* name = std::visit([&](const auto* pass) -> const std::string* {
 			using T = std::remove_cv_t<std::remove_pointer_t<decltype(pass)>>;
@@ -351,7 +356,12 @@ void PassManager::ComputePassStandardBody(SDL_GPUCommandBuffer* cb, ComputePassS
 
 void PassManager::CreateRegionCountInstruction(const RenderPassName& name, std::function<uint32_t(uint8_t)> fn)
 {
-	region_count_instructions[name] = std::move(fn);
+	const RenderPassId id = render_steps.Find(name);
+	if (!id) {
+		SDL_Log("PassManager::CreateRegionCountInstruction: render pass '%s' not found - instruction is not registered.", name.c_str());
+		return;
+	}
+	region_count_instructions[id] = std::move(fn);
 }
 
 void PassManager::StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layout)
@@ -369,9 +379,9 @@ void PassManager::StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layo
 		region.commands = layout->passes[i].num_commands;
 	}
 
-	for (const auto& [name, count_fn] : region_count_instructions) {
+	for (const auto& [id, count_fn] : region_count_instructions) {
 		if (!count_fn) continue;
-		RenderPassStep* rp = GetRenderPassStep(name);
+		RenderPassStep* rp = render_steps.Get(id);
 		if (!rp || rp->ordinal >= stamped.per_pass.size()) continue;
 		stamped.per_pass[rp->ordinal].command_blocks_count = count_fn(slot);
 	}
@@ -387,41 +397,14 @@ void PassManager::StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layo
 
 RenderPassStep* PassManager::GetRenderPassStep(const RenderPassName& name)
 {
-	auto it = render_steps.find(name);
-	if (it != render_steps.end()) {
-		return it->second.get();
-	}
+	if (RenderPassStep* rp = render_steps.Get(render_steps.Find(name)))
+		return rp;
 	SDL_Log("PassManager::Render pass '%s' not found", name.c_str());
 	return nullptr;
 }
 
-const RenderPassStep* PassManager::FindRenderPassStep(const RenderPassName& name) const
-{
-	auto it = render_steps.find(name);
-	return (it != render_steps.end()) ? it->second.get() : nullptr;
-}
-
-ComputePassStep* PassManager::GetComputePassStep(const ComputePassName& name)
-{
-	auto it = compute_steps.find(name);
-	return (it != compute_steps.end()) ? it->second.get() : nullptr;
-}
-
-ComputePassStep* PassManager::GetComputePrepassStep(const ComputePrepassName& name)
-{
-	auto it = compute_prepass_steps.find(name);
-	return (it != compute_prepass_steps.end()) ? it->second.get() : nullptr;
-}
-
-BlitPassStep* PassManager::GetBlitPassStep(const BlitPassName& name)
-{
-	auto it = blit_steps.find(name);
-	return (it != blit_steps.end()) ? it->second.get() : nullptr;
-}
-
 PassManager::~PassManager()
 {
-	render_steps.clear();
 }
 
 inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* rp, const RenderPassStep& render_pass_step, BufferManager* bm, uint32_t additional_offset, const void* push_data_raw)

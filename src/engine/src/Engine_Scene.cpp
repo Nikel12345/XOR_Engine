@@ -187,12 +187,6 @@ static void ReadMaterialParams(yyjson_val* obj, const ParamsSpec& s, std::vector
 	}
 }
 
-static BufferDataName ResolveBufferName(BufferManager* bm, const std::string& s) {
-	const BufferDataRegistry& reg = bm->GetBuffersData();
-	auto it = reg.find(s.c_str());
-	return it != reg.end() ? it->first : nullptr;
-}
-
 static ShaderProgramDescription ReadSpd(yyjson_val* obj) {
 	ShaderProgramDescription d{};
 	if (!obj) return d;
@@ -265,16 +259,6 @@ struct ReadDoc {
 	yyjson_val* root() const { return yyjson_doc_get_root(doc); }
 };
 
-static const char* CStrOf(const std::string& s) { return s.c_str(); }
-static const char* CStrOf(const char* s)        { return s; }
-
-template<class Range>
-static void WriteStrArray(yyjson_mut_doc* doc, yyjson_mut_val* obj, const char* key, const Range& names)
-{
-	yyjson_mut_val* arr = yyjson_mut_obj_add_arr(doc, obj, key);
-	for (const auto& n : names) yyjson_mut_arr_add_strcpy(doc, arr, CStrOf(n));
-}
-
 template<class Range, class NameOf>
 static void WriteIdArray(yyjson_mut_doc* doc, yyjson_mut_val* obj, const char* key, const Range& ids, NameOf name_of)
 {
@@ -283,13 +267,10 @@ static void WriteIdArray(yyjson_mut_doc* doc, yyjson_mut_val* obj, const char* k
 		if (const std::string& n = name_of(id); !n.empty()) yyjson_mut_arr_add_strcpy(doc, arr, n.c_str());
 }
 
-static std::vector<BufferDataName> ReadBufferNames(BufferManager* bm, yyjson_val* obj, const char* key)
+static std::vector<BufferDataName> ReadBufferNames(yyjson_val* obj, const char* key)
 {
 	std::vector<BufferDataName> out;
-	ForEachIn(obj, key, [&](yyjson_val* v) {
-		if (const char* s = yyjson_get_str(v))
-			if (BufferDataName n = ResolveBufferName(bm, s)) out.push_back(n);
-	});
+	ForEachIn(obj, key, [&](yyjson_val* v) { if (const char* s = yyjson_get_str(v)) out.emplace_back(s); });
 	return out;
 }
 static std::vector<AtlasName> ReadAtlasNames(yyjson_val* obj, const char* key)
@@ -298,14 +279,19 @@ static std::vector<AtlasName> ReadAtlasNames(yyjson_val* obj, const char* key)
 	ForEachIn(obj, key, [&](yyjson_val* v) { if (const char* s = yyjson_get_str(v)) out.emplace_back(s); });
 	return out;
 }
-static std::vector<TextureSlotRole> ReadRoles(yyjson_val* obj, const char* key)
+static bool ReadRoles(yyjson_val* obj, const char* key, const std::string& program, std::vector<TextureSlotRole>& out)
 {
-	std::vector<TextureSlotRole> out;
+	bool all_known = true;
 	ForEachIn(obj, key, [&](yyjson_val* v) {
 		TextureSlotRole role;
-		if (RoleFromStr(yyjson_get_str(v), role)) out.push_back(role);
+		const char* s = yyjson_get_str(v);
+		if (RoleFromStr(s, role)) { out.push_back(role); return; }
+		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+			"LoadScene: shader program '%s': unknown texture slot role '%s' - program NOT created.",
+			program.c_str(), s ? s : "<not a string>");
+		all_known = false;
 	});
-	return out;
+	return all_known;
 }
 
 struct PhaseTimer {
@@ -374,7 +360,7 @@ static void SaveModels(const std::string& dir, ModelManager* mm)
 	d.Write(dir, "models.json", "models", saved);
 }
 
-static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManager* tm)
+static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManager* tm, BufferManager* bm, PassManager* pm)
 {
 	MutDoc d;
 
@@ -411,6 +397,8 @@ static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManage
 	write_sd("fragment_shaders", sm->FragmentShaders());
 	write_sd("compute_shaders",  sm->ComputeShaders());
 
+	auto buffer_name = [bm](BufferId id) -> const std::string& { return bm->BufferNameOf(id); };
+
 	yyjson_mut_val* spa = d.Arr("render_shader_programs");
 	for (int32_t spi = 0; spi < sm->ShaderPrograms().Count(); ++spi) {
 		const ShaderProgramCell& spcell = sm->ShaderPrograms().At(spi);
@@ -421,9 +409,9 @@ static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManage
 		yyjson_mut_obj_add_strcpy(d.doc, e, "name", name.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "vs",   sm->VertexShaders().NameOf(sp->vs_id).c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "fs",   sm->FragmentShaders().NameOf(sp->fs_id).c_str());
-		yyjson_mut_obj_add_strcpy(d.doc, e, "pass", sp->render_pass_name.c_str());
-		WriteStrArray(d.doc, e, "vs_buffers", sp->vertex_shader_buffer_names);
-		WriteStrArray(d.doc, e, "fs_buffers", sp->fragment_shader_buffer_names);
+		yyjson_mut_obj_add_strcpy(d.doc, e, "pass", pm->RenderPassNameOf(sp->render_pass_id).c_str());
+		WriteIdArray(d.doc, e, "vs_buffers", sp->vertex_shader_buffer_ids,   buffer_name);
+		WriteIdArray(d.doc, e, "fs_buffers", sp->fragment_shader_buffer_ids, buffer_name);
 		yyjson_mut_val* slots = yyjson_mut_obj_add_arr(d.doc, e, "slots");
 		for (TextureSlotRole r : sp->required_slots) yyjson_mut_arr_add_str(d.doc, slots, RoleToStr(r));
 		WriteSpd(d.doc, yyjson_mut_obj_add_obj(d.doc, e, "spd"), sp->spd);
@@ -438,9 +426,9 @@ static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManage
 		yyjson_mut_val* e = yyjson_mut_arr_add_obj(d.doc, cspa);
 		yyjson_mut_obj_add_strcpy(d.doc, e, "name", csp_name.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "cs",   sm->ComputeShaders().NameOf(csp->cs_id).c_str());
-		yyjson_mut_obj_add_strcpy(d.doc, e, "pass", csp->compute_pass_name.c_str());
-		WriteStrArray(d.doc, e, "rw_buffers", csp->rw_storage_buffer_names);
-		WriteStrArray(d.doc, e, "ro_buffers", csp->ro_storage_buffer_names);
+		yyjson_mut_obj_add_strcpy(d.doc, e, "pass", pm->ComputePassNameOf(csp->compute_pass_id).c_str());
+		WriteIdArray(d.doc, e, "rw_buffers", csp->rw_storage_buffer_ids, buffer_name);
+		WriteIdArray(d.doc, e, "ro_buffers", csp->ro_storage_buffer_ids, buffer_name);
 		yyjson_mut_val* rwt = yyjson_mut_obj_add_arr(d.doc, e, "rw_textures");
 		for (const auto& t : csp->rw_storage_textures) {
 			yyjson_mut_val* te = yyjson_mut_arr_add_obj(d.doc, rwt);
@@ -525,7 +513,7 @@ void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_ro
 
 	SaveTextures (dir, texture_manager);
 	SaveModels   (dir, model_manager);
-	SaveShaders  (dir, shader_manager, texture_manager);
+	SaveShaders  (dir, shader_manager, texture_manager, buffer_manager, pass_manager);
 	SaveMaterials(dir, material_manager, texture_manager, shader_manager);
 
 	SDL_Log("SaveScene: wrote scene '%s' to '%s'", scene_name.c_str(), dir.c_str());
@@ -577,7 +565,7 @@ static bool CodeOwnedLive(const T* res, const char* what, const std::string& nam
 	return true;
 }
 
-static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm, BufferManager* bm)
+static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm, BufferManager* bm, PassManager* pm)
 {
 	ForEachIn(root, "vertex_shaders", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
@@ -585,14 +573,14 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 		if (CodeOwnedLive(sm->GetVertexShader(sm->VertexShaders().Find(name)), "vertex shader", name)) return;
 		std::vector<VertexSemantic> pull;
 		ForEachIn(e, "pull", [&](yyjson_val* s) { pull.push_back(SemFromStr(yyjson_get_str(s))); });
-		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), pull, bm, ReadDefines(e));
+		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), pull, bm, pm, ReadDefines(e));
 	});
 
 	ForEachIn(root, "fragment_shaders", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
 		if (name.empty() || path.empty()) return;
 		if (CodeOwnedLive(sm->GetFragmentShader(sm->FragmentShaders().Find(name)), "fragment shader", name)) return;
-		sm->CreateFragmentShader(name, path.c_str(), ReadDefines(e));
+		sm->CreateFragmentShader(name, path.c_str(), pm, ReadDefines(e));
 	});
 
 	ForEachIn(root, "compute_shaders", [&](yyjson_val* e) {
@@ -603,21 +591,23 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 	});
 }
 
-static void LoadRenderPrograms(yyjson_val* root, ShaderManager* sm, BufferManager* bm)
+static void LoadRenderPrograms(yyjson_val* root, ShaderManager* sm, BufferManager* bm, PassManager* pm)
 {
 	ForEachIn(root, "render_shader_programs", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name");
 		if (name.empty()) return;
 		if (CodeOwnedLive(sm->GetShaderProgram(sm->ShaderProgramIdOf(name)), "shader program", name)) return;
 		sm->DeleteShaderProgram(sm->ShaderProgramIdOf(name), NameSlot::Keep);
+		std::vector<TextureSlotRole> roles;
+		if (!ReadRoles(e, "slots", name, roles)) return;
 		sm->CreateShaderProgram(name, ReadSpd(yyjson_obj_get(e, "spd")), JsonStr(e, "pass"),
-			JsonStr(e, "vs"), ReadBufferNames(bm, e, "vs_buffers"),
-			JsonStr(e, "fs"), ReadBufferNames(bm, e, "fs_buffers"),
-			ReadRoles(e, "slots"), bm);
+			JsonStr(e, "vs"), ReadBufferNames(e, "vs_buffers"),
+			JsonStr(e, "fs"), ReadBufferNames(e, "fs_buffers"),
+			roles, bm, pm);
 	});
 }
 
-static void LoadComputePrograms(yyjson_val* root, ShaderManager* sm, BufferManager* bm, TextureManager* tm)
+static void LoadComputePrograms(yyjson_val* root, ShaderManager* sm, BufferManager* bm, TextureManager* tm, PassManager* pm)
 {
 	size_t made = 0, total = 0;
 	ForEachIn(root, "compute_shader_programs", [&](yyjson_val* e) {
@@ -637,23 +627,23 @@ static void LoadComputePrograms(yyjson_val* root, ShaderManager* sm, BufferManag
 		});
 
 		if (sm->CreateComputeShaderProgram(name, JsonStr(e, "cs"),
-				ReadBufferNames(bm, e, "rw_buffers"), ReadBufferNames(bm, e, "ro_buffers"),
+				ReadBufferNames(e, "rw_buffers"), ReadBufferNames(e, "ro_buffers"),
 				std::move(rw_tex), ReadAtlasNames(e, "ro_textures"), ReadAtlasNames(e, "samplers"),
-				JsonStr(e, "pass"), bm, tm))
+				JsonStr(e, "pass"), bm, tm, pm))
 			++made;
 	});
 	if (total) SDL_Log("LoadScene: %zu/%zu compute shader programs from manifest", made, total);
 }
 
 static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager* mm,
-                        BufferManager* bm, TextureManager* tm)
+                        BufferManager* bm, TextureManager* tm, PassManager* pm)
 {
 	ReadDoc d(dir, "shaders.json");
 	if (!d) return;
 
-	LoadShaderData     (d.root(), sm, mm, bm);
-	LoadRenderPrograms (d.root(), sm, bm);
-	LoadComputePrograms(d.root(), sm, bm, tm);
+	LoadShaderData     (d.root(), sm, mm, bm, pm);
+	LoadRenderPrograms (d.root(), sm, bm, pm);
+	LoadComputePrograms(d.root(), sm, bm, tm, pm);
 
 	sm->SetDirtyGraphicsPipelines(true);
 	sm->SetDirtyComputePipelines(true);
@@ -736,7 +726,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 
 	{ PhaseTimer t(tex_ms); LoadTextures (dir, texture_manager, engine_context); }
 	{ PhaseTimer t(mdl_ms); LoadModels   (dir, model_manager); }
-	{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager); }
+	{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager, pass_manager); }
 	{ PhaseTimer t(mat_ms); LoadMaterials(dir, material_manager, texture_manager, shader_manager); }
 
 	size_t loaded_count = 0;

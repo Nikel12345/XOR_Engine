@@ -7,7 +7,7 @@ void BufferManager::CreatePrePassUpdateInstruction(BufferData& buffer_data, Upda
     _CreateUpdateInstruction(&buffer_data, prepass_update_instructions, fn, size_fn);
 }
 
-void BufferManager::CreatePrePassUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr)
+void BufferManager::CreatePrePassUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr)
 {
     BufferData* bd = this->GetBufferData(name);
     _CreateUpdateInstruction(bd, prepass_update_instructions, fn, size_fn);
@@ -18,7 +18,7 @@ void BufferManager::CreateUpdateInstruction(BufferData& buffer_data, UpdateInstr
     _CreateUpdateInstruction(&buffer_data, update_instructions, fn, size_fn, offset_fn);
 }
 
-void BufferManager::CreateUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr, UpdateInstructionOffsetFunc offset_fn)
+void BufferManager::CreateUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr, UpdateInstructionOffsetFunc offset_fn)
 {
     BufferData* bd = this->GetBufferData(name);
     _CreateUpdateInstruction(bd, update_instructions, fn, size_fn, offset_fn);
@@ -33,7 +33,7 @@ void BufferManager::CreateReadBackInstruction(BufferData& buffer_data, ReadBackI
     readback_instructions.push_back(std::move(instr));
 }
 
-void BufferManager::CreateReadBackInstruction(BufferDataName name, ReadBackInstructionReaderFunc fn = nullptr, ReadBackInstructionSizeFunc size_fn = nullptr)
+void BufferManager::CreateReadBackInstruction(const BufferDataName& name, ReadBackInstructionReaderFunc fn = nullptr, ReadBackInstructionSizeFunc size_fn = nullptr)
 {
     BufferData* bd = this->GetBufferData(name);
     CreateReadBackInstruction(*bd, std::move(fn), std::move(size_fn));
@@ -44,7 +44,7 @@ void BufferManager::CreatePostReadbackUpdateInstruction(BufferData& buffer_data,
     _CreateUpdateInstruction(&buffer_data, post_readback_update_instructions, fn, size_fn);
 }
 
-void BufferManager::CreatePostReadbackUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn)
+void BufferManager::CreatePostReadbackUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn)
 {
     BufferData* bd = this->GetBufferData(name);
     CreatePostReadbackUpdateInstruction(*bd, fn, size_fn);

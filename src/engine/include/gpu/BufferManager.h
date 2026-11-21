@@ -9,6 +9,7 @@
 #include <memory>
 #include <atomic>
 #include "Aliases.h"
+#include "ResourceRegistry.h"
 #include "TransferManager.h"
 #include "BufferData.h"
 #include "BufferUpdateStruct.h"
@@ -49,43 +50,31 @@ struct PendingDestroy {
 	uint64_t ready_at = 0;
 };
 
-struct BufferDataNameHash {
-	size_t operator()(BufferDataName n) const noexcept {
-		return std::hash<std::string_view>{}(n ? std::string_view(n) : std::string_view{});
-	}
-};
-struct BufferDataNameEq {
-	bool operator()(BufferDataName a, BufferDataName b) const noexcept {
-		if (a == b) return true;
-		if (!a || !b) return false;
-		return std::string_view(a) == std::string_view(b);
-	}
-};
-using BufferDataRegistry =
-	std::unordered_map<BufferDataName, std::unique_ptr<BufferData>, BufferDataNameHash, BufferDataNameEq>;
+struct BufferDataCell { std::string name; std::unique_ptr<BufferData> object; };
+using BufferDataRegistry = ResourceRegistry<BufferDataCell, BufferId>;
 
 class BufferManager
 {
 public:
 	BufferManager(SDL_GPUDevice* device, TransferManager* transfer_manager);
-	BufferData* CreateBufferData(BufferDataName name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour = ResizeBehaviour::RESIZE_ONLY, ResourceTag tags = ResourceTag::None);
+	BufferData* CreateBufferData(const BufferDataName& name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour = ResizeBehaviour::RESIZE_ONLY, ResourceTag tags = ResourceTag::None);
 
 	void BakePending();
 
 	void CreatePrePassUpdateInstruction(BufferData& buffer_data, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
-	void CreatePrePassUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
+	void CreatePrePassUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
 
 	// updater не зовётся в двух случаях: size_fn вернула 0 (этим и выражают гейт по ревизии) и
 	// у буфера ещё нет тела — BakePending не создал его, пока usage никто не объявил. Во втором
 	// случае инструкция пропускается целиком и оживает сама, как только тело появится.
 	void CreateUpdateInstruction(BufferData& buffer_data, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn, UpdateInstructionOffsetFunc offset_fn = nullptr);
-	void CreateUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn, UpdateInstructionOffsetFunc offset_fn = nullptr);
+	void CreateUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn, UpdateInstructionOffsetFunc offset_fn = nullptr);
 
 	void CreateReadBackInstruction(BufferData& buffer_data, ReadBackInstructionReaderFunc fn, ReadBackInstructionSizeFunc size_fn);
-	void CreateReadBackInstruction(BufferDataName name, ReadBackInstructionReaderFunc fn, ReadBackInstructionSizeFunc size_fn);
+	void CreateReadBackInstruction(const BufferDataName& name, ReadBackInstructionReaderFunc fn, ReadBackInstructionSizeFunc size_fn);
 
 	void CreatePostReadbackUpdateInstruction(BufferData& buffer_data, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
-	void CreatePostReadbackUpdateInstruction(BufferDataName name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
+	void CreatePostReadbackUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
 
 	TransferBufferData* ExecutePrePassUpdateInstruction(SDL_GPUCopyPass* cp);
 	void ExecutePrePassUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx);
@@ -124,7 +113,10 @@ public:
 
 	void TrashBuffers(uint64_t fences_done);
 
-	BufferData* GetBufferData(BufferDataName name);
+	BufferData* GetBufferData(BufferId id) const { return buffers_data.Get(id); }
+	BufferData* GetBufferData(const BufferDataName& name);
+	BufferId           BufferIdOf(const BufferDataName& name) const { return buffers_data.Find(name); }
+	const std::string& BufferNameOf(BufferId id) const               { return buffers_data.NameOf(id); }
 	const BufferDataRegistry& GetBuffersData() const { return buffers_data; }
 	~BufferManager();
 

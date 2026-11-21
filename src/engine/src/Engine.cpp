@@ -340,7 +340,7 @@ Engine::Engine(const EngineConfig& cfg)
 
 	UI_ImGui::Init(win, dev);
 	DefaultResourceSet::SetDefaultResources(engine_context);
-	DefaultShaderProgramSet::SetDefaultShaders(engine_context);
+	DefaultShaderProgramSet::SetDefaultShaders(engine_context, light_data_module);
 	DefaultShaderProgramSet::SetCullingPrograms(engine_context, culling_data_module);
 	DefaultShaderProgramSet::SetBloomPrograms(engine_context);
 	DefaultShaderProgramSet::SetAOPrograms(engine_context);
@@ -376,9 +376,9 @@ void Engine::InitPasses()
 		_SetDefaultCommonResources(engine_context, safe_f_u32(GetWindowWidth()), safe_f_u32(GetWindowHeight()));
 		SetDefaultCullingPass(engine_context);
 		SetDefaultShadowPCFRenderPass(engine_context, light_data_module);
-		SetDefaultMainRenderPass(engine_context, light_data_module);
+		SetDefaultMainRenderPass(engine_context);
 		SetDefaultAOPass(engine_context);
-		SetTransparentPass(engine_context, light_data_module);
+		SetTransparentPass(engine_context);
 		SetDebugColliderPass(engine_context);
 		SetDefaultBloomPass(engine_context);
 		// Якорь у тумана тот же, что у bloom (DEBUG_PASS): созданный позже встаёт раньше, то есть до bloom.

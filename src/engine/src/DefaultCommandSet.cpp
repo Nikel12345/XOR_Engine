@@ -345,8 +345,9 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 				finalName = c.newName;
 			}
 
+			PassManager* pm = ctx->GetPassManager();
 			std::string passName = c.passName;
-			if (!ctx->GetPassManager()->GetRenderPassStep(passName) && old) passName = old->render_pass_name;
+			if (!pm->RenderPassIdOf(passName) && old) passName = pm->RenderPassNameOf(old->render_pass_id);
 			const std::vector<BufferDataName>   vbufs = c.vsBuffers;
 			const std::vector<BufferDataName>   fbufs = c.fsBuffers;
 			const std::vector<TextureSlotRole>  slots = c.slots;
@@ -360,7 +361,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			}
 			// Код-байндинги руками не переносим: CreateShaderProgram возьмёт их из реестра ПО ИМЕНИ, а
 			// перенос со старого имени всё равно жил бы лишь до ближайшей LoadScene.
-			sm->CreateShaderProgram(finalName, c.spd, passName, vsName, vbufs, fsName, fbufs, slots, ctx->GetBufferManager(), keep);
+			sm->CreateShaderProgram(finalName, c.spd, passName, vsName, vbufs, fsName, fbufs, slots, ctx->GetBufferManager(), pm, keep);
 			sm->SetDirtyGraphicsPipelines(true);
 			ctx->GetBatchBuilder()->SetDirtyBatches(true);
 		});
@@ -379,7 +380,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 				const VertexShaderData* prev = sm->GetVertexShader(sm->VertexShaders().Find(c.name));
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
 				sm->CreateVertexShader(c.name, c.path.c_str(), ctx->GetModelManager()->GetPool(c.pool),
-					c.pull, ctx->GetBufferManager(), c.defines, keep);
+					c.pull, ctx->GetBufferManager(), ctx->GetPassManager(), c.defines, keep);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
@@ -398,7 +399,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 				sm->RenameFragmentShader(edited, c.name);
 				const FragmentShaderData* prev = sm->GetFragmentShader(sm->FragmentShaders().Find(c.name));
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-				sm->CreateFragmentShader(c.name, c.path.c_str(), c.defines, keep);
+				sm->CreateFragmentShader(c.name, c.path.c_str(), ctx->GetPassManager(), c.defines, keep);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}

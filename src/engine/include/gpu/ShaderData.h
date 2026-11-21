@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <SDL3/SDL_gpu.h>
+#include "SDL3_shadercross/SDL_shadercross.h"
 #include "ShaderTypes.h"
 #include "Aliases.h"
 #include "ResourceId.h"
@@ -17,12 +18,21 @@ struct ComputePassStep;
 struct TextureAtlas;
 
 namespace ShaderBase {
+    struct StageVar
+    {
+        Uint32 location = 0;
+        SDL_ShaderCross_IOVarType type = SDL_SHADERCROSS_IOVAR_TYPE_UNKNOWN;
+        Uint32 components = 0;
+    };
+
     struct ShaderData
     {
         std::shared_ptr<SDL_GPUShader> shader;
         size_t shader_size = 0;
         Uint8* shader_code = nullptr;
-        Uint32 num_uniform_buffers = 0;
+        SDL_ShaderCross_GraphicsShaderResourceInfo resources{};
+        std::vector<StageVar> inputs;
+        std::vector<StageVar> outputs;
     };
 }
 
@@ -32,9 +42,9 @@ struct VertexShaderData {
     std::vector<SDL_GPUVertexBufferDescription> vbs;
     std::string source_path;
     std::vector<ShaderBase::VertexBufferBinding> bindings;
-    std::vector<BufferDataName> vertex_buffer_names;
+    std::vector<BufferId> vertex_buffer_ids;
     std::string    pool_name;
-    BufferDataName index_buffer = nullptr;
+    BufferId       index_buffer_id;
     std::vector<ShaderDefine> defines;
     std::vector<std::string> push_kinds;
     ResourceTag tags = ResourceTag::None;
@@ -68,15 +78,15 @@ struct ComputeShaderData {
 
 struct ShaderProgram {
     VertexShaderId vs_id;
-    std::vector<BufferDataName> vertex_shader_buffer_names;
+    std::vector<BufferId> vertex_shader_buffer_ids;
 
     FragmentShaderId fs_id;
-    std::vector<BufferDataName> fragment_shader_buffer_names;
+    std::vector<BufferId> fragment_shader_buffer_ids;
 
     std::vector<TextureSlotRole> required_slots;
 
 	ShaderProgramDescription spd;
-    RenderPassName render_pass_name;
+    RenderPassId render_pass_id;
 
     std::string debug_name;
     ResourceTag tags = ResourceTag::None;
@@ -85,13 +95,13 @@ struct ShaderProgram {
 
 struct ComputeShaderProgram {
     ComputeShaderId cs_id;
-    std::vector<BufferDataName> rw_storage_buffer_names;
-    std::vector<BufferDataName> ro_storage_buffer_names;
+    std::vector<BufferId> rw_storage_buffer_ids;
+    std::vector<BufferId> ro_storage_buffer_ids;
     std::vector<ComputeRWTextureBinding> rw_storage_textures;
     std::vector<AtlasId> ro_storage_texture_ids;
     std::vector<AtlasId> texture_sampler_ids;
 
-    ComputePassName compute_pass_name;
+    ComputePassId compute_pass_id;
     std::shared_ptr<SDL_GPUComputePipeline> pipeline;
     ResourceTag tags = ResourceTag::None;
     std::string debug_name;

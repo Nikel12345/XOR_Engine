@@ -10,6 +10,7 @@
 #include <variant>
 #include "TextureData.h"
 #include "RenderCommandData.h"
+#include "ResourceRegistry.h"
 #include "Aliases.h"
 #include "config.h"
 
@@ -34,6 +35,14 @@ struct PassAnchor {
 };
 
 using FrameStep = std::variant<RenderPassStep*, ComputePassStep*, BlitPassStep*>;
+
+struct RenderPassCell  { std::string name; std::unique_ptr<RenderPassStep>  object; };
+struct ComputePassCell { std::string name; std::unique_ptr<ComputePassStep> object; };
+struct BlitPassCell    { std::string name; std::unique_ptr<BlitPassStep>    object; };
+
+using RenderPassRegistry  = ResourceRegistry<RenderPassCell,  RenderPassId>;
+using ComputePassRegistry = ResourceRegistry<ComputePassCell, ComputePassId>;
+using BlitPassRegistry    = ResourceRegistry<BlitPassCell,    BlitPassId>;
 
 class MaterialManager;
 class PipeManager;
@@ -71,14 +80,18 @@ public:
 	const PassRegions& AskRegions(uint8_t slot) const { return regions[slot]; }
 	void StampComputeLayout(uint8_t slot, const RenderSnap::ComputeLayout* layout) { compute_layouts[slot] = layout; }
 	RenderPassStep* GetRenderPassStep(const RenderPassName& name);
-	const RenderPassStep* FindRenderPassStep(const RenderPassName& name) const;
-	ComputePassStep* GetComputePassStep(const ComputePassName& name);
-	ComputePassStep* GetComputePrepassStep(const ComputePrepassName& name);
-	BlitPassStep* GetBlitPassStep(const BlitPassName& name);
+	RenderPassStep*  GetRenderPassStep(RenderPassId id) const   { return render_steps.Get(id); }
+	ComputePassStep* GetComputePassStep(ComputePassId id) const { return compute_steps.Get(id); }
+	BlitPassStep*    GetBlitPassStep(BlitPassId id) const       { return blit_steps.Get(id); }
 
-	const std::unordered_map<RenderPassName, std::unique_ptr<RenderPassStep>>& GetRenderPasses() const { return render_steps; }
-	const std::unordered_map<ComputePassName, std::unique_ptr<ComputePassStep>>& GetComputePasses() const { return compute_steps; }
-	const std::unordered_map<ComputePrepassName, std::unique_ptr<ComputePassStep>>& GetComputePrepasses() const { return compute_prepass_steps; }
+	RenderPassId  RenderPassIdOf(const RenderPassName& name) const   { return render_steps.Find(name); }
+	ComputePassId ComputePassIdOf(const ComputePassName& name) const { return compute_steps.Find(name); }
+	BlitPassId    BlitPassIdOf(const BlitPassName& name) const       { return blit_steps.Find(name); }
+	const std::string& RenderPassNameOf(RenderPassId id) const   { return render_steps.NameOf(id); }
+	const std::string& ComputePassNameOf(ComputePassId id) const { return compute_steps.NameOf(id); }
+
+	const RenderPassRegistry&  GetRenderPasses() const  { return render_steps; }
+	const ComputePassRegistry& GetComputePasses() const { return compute_steps; }
 
 	const std::vector<RenderPassStep*>& GetOrderedRenderPasses() { return ordered_passes; }
 	const std::vector<ComputePassStep*>& GetOrderedComputePasses() { return ordered_compute_steps; }
@@ -95,10 +108,9 @@ private:
 	std::optional<std::list<ComputePassStep*>::iterator> PrepassInsertPosition(const PassAnchor& anchor, const std::string& name, const char* caller);
 
 	void ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* SDL_rp, const RenderPassStep& rp, BufferManager* bm, uint32_t additional_offset, const void* push_data_raw);
-	std::unordered_map<RenderPassName, std::unique_ptr<RenderPassStep>> render_steps;
-	std::unordered_map<ComputePassName, std::unique_ptr<ComputePassStep>> compute_steps;
-	std::unordered_map<ComputePrepassName, std::unique_ptr<ComputePassStep>> compute_prepass_steps;
-	std::unordered_map<BlitPassName, std::unique_ptr<BlitPassStep>> blit_steps;
+	RenderPassRegistry  render_steps;
+	ComputePassRegistry compute_steps;
+	BlitPassRegistry    blit_steps;
 
 	std::vector<RenderPassStep*> ordered_passes;
 	std::vector<ComputePassStep*> ordered_compute_steps;
@@ -110,7 +122,7 @@ private:
 	uint8_t render_frame = 0;
 	const RenderSnap::BatchLayout* render_layout = nullptr;
 
-	std::unordered_map<RenderPassName, std::function<uint32_t(uint8_t)>> region_count_instructions;
+	std::unordered_map<RenderPassId, std::function<uint32_t(uint8_t)>> region_count_instructions;
 	PassRegions regions[BUFFERING_LEVEL];
 	const RenderSnap::ComputeLayout* compute_layouts[BUFFERING_LEVEL] = {};
 

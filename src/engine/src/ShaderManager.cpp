@@ -2,6 +2,7 @@
 #include "ShaderManager.h"
 #include "BufferManager.h"
 #include "TextureManager.h"
+#include "PassManager.h"
 #include "TextureData.h"
 #include <filesystem>
 #include <set>
@@ -36,7 +37,7 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& render_pass_name,
     const std::string& vs_name, std::vector<BufferDataName> vertex_shader_buffer_names,
     const std::string& fs_name, std::vector<BufferDataName> fragment_shader_buffer_names,
-    const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, ResourceTag tags)
+    const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, PassManager* pm, ResourceTag tags)
 {
     const ShaderProgramId id = shader_programs.Intern(name);
     if (ShaderProgram* existing = shader_programs.Get(id)) {
@@ -47,8 +48,32 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     auto program = std::make_unique<ShaderProgram>();
     program->vs_id = vertex_shaders.Intern(vs_name);
     program->fs_id = fragment_shaders.Intern(fs_name);
-	program->vertex_shader_buffer_names = std::move(vertex_shader_buffer_names);
-	program->fragment_shader_buffer_names = std::move(fragment_shader_buffer_names);
+
+    program->render_pass_id = pm ? pm->RenderPassIdOf(render_pass_name) : RenderPassId{};
+    if (!program->render_pass_id) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateShaderProgram '%s': render pass '%s' not found - program NOT created.",
+            name.c_str(), render_pass_name.c_str());
+        return nullptr;
+    }
+
+    auto buffer_ids = [&](const std::vector<BufferDataName>& names, const char* stage, std::vector<BufferId>& out) {
+        for (const BufferDataName& n : names) {
+            const BufferId buffer = bm ? bm->BufferIdOf(n) : BufferId{};
+            if (!buffer) {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                    "CreateShaderProgram '%s': %s buffer '%s' not found - program NOT created.",
+                    name.c_str(), stage, n.c_str());
+                return false;
+            }
+            out.push_back(buffer);
+        }
+        return true;
+    };
+    if (!buffer_ids(vertex_shader_buffer_names, "vertex", program->vertex_shader_buffer_ids)
+        || !buffer_ids(fragment_shader_buffer_names, "fragment", program->fragment_shader_buffer_ids))
+        return nullptr;
+
 	program->required_slots.reserve(texture_slots.size());
 	for (TextureSlotRole role : texture_slots) {
 		if (std::find(program->required_slots.begin(), program->required_slots.end(), role) != program->required_slots.end()) {
@@ -58,20 +83,26 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
 		program->required_slots.push_back(role);
 	}
 	program->spd = spd;
-    program->render_pass_name = render_pass_name;
     program->debug_name = name;
     program->tags = tags;
 
-
-    if (bm) {
-        auto collect = [bm](const std::vector<BufferDataName>& names) {
-            for (BufferDataName n : names)
-                if (BufferData* bd = bm->GetBufferData(n))
-                    bd->usage |= SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-        };
-        collect(program->vertex_shader_buffer_names);
-        collect(program->fragment_shader_buffer_names);
+    const VertexShaderData* vs = vertex_shaders.Get(program->vs_id);
+    const FragmentShaderData* fs = fragment_shaders.Get(program->fs_id);
+    if (!vs || !fs) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateShaderProgram '%s': %s shader '%s' not found - program NOT created.",
+            name.c_str(), vs ? "fragment" : "vertex", (vs ? fs_name : vs_name).c_str());
+        return nullptr;
     }
+    if (!ShaderProgramFits(name, *program, *vs, *fs, pm)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CreateShaderProgram '%s': program NOT created.", name.c_str());
+        return nullptr;
+    }
+
+    for (BufferId buffer : program->vertex_shader_buffer_ids)
+        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    for (BufferId buffer : program->fragment_shader_buffer_ids)
+        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
 
     ShaderProgram* ptr = program.get();
 
@@ -87,7 +118,7 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     std::vector<AtlasName> ro_storage_textures,
     std::vector<AtlasName> texture_samplers,
     const ComputePassName& compute_pass_name,
-    BufferManager* bm, TextureManager* tm, ResourceTag tags)
+    BufferManager* bm, TextureManager* tm, PassManager* pm, ResourceTag tags)
 {
     if (ComputeShaderProgram* existing = GetComputeShaderProgram(name)) {
         SDL_Log("Compute shader program '%s' already exists, returning existing.", name.c_str());
@@ -96,49 +127,85 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
 
     auto result = std::make_unique<ComputeShaderProgram>();
     result->cs_id = compute_shaders.Intern(cs_name);
-    result->compute_pass_name = compute_pass_name;
+    result->compute_pass_id = pm ? pm->ComputePassIdOf(compute_pass_name) : ComputePassId{};
+    if (!result->compute_pass_id) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateComputeShaderProgram '%s': compute pass '%s' not found - program NOT created.",
+            name.c_str(), compute_pass_name.c_str());
+        return nullptr;
+    }
     result->debug_name = name;
 
     result->tags = tags;
 
-    result->ro_storage_buffer_names = std::move(ro_storage_buffers);
-    result->rw_storage_buffer_names = std::move(rw_storage_buffers);
-
-    auto intern = [tm](const AtlasName& n) { return tm ? tm->InternAtlas(n) : AtlasId{}; };
-    for (const AtlasName& n : ro_storage_textures) result->ro_storage_texture_ids.push_back(intern(n));
-    for (const AtlasName& n : texture_samplers)    result->texture_sampler_ids.push_back(intern(n));
-    for (const ComputeRWTextureBindingParametr& b : rw_storage_textures)
-        result->rw_storage_textures.push_back({ intern(b.texture_atlas), b.mip_level, b.layer, b.need_simultaneous });
-
-    auto buf = [bm](BufferDataName n) -> BufferData* {
-        if (!bm) return nullptr;
-        BufferData* bd = bm->GetBufferData(n);
-        if (!bd) SDL_Log("ShaderManager::CreateComputeShaderProgram: storage buffer '%s' not found - usage flag not declared", n);
-        return bd;
+    auto buffer_ids = [&](const std::vector<BufferDataName>& names, const char* kind, std::vector<BufferId>& out) {
+        for (const BufferDataName& n : names) {
+            const BufferId buffer = bm ? bm->BufferIdOf(n) : BufferId{};
+            if (!buffer) {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                    "CreateComputeShaderProgram '%s': %s storage buffer '%s' not found - program NOT created.",
+                    name.c_str(), kind, n.c_str());
+                return false;
+            }
+            out.push_back(buffer);
+        }
+        return true;
     };
-    auto atlas = [tm](AtlasId id) -> TextureAtlas* {
-        if (!tm) return nullptr;
-        TextureAtlas* a = tm->GetTextureAtlas(id);
-        if (!a) SDL_Log("ShaderManager::CreateComputeShaderProgram: texture atlas '%s' not found - usage flag not declared", tm->AtlasNameOf(id).c_str());
-        return a;
+    auto atlas_id = [&](const AtlasName& n, const char* kind) {
+        const AtlasId atlas = tm ? tm->AtlasIdOf(n) : AtlasId{};
+        if (!atlas)
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "CreateComputeShaderProgram '%s': %s atlas '%s' not found - program NOT created.",
+                name.c_str(), kind, n.c_str());
+        return atlas;
+    };
+    auto atlas_ids = [&](const std::vector<AtlasName>& names, const char* kind, std::vector<AtlasId>& out) {
+        for (const AtlasName& n : names) {
+            const AtlasId atlas = atlas_id(n, kind);
+            if (!atlas) return false;
+            out.push_back(atlas);
+        }
+        return true;
     };
 
-    for (BufferDataName n : result->ro_storage_buffer_names)
-        if (BufferData* bd = buf(n)) bd->usage |= SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ;
-    for (BufferDataName n : result->rw_storage_buffer_names)
-        if (BufferData* bd = buf(n)) bd->usage |= SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE;
+    if (!buffer_ids(rw_storage_buffers, "rw", result->rw_storage_buffer_ids)
+        || !buffer_ids(ro_storage_buffers, "ro", result->ro_storage_buffer_ids)
+        || !atlas_ids(ro_storage_textures, "ro", result->ro_storage_texture_ids)
+        || !atlas_ids(texture_samplers, "sampler", result->texture_sampler_ids))
+        return nullptr;
+    for (const ComputeRWTextureBindingParametr& b : rw_storage_textures) {
+        const AtlasId atlas = atlas_id(b.texture_atlas, "rw");
+        if (!atlas) return nullptr;
+        result->rw_storage_textures.push_back({ atlas, b.mip_level, b.layer, b.need_simultaneous });
+    }
 
-    for (AtlasId id : result->ro_storage_texture_ids)
-        if (TextureAtlas* a = atlas(id)) a->tci.usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ;
+    const ComputeShaderData* cs = compute_shaders.Get(result->cs_id);
+    if (!cs) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateComputeShaderProgram '%s': compute shader '%s' not found - program NOT created.",
+            name.c_str(), cs_name.c_str());
+        return nullptr;
+    }
+    if (!ComputeProgramFits(name, *result, *cs)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CreateComputeShaderProgram '%s': program NOT created.", name.c_str());
+        return nullptr;
+    }
+
+    for (BufferId buffer : result->ro_storage_buffer_ids)
+        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ;
+    for (BufferId buffer : result->rw_storage_buffer_ids)
+        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE;
+
+    for (AtlasId atlas : result->ro_storage_texture_ids)
+        tm->GetTextureAtlas(atlas)->tci.usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ;
     for (const ComputeRWTextureBinding& b : result->rw_storage_textures) {
-        TextureAtlas* a = atlas(b.texture_atlas);
-        if (!a) continue;
+        TextureAtlas* a = tm->GetTextureAtlas(b.texture_atlas);
         a->tci.usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
         if (b.need_simultaneous)
             a->tci.usage |= SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE;
     }
-    for (AtlasId id : result->texture_sampler_ids)
-        if (TextureAtlas* a = atlas(id)) a->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    for (AtlasId atlas : result->texture_sampler_ids)
+        tm->GetTextureAtlas(atlas)->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
 
 
     ComputeShaderProgram* ptr = result.get();
@@ -147,6 +214,69 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     dirty_compute_pipelines = true;
     dirty_compute_batches = true;
     return ptr;
+}
+
+namespace {
+    // Лишний бинд безвреден: SDL проверяет на дроу только слоты, которые объявил шейдер.
+    bool BindsDeclared(const std::string& program, const char* resource, Uint32 declared, size_t bound)
+    {
+        if (declared <= bound) return true;
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': shader declares %u %s, program binds %zu.",
+            program.c_str(), declared, resource, bound);
+        return false;
+    }
+}
+
+bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderProgram& sp,
+    const VertexShaderData& vs, const FragmentShaderData& fs, PassManager* pm) const
+{
+    const RenderPassStep* pass = pm ? pm->GetRenderPassStep(sp.render_pass_id) : nullptr;
+    if (!pass) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': render pass not found.", sp_name.c_str());
+        return false;
+    }
+    using ShaderBase::StageVar;
+    const ShaderBase::ShaderData& v = vs.shader_data;
+    const ShaderBase::ShaderData& f = fs.shader_data;
+    bool fits = true;
+
+    const size_t targets = pass->renderPassTexsData.color_targets.size();
+    const bool outputs_match = f.outputs.size() == targets
+        && std::ranges::all_of(f.outputs, [targets](const StageVar& o) { return o.location < targets; });
+    if (!outputs_match) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': fragment shader writes %zu targets, pass '%s' has %zu.",
+            sp_name.c_str(), f.outputs.size(), pm->RenderPassNameOf(sp.render_pass_id).c_str(), targets);
+        fits = false;
+    }
+
+    for (const StageVar& in : f.inputs) {
+        const auto out = std::ranges::find(v.outputs, in.location, &StageVar::location);
+        if (out != v.outputs.end() && out->type == in.type && out->components >= in.components) continue;
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "Program '%s': fragment input at location %u is not written by the vertex shader with a matching type.",
+            sp_name.c_str(), in.location);
+        fits = false;
+    }
+
+    fits &= BindsDeclared(sp_name, "vertex storage buffers", v.resources.num_storage_buffers, sp.vertex_shader_buffer_ids.size());
+    fits &= BindsDeclared(sp_name, "vertex samplers", v.resources.num_samplers, 0);
+    fits &= BindsDeclared(sp_name, "vertex storage textures", v.resources.num_storage_textures, 0);
+    fits &= BindsDeclared(sp_name, "fragment storage buffers", f.resources.num_storage_buffers, sp.fragment_shader_buffer_ids.size());
+    fits &= BindsDeclared(sp_name, "fragment samplers (pass global textures + texture slots)", f.resources.num_samplers,
+        pass->global_texture_bindings.size() + sp.required_slots.size());
+    fits &= BindsDeclared(sp_name, "fragment storage textures", f.resources.num_storage_textures, 0);
+    return fits;
+}
+
+bool ShaderManager::ComputeProgramFits(const std::string& csp_name, const ComputeShaderProgram& csp, const ComputeShaderData& cs) const
+{
+    bool fits = true;
+    fits &= BindsDeclared(csp_name, "samplers", cs.num_samplers, csp.texture_sampler_ids.size());
+    fits &= BindsDeclared(csp_name, "read-only storage textures", cs.num_readonly_storage_textures, csp.ro_storage_texture_ids.size());
+    fits &= BindsDeclared(csp_name, "read-only storage buffers", cs.num_readonly_storage_buffers, csp.ro_storage_buffer_ids.size());
+    fits &= BindsDeclared(csp_name, "read-write storage textures", cs.num_readwrite_storage_textures, csp.rw_storage_textures.size());
+    fits &= BindsDeclared(csp_name, "read-write storage buffers", cs.num_readwrite_storage_buffers, csp.rw_storage_buffer_ids.size());
+    return fits;
 }
 
 
@@ -208,7 +338,7 @@ PushInstructions ShaderManager::CollectPushInstructions(const std::string& sp_na
 
     if (const ShaderProgram* sp2 = shader_programs.Get(shader_programs.Find(sp_name))) {
         if (const FragmentShaderData* fs = fragment_shaders.Get(sp2->fs_id)) {
-            const Uint32 declared = fs->shader_data.num_uniform_buffers;
+            const Uint32 declared = fs->shader_data.resources.num_uniform_buffers;
             if (slots.next[static_cast<size_t>(PushStage::Fragment)] != declared)
                 SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                     "sp '%s': fragment-инструкций %u, а шейдер '%s' объявил %u uniform-блоков "

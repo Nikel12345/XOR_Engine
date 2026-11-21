@@ -5,12 +5,14 @@
 #include <unordered_map>
 #include <cstdint>
 #include <string>
+#include <optional>
 #include "SDL3/SDL_gpu.h"
 #include <memory>
 
 
 class BufferManager;
 class TextureManager;
+class PassManager;
 class GeometryPool;
 struct RenderPassStep;
 
@@ -28,16 +30,17 @@ class ShaderManager
 {
 public:
 	ShaderManager(SDL_GPUDevice* device, std::string spirv_target_env);
-	// Повтор с тем же именем перезаписывает запись реестра.
+	// Повтор с тем же именем заменяет шейдер в ячейке, если новый подходит всем программам на ней.
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-	                        const std::vector<ShaderBase::VertexSemantic>& pull, BufferManager* bm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
-	void CreateFragmentShader(const std::string& name, const char* path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	                        const std::vector<ShaderBase::VertexSemantic>& pull, BufferManager* bm, PassManager* pm,
+	                        const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	void CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 
 	ShaderProgram* CreateShaderProgram(
 		const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& render_pass_name,
 		const std::string& vs_name, std::vector<BufferDataName> vertex_shader_buffer_names,
 		const std::string& fs_name, std::vector<BufferDataName> fragment_shader_buffer_names,
-		const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, ResourceTag tags = ResourceTag::None);
+		const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, PassManager* pm, ResourceTag tags = ResourceTag::None);
 
 	void CreateComputeShader(const std::string& name, const char* path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 
@@ -48,7 +51,7 @@ public:
 		std::vector<AtlasName> ro_storage_textures,
 		std::vector<AtlasName> texture_samplers,
 		const ComputePassName& compute_pass_name,
-		BufferManager* bm, TextureManager* tm, ResourceTag tags = ResourceTag::None);
+		BufferManager* bm, TextureManager* tm, PassManager* pm, ResourceTag tags = ResourceTag::None);
 
 	size_t ClearSceneShaders();
 
@@ -171,11 +174,16 @@ public:
 	~ShaderManager();
 
 private:
-	VertexShaderData BuildVertexShader(const Uint8* spv, size_t spv_size, const char* dbg_name, const std::vector<ShaderBase::VertexBufferBinding>& bindings);
+	std::optional<VertexShaderData> DescribeVertexShader(const Uint8* spv, size_t spv_size, const char* dbg_name, const std::vector<ShaderBase::VertexBufferBinding>& bindings);
+	std::optional<FragmentShaderData> DescribeFragmentShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
+	std::optional<ComputeShaderData> DescribeComputeShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
+	bool ReflectGraphicsShader(const Uint8* spv, size_t spv_size, const char* dbg_name, ShaderBase::ShaderData& out);
+	std::shared_ptr<SDL_GPUShader> CreateGpuShader(const Uint8* spv, size_t spv_size, SDL_ShaderCross_ShaderStage stage,
+		const ShaderBase::ShaderData& sd, const char* dbg_name);
 
-	FragmentShaderData BuildFragmentShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
-
-	ComputeShaderData BuildComputeShader(Uint8* spv, size_t spv_size, const char* dbg_name);
+	bool ShaderProgramFits(const std::string& sp_name, const ShaderProgram& sp,
+		const VertexShaderData& vs, const FragmentShaderData& fs, PassManager* pm) const;
+	bool ComputeProgramFits(const std::string& csp_name, const ComputeShaderProgram& csp, const ComputeShaderData& cs) const;
 
 	std::string BuildCachePath(const char* source_path, uint64_t hash) const;
 	void ReadVertexAttributes(const std::vector<ShaderBase::VertexBufferBinding>& bindings, VertexShaderData& vs);

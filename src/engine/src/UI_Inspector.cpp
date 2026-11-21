@@ -857,22 +857,18 @@ namespace {
         PassManager* pmgr = ctx->GetPassManager();
         ImGui::Text("Pass: %s", name.c_str());
 
-        if (auto it = pmgr->GetRenderPasses().find(name); it != pmgr->GetRenderPasses().end()) {
+        if (RenderPassStep* rp = pmgr->GetRenderPassStep(pmgr->RenderPassIdOf(name))) {
             ImGui::TextDisabled("render pass");
-            DrawPassState(it->second->state, it->second->state_type);
+            DrawPassState(rp->state, rp->state_type);
             return;
         }
-        if (auto it = pmgr->GetComputePasses().find(name); it != pmgr->GetComputePasses().end()) {
-            ImGui::TextDisabled("compute pass");
-            DrawPassState(it->second->state, it->second->state_type);
+        if (ComputePassStep* cp = pmgr->GetComputePassStep(pmgr->ComputePassIdOf(name))) {
+            const auto& prepasses = pmgr->GetOrderedComputePrepasses();
+            ImGui::TextDisabled(std::ranges::find(prepasses, cp) != prepasses.end() ? "compute prepass" : "compute pass");
+            DrawPassState(cp->state, cp->state_type);
             return;
         }
-        if (auto it = pmgr->GetComputePrepasses().find(name); it != pmgr->GetComputePrepasses().end()) {
-            ImGui::TextDisabled("compute prepass");
-            DrawPassState(it->second->state, it->second->state_type);
-            return;
-        }
-        if (pmgr->GetBlitPassStep(name)) {
+        if (pmgr->GetBlitPassStep(pmgr->BlitPassIdOf(name))) {
             ImGui::TextDisabled("blit pass");
             return;
         }
@@ -901,10 +897,12 @@ namespace {
             if (sp) {
                 vsSel = smgr->VertexShaders().NameOf(sp->vs_id);
                 fsSel = smgr->FragmentShaders().NameOf(sp->fs_id);
-                passSel = sp->render_pass_name;
+                passSel = ctx->GetPassManager()->RenderPassNameOf(sp->render_pass_id);
                 spdBuf = sp->spd;
-                vsBufSel = sp->vertex_shader_buffer_names;
-                fsBufSel = sp->fragment_shader_buffer_names;
+                BufferManager* bmgr = ctx->GetBufferManager();
+                vsBufSel.clear(); fsBufSel.clear();
+                for (BufferId b : sp->vertex_shader_buffer_ids)   vsBufSel.push_back(bmgr->BufferNameOf(b));
+                for (BufferId b : sp->fragment_shader_buffer_ids) fsBufSel.push_back(bmgr->BufferNameOf(b));
                 slotsSel = sp->required_slots;
             }
             else {
@@ -941,10 +939,12 @@ namespace {
         }
 
         std::vector<BufferDataName> bufNames;
-        for (auto& [k, b] : ctx->GetBufferManager()->GetBuffersData())
-            if (b && (g_show_internal || !HasTag(b->tags, ResourceTag::System))) bufNames.push_back(k);
-        std::sort(bufNames.begin(), bufNames.end(),
-                  [](BufferDataName a, BufferDataName b) { return std::strcmp(a, b) < 0; });
+        const BufferDataRegistry& breg = ctx->GetBufferManager()->GetBuffersData();
+        for (int32_t i = 0; i < breg.Count(); ++i) {
+            const BufferDataCell& c = breg.At(i);
+            if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) bufNames.push_back(c.name);
+        }
+        std::sort(bufNames.begin(), bufNames.end());
         BufferListEditor("Vertex buffers",   vsBufSel, bufNames);
         BufferListEditor("Fragment buffers", fsBufSel, bufNames);
 
@@ -952,9 +952,12 @@ namespace {
 
         ImGui::SeparatorText("Pass");
         if (ImGui::BeginCombo("Pass", passSel.empty() ? "(none)" : passSel.c_str())) {
-            for (RenderPassStep* rp : ctx->GetPassManager()->GetOrderedRenderPasses()) {
-                bool is_cur = (rp->debug_name == passSel);
-                if (ImGui::Selectable(rp->debug_name.c_str(), is_cur)) passSel = rp->debug_name;
+            const RenderPassRegistry& passes = ctx->GetPassManager()->GetRenderPasses();
+            for (int32_t i = 0; i < passes.Count(); ++i) {
+                const RenderPassCell& c = passes.At(i);
+                if (!c.object) continue;
+                bool is_cur = (c.name == passSel);
+                if (ImGui::Selectable(c.name.c_str(), is_cur)) passSel = c.name;
                 if (is_cur) ImGui::SetItemDefaultFocus();
             }
             ImGui::EndCombo();
@@ -1013,10 +1016,10 @@ namespace {
         for (int i = 0; i < static_cast<int>(list.size()); ++i) {
             ImGui::PushID(i);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-            if (ImGui::BeginCombo("##buf", list[i])) {
-                for (BufferDataName b : avail) {
+            if (ImGui::BeginCombo("##buf", list[i].c_str())) {
+                for (const BufferDataName& b : avail) {
                     bool is_cur = (b == list[i]);
-                    if (ImGui::Selectable(b, is_cur)) list[i] = b;
+                    if (ImGui::Selectable(b.c_str(), is_cur)) list[i] = b;
                     if (is_cur) ImGui::SetItemDefaultFocus();
                 }
                 ImGui::EndCombo();
@@ -1028,8 +1031,8 @@ namespace {
         if (rm_at >= 0) list.erase(list.begin() + rm_at);
 
         if (ImGui::BeginCombo("+ buffer", "(add)")) {
-            for (BufferDataName b : avail)
-                if (ImGui::Selectable(b)) list.push_back(b);
+            for (const BufferDataName& b : avail)
+                if (ImGui::Selectable(b.c_str())) list.push_back(b);
             ImGui::EndCombo();
         }
         ImGui::PopID();

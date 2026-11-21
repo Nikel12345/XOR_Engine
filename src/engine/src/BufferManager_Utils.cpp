@@ -38,14 +38,12 @@ void BufferManager::EnsureBufferCapacity(SDL_GPUCopyPass* cp, BufferData* data, 
     trash.push_back({ old_buffer });
 }
 
-BufferData* BufferManager::GetBufferData(BufferDataName name)
+BufferData* BufferManager::GetBufferData(const BufferDataName& name)
 {
-    auto it = buffers_data.find(name);
-    if (it != buffers_data.end()) {
-        return it->second.get();
-    }
+    if (BufferData* data = buffers_data.Get(buffers_data.Find(name)))
+        return data;
 
-    SDL_Log("BM operator::Buffer '%s' not found", name);
+    SDL_Log("BM operator::Buffer '%s' not found", name.c_str());
     return nullptr;
 }
 

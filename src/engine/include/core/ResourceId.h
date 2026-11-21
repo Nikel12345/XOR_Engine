@@ -14,6 +14,10 @@ struct ComputeShaderIdTag;
 struct RecipeIdTag;
 struct FontIdTag;
 struct UIVarIdTag;
+struct BufferIdTag;
+struct RenderPassIdTag;
+struct ComputePassIdTag;
+struct BlitPassIdTag;
 
 // -1, а не 0: нулевая ячейка реестра — обычный ресурс, заглушки под «ссылки нет» в нём нет.
 template <class Tag>
@@ -39,3 +43,7 @@ using ComputeShaderId  = ResourceId<ComputeShaderIdTag>;
 using RecipeId         = ResourceId<RecipeIdTag>;
 using FontId           = ResourceId<FontIdTag>;
 using UIVarId          = ResourceId<UIVarIdTag>;
+using BufferId         = ResourceId<BufferIdTag>;
+using RenderPassId     = ResourceId<RenderPassIdTag>;
+using ComputePassId    = ResourceId<ComputePassIdTag>;
+using BlitPassId       = ResourceId<BlitPassIdTag>;

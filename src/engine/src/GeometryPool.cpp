@@ -26,17 +26,17 @@ GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const 
         return;
     }
 
-    // Имена и форматы заполняются ПОЛНОСТЬЮ до сборки streams_: те держат на них указатели.
-    owned_names_.reserve(descs.size());
+    // Форматы заполняются ПОЛНОСТЬЮ до сборки streams_: те держат на них указатели.
     formats_.reserve(descs.size());
     streams_.reserve(descs.size());
-    index_name_ = name + "_Index";
-    index_buffer_ = index_name_.c_str();
+    index_buffer_ = name + "_Index";
 
     // Индексы descs и formats_ после первого же skip разъезжаются, поэтому src_offset'ы
     // принятых копим отдельно.
     std::vector<uint32_t> accepted_src;
+    std::vector<BufferDataName> accepted_names;
     accepted_src.reserve(descs.size());
+    accepted_names.reserve(descs.size());
 
     for (const StreamDesc& d : descs) {
         if (d.attrs.empty() || d.stride == 0) {
@@ -58,7 +58,7 @@ GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const 
                 assert(false && "GeometryPool: attribute outside its stream");
             }
 
-        owned_names_.push_back(name + "_" + SemSuffix(d.attrs.front().semantic));
+        accepted_names.push_back(name + "_" + SemSuffix(d.attrs.front().semantic));
         VertexFormat fmt;
         fmt.attrs = d.attrs;
         fmt.stride = d.stride;
@@ -68,7 +68,7 @@ GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const 
 
     for (size_t i = 0; i < formats_.size(); ++i) {
         Stream s{};
-        s.buffer_name = owned_names_[i].c_str();
+        s.buffer_name = std::move(accepted_names[i]);
         s.format = &formats_[i];
         s.src_offset = accepted_src[i];
         streams_.push_back(s);

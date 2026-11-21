@@ -83,19 +83,16 @@ C-кастом или `static_cast`:
 никто не обязан заполнять, и он может разойтись с ключом реестра — логика на нём становится
 скрытой второй системой идентичности.
 
-Ссылка на другой объект хранится **по имени, в собственном поле ссылающегося**
-(`ShaderProgram::render_pass_name`, `ComputeShaderProgram::compute_pass_name`, `vs_name`/`fs_name`/
-`cs_name`, `BufferDataName`). Указатель резолвят потребители на сборке (PipeManager, BatchBuilder),
-получив менеджер параметром:
+Ссылка на другой объект хранится **в собственном поле ссылающегося** — id ячейки реестра
+(`vs_id`/`fs_id`/`cs_id`, `BufferId`, `ShaderProgram::render_pass_id`,
+`ComputeShaderProgram::compute_pass_id`). Указатель резолвят потребители на сборке (PipeManager,
+BatchBuilder), получив менеджер параметром; имя для файла или экрана отдаёт реестр:
 
 ```cpp
-sp->render_pass_name = pass_name;            // а не sp->associated_render_pass = rp
-json_write("pass", sp->render_pass_name);    // а не rp->debug_name
-RenderPassStep* rp = pass_manager->GetRenderPassStep(sp->render_pass_name);
+sp->render_pass_id = pm->RenderPassIdOf(pass_name);           // а не sp->associated_render_pass = rp
+json_write("pass", pm->RenderPassNameOf(sp->render_pass_id));  // а не rp->debug_name
+RenderPassStep* rp = pass_manager->GetRenderPassStep(sp->render_pass_id);
 ```
-
-Единственное исключение (избегать): дропдаун выбора прохода в `UI_Inspector` показывает
-`debug_name` самих проходов. Понадобилось поле где-то ещё — почти наверняка нужно имя-ссылка.
 
 **Ресурс не хранит свой ключ реестра.** Имя принадлежит реестру. У словаря ключ отдаёт обход
 (`for (auto& [name, sp] : GetShaderPrograms())`); нужен порядок — контейнер из ячеек

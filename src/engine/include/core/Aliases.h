@@ -14,7 +14,7 @@ using TextureName = std::string;
 using ShaderName = std::string;
 using UIVarKey = std::vector<uint32_t>;
 
-using BufferDataName = const char*;
+using BufferDataName = std::string;
 
 namespace BatchKeys {
 	using CommandBatchKey = uint64_t;

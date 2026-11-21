@@ -26,13 +26,14 @@ namespace DefaultShaderProgramSet
 
 }
 
-void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx)
+void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModule* ldm)
 {
     namespace RP = DefaultRenderPassNamespace;
     ShaderManager* sm = ctx->GetShaderManager();
 
-    sm->RegisterPushKind<RP::LightCountPushData>("light_count", PushStage::Fragment,
-        [](const PushConstantBinder& b, RP::LightCountPushData data) { b.Push(data); });
+    sm->RegisterPushKind("light_count", PushStage::Fragment, [ldm](const PushConstantBinder& b, const PushInput&) {
+        b.Push(RP::LightCountPushData{ ldm->AskNumLights(b.frame) });
+    });
 
     sm->RegisterPushKind("uvl", PushStage::Fragment, [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch) return;
@@ -67,27 +68,27 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx)
         [](const PushConstantBinder& b, RP::DebugColliderPushData data) { b.Push(data); });
 }
 
-void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx)
+void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataModule* ldm)
 {
 	using namespace DefaultBuffersNames;
 	using namespace ShaderBase;
 	namespace RP = DefaultRenderPassNamespace;
 
-	SetDefaultPushes(ctx);
+	SetDefaultPushes(ctx, ldm);
 
-	// Отдельная тройка, а не ссылка на main_pass_vs/untextured_surface_fs ниже: фолбэк обязан
-	// пережить удаление любого шейдера из редактора. Одинаковый байткод дедуплицируется по хэшу SPIR-V.
+	// Отдельный вершинник, а не ссылка на main_pass_vs ниже: фолбэк обязан пережить удаление
+	// любого шейдера из редактора. Одинаковый байткод дедуплицируется по хэшу SPIR-V.
 	ctx->CreateVertexShader("fallback_vs",
 		EnginePath("shaders_code/main_pass/main_pass.vert.hlsl").c_str(),
 		POS_UV_NORM_POOL, { POSITION, UV, NORMAL, TANGENT }, ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
 	ctx->CreateFragmentShader("fallback_fs",
-		EnginePath("shaders_code/main_pass/untextured/surface.hlsl").c_str(), ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
+		EnginePath("shaders_code/main_pass/fallback.frag.hlsl").c_str(), ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
 	{
 		ShaderProgramDescription spd;
 		spd.BehavesAsOpaqueGeometry()->DoesNotCull();
 		ctx->CreateShaderProgram("Fallback", spd, RP::MAIN_PASS,
 			"fallback_vs", { DEFAULT_TRANSFORM_BUFFER, DEFAULT_OUT_PIB_BUFFER, DEFAULT_CAMERA_BUFFER, DEFAULT_INSTANCE_BUFFER, DEFAULT_LIGHT_CAMERA_BUFFER },
-			"fallback_fs", { DEFAULT_LIGHT_BUFFER, DEFAULT_LIGHT_CAMERA_BUFFER, DEFAULT_CAMERA_BUFFER },
+			"fallback_fs", { },
 			{ }, ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
 		ctx->GetBatchBuilder()->SetFallbackShader(ctx->GetShaderManager()->InternShaderProgram("Fallback"));
 	}

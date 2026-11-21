@@ -291,7 +291,7 @@ void DefaultRenderPassNamespace::_SetDefaultCommonResources(EngineContext* ctx, 
 void DefaultRenderPassNamespace::SetSceneResolutionScale(float scale) { g_pass_system.ssaa = scale; }
 float DefaultRenderPassNamespace::SceneResolutionScale() { return g_pass_system.ssaa; }
 
-void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx, LightDataModule* ldm)
+void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
 {
     if (main_pass_inited) {
         SDL_Log("Default main render pass is already initialized.");
@@ -320,12 +320,8 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx, Li
 
     auto mainPass = pm->CreateRenderPass(
         MAIN_PASS,
-        [pm, bm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        // Счётчик источников — из слепка РЕНДЕРИМОГО слота (как теневые камеры выше): рендер
-        // читает только слепки. Дальше его разбирают push-функции программ прохода.
-        if (LightCountPushData* st = rp.State<LightCountPushData>())
-            st->light_count = ldm->AskNumLights(pm->RenderFrame());
         pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
     },
         std::move(main_rptd),
@@ -346,7 +342,6 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx, Li
     mainPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_emission, 1);
     mainPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_ambient, 2);
     mainPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
-    SetPassState(mainPass, LightCountPushData{});   // покадровое поле, схемы у прохода нет
 
     main_pass_inited = true;
 }
@@ -401,7 +396,7 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
 }
 
 
-void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx, LightDataModule* ldm)
+void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx)
 {
     PassManager* pm = ctx->GetPassManager();
     BufferManager* bm = ctx->GetBufferManager();
@@ -421,11 +416,8 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx, LightDat
 
     auto transparentPass = pm->CreateRenderPass(
         TRANSPARENT_PASS,
-        [pm, bm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        // Счётчик источников слота — как в MAIN_PASS (лайтящие программы есть и здесь).
-        if (LightCountPushData* st = rp.State<LightCountPushData>())
-            st->light_count = ldm->AskNumLights(pm->RenderFrame());
         // Резолв ДО гарда: colorTargetInfos[0].texture заполняется из атласа только в
         // ResolveTargets (таргеты привязаны атласами, сырой хэндл на setup не пишется).
         // Гард до резолва зациклился бы: texture == nullptr → return → тело (и резолв в нём)
@@ -441,7 +433,6 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx, LightDat
 
     transparentPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
     transparentPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
-    SetPassState(transparentPass, LightCountPushData{});
 }
 
 void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)

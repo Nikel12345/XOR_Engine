@@ -242,7 +242,7 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
 }
 
 void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
-    const GeometryPool* pool, const std::vector<VertexSemantic>& pull, BufferManager* bm,
+    const GeometryPool* pool, const std::vector<VertexSemantic>& pull, BufferManager* bm, PassManager* pm,
     const ShaderDefines& defines, ResourceTag tags)
 {
     if (!pool) {
@@ -259,58 +259,102 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
         return;
     }
 
+    auto buffer_id = [&](const BufferDataName& buffer_name) {
+        const BufferId buffer = bm ? bm->BufferIdOf(buffer_name) : BufferId{};
+        if (!buffer)
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "CreateVertexShader '%s': buffer '%s' of pool '%s' not found - shader NOT created.",
+                name.c_str(), buffer_name.c_str(), pool->Name().c_str());
+        return buffer;
+    };
+
     std::vector<VertexBufferBinding> bindings;
-    std::vector<BufferDataName> canonical_names;
+    std::vector<BufferId> stream_buffers;
     bindings.reserve(streams.size());
-    canonical_names.reserve(streams.size());
+    stream_buffers.reserve(streams.size());
     for (const GeometryPool::Stream* stream : streams) {
+        const BufferId buffer = buffer_id(stream->buffer_name);
+        if (!buffer) return;
         std::vector<VertexSemantic> slot_pull;
         slot_pull.reserve(stream->format->attrs.size());
         for (const auto& a : stream->format->attrs) slot_pull.push_back(a.semantic);
         bindings.push_back({ stream->format, std::move(slot_pull) });
-        canonical_names.push_back(stream->buffer_name);
+        stream_buffers.push_back(buffer);
     }
+    const BufferId index_buffer = buffer_id(pool->IndexBuffer());
+    if (!index_buffer) return;
 
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
 
     size_t n = 0;
     std::vector<std::string> push_kinds;
-    Uint8* spv = LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, n, norm, &push_kinds);
+    const std::unique_ptr<Uint8, void(*)(void*)> spv(
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, n, norm, &push_kinds), SDL_free);
     if (!spv) return;
-    VertexShaderData vs = BuildVertexShader(spv, n, hlsl_path, bindings);
-    SDL_free(spv);
-    vs.defines = std::move(norm);
-    vs.push_kinds = std::move(push_kinds);
+    std::optional<VertexShaderData> vs = DescribeVertexShader(spv.get(), n, hlsl_path, bindings);
+    if (!vs) return;
+    vs->defines = std::move(norm);
+    vs->push_kinds = std::move(push_kinds);
+    vs->vertex_buffer_ids = std::move(stream_buffers);
+    vs->pool_name = pool->Name();
+    vs->index_buffer_id = index_buffer;
+    vs->tags = tags;
 
-    vs.vertex_buffer_names = std::move(canonical_names);
-    vs.pool_name = pool->Name();
-    vs.index_buffer = pool->IndexBuffer();
-
-    if (bm) {
-        for (BufferDataName canon : vs.vertex_buffer_names)
-            if (BufferData* bd = bm->GetBufferData(canon))
-                bd->usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
-        if (BufferData* ibd = bm->GetBufferData(vs.index_buffer))
-            ibd->usage |= SDL_GPU_BUFFERUSAGE_INDEX;
+    const VertexShaderId id = vertex_shaders.Intern(name);
+    bool fits = true;
+    for (int32_t i = 0; i < shader_programs.Count(); ++i) {
+        const ShaderProgram* sp = shader_programs.At(i).object.get();
+        if (!sp || sp->vs_id != id) continue;
+        const FragmentShaderData* fs = fragment_shaders.Get(sp->fs_id);
+        if (fs && !ShaderProgramFits(shader_programs.At(i).name, *sp, *vs, *fs, pm)) fits = false;
+    }
+    if (!fits) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateVertexShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        return;
     }
 
-    vs.tags = tags;
-    vertex_shaders.Put(vertex_shaders.Intern(name), std::make_unique<VertexShaderData>(std::move(vs)));
+    vs->shader_data.shader = CreateGpuShader(spv.get(), n, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, hlsl_path);
+    if (!vs->shader_data.shader) return;
+
+    for (BufferId buffer : vs->vertex_buffer_ids)
+        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
+    bm->GetBufferData(vs->index_buffer_id)->usage |= SDL_GPU_BUFFERUSAGE_INDEX;
+
+    vertex_shaders.Put(id, std::make_unique<VertexShaderData>(std::move(*vs)));
 }
 
-void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
+void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
 {
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
     size_t n = 0;
     std::vector<std::string> push_kinds;
-    Uint8* spv = LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, n, norm, &push_kinds);
+    const std::unique_ptr<Uint8, void(*)(void*)> spv(
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, n, norm, &push_kinds), SDL_free);
     if (!spv) return;
-    FragmentShaderData fs = BuildFragmentShader(spv, n, hlsl_path);
-    SDL_free(spv);
-    fs.defines = std::move(norm);
-    fs.push_kinds = std::move(push_kinds);
-    fs.tags = tags;
-    fragment_shaders.Put(fragment_shaders.Intern(name), std::make_unique<FragmentShaderData>(std::move(fs)));
+    std::optional<FragmentShaderData> fs = DescribeFragmentShader(spv.get(), n, hlsl_path);
+    if (!fs) return;
+    fs->defines = std::move(norm);
+    fs->push_kinds = std::move(push_kinds);
+    fs->tags = tags;
+
+    const FragmentShaderId id = fragment_shaders.Intern(name);
+    bool fits = true;
+    for (int32_t i = 0; i < shader_programs.Count(); ++i) {
+        const ShaderProgram* sp = shader_programs.At(i).object.get();
+        if (!sp || sp->fs_id != id) continue;
+        const VertexShaderData* vs = vertex_shaders.Get(sp->vs_id);
+        if (vs && !ShaderProgramFits(shader_programs.At(i).name, *sp, *vs, *fs, pm)) fits = false;
+    }
+    if (!fits) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateFragmentShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        return;
+    }
+
+    fs->shader_data.shader = CreateGpuShader(spv.get(), n, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, fs->shader_data, hlsl_path);
+    if (!fs->shader_data.shader) return;
+    fragment_shaders.Put(id, std::make_unique<FragmentShaderData>(std::move(*fs)));
 }
 
 void ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
@@ -318,16 +362,31 @@ void ShaderManager::CreateComputeShader(const std::string& name, const char* hls
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
     size_t n = 0;
     std::vector<std::string> push_kinds;
-    Uint8* spv = LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, n, norm, &push_kinds);
+    std::unique_ptr<Uint8, void(*)(void*)> spv(
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, n, norm, &push_kinds), SDL_free);
     if (!spv) return;
-    // Реестр владеет сырым spv_code — при перезаписи имени старый освобождаем (иначе течёт).
+    std::optional<ComputeShaderData> cs = DescribeComputeShader(spv.get(), n, hlsl_path);
+    if (!cs) return;
+    cs->defines = std::move(norm);
+    cs->push_kinds = std::move(push_kinds);
+    cs->tags = tags;
+
     const ComputeShaderId id = compute_shaders.Intern(name);
+    bool fits = true;
+    for (int32_t i = 0; i < compute_shader_programs.Count(); ++i) {
+        const ComputeShaderProgram* csp = compute_shader_programs.At(i).object.get();
+        if (csp && csp->cs_id == id && !ComputeProgramFits(compute_shader_programs.At(i).name, *csp, *cs)) fits = false;
+    }
+    if (!fits) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateComputeShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        return;
+    }
+
+    // Реестр владеет сырым spv_code — при перезаписи имени старый освобождаем (иначе течёт).
     if (ComputeShaderData* old = compute_shaders.Get(id); old && old->spv_code) SDL_free(old->spv_code);
-    ComputeShaderData cs = BuildComputeShader(spv, n, hlsl_path);
-    cs.defines = std::move(norm);
-    cs.push_kinds = std::move(push_kinds);
-    cs.tags = tags;
-    compute_shaders.Put(id, std::make_unique<ComputeShaderData>(std::move(cs)));
+    cs->spv_code = spv.release();
+    compute_shaders.Put(id, std::make_unique<ComputeShaderData>(std::move(*cs)));
 }
 
 std::shared_ptr<SDL_GPUShader> ShaderManager::LookupGpuShader(uint64_t key) const
@@ -348,28 +407,54 @@ std::shared_ptr<SDL_GPUShader> ShaderManager::RegisterGpuShader(uint64_t key, SD
     return sh;
 }
 
-VertexShaderData ShaderManager::BuildVertexShader(
+bool ShaderManager::ReflectGraphicsShader(const Uint8* spv, size_t spv_size, const char* dbg_name, ShaderData& out)
+{
+    SDL_ShaderCross_GraphicsShaderMetadata* metadata = SDL_ShaderCross_ReflectGraphicsSPIRV(spv, spv_size, 0);
+    if (!metadata) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect shader: %s", dbg_name);
+        return false;
+    }
+    auto stage_vars = [](const SDL_ShaderCross_IOVarMetadata* vars, Uint32 count) {
+        std::vector<StageVar> result;
+        result.reserve(count);
+        for (Uint32 i = 0; i < count; ++i) result.push_back({ vars[i].location, vars[i].vector_type, vars[i].vector_size });
+        return result;
+    };
+    out.resources = metadata->resource_info;
+    out.inputs    = stage_vars(metadata->inputs, metadata->num_inputs);
+    out.outputs   = stage_vars(metadata->outputs, metadata->num_outputs);
+    SDL_free(metadata);
+    return true;
+}
+
+std::shared_ptr<SDL_GPUShader> ShaderManager::CreateGpuShader(const Uint8* spv, size_t spv_size,
+    SDL_ShaderCross_ShaderStage stage, const ShaderData& sd, const char* dbg_name)
+{
+    const uint64_t key = HashBytes(spv, spv_size) ^ static_cast<uint64_t>(stage);
+    if (auto cached = LookupGpuShader(key)) return cached;
+
+    SDL_ShaderCross_SPIRV_Info info{};
+    info.bytecode = spv; info.bytecode_size = spv_size;
+    info.entrypoint = "main"; info.shader_stage = stage; info.props = 0;
+    SDL_GPUShader* raw = SDL_ShaderCross_CompileGraphicsShaderFromSPIRV(dev, &info, &sd.resources, 0);
+    if (!raw) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create GPU shader: %s", dbg_name);
+        return nullptr;
+    }
+    return RegisterGpuShader(key, raw);
+}
+
+std::optional<VertexShaderData> ShaderManager::DescribeVertexShader(
     const Uint8* spv, size_t spv_size, const char* dbg_name,
     const std::vector<VertexBufferBinding>& bindings)
 {
     VertexShaderData vs{};
     ReadVertexAttributes(bindings, vs);
-    // Путь и bindings сохраняем ДО ранних return: они нужны редактору для ребилда.
     vs.source_path = dbg_name ? dbg_name : "";
     vs.bindings = bindings;
+    if (!ReflectGraphicsShader(spv, spv_size, dbg_name, vs.shader_data)) return std::nullopt;
 
-    const uint64_t key = HashBytes(spv, spv_size) ^ (uint64_t)SDL_SHADERCROSS_SHADERSTAGE_VERTEX;
-    if (auto cached = LookupGpuShader(key)) { vs.shader_data.shader = cached; return vs; }
-
-    SDL_ShaderCross_GraphicsShaderMetadata* metadata =
-        SDL_ShaderCross_ReflectGraphicsSPIRV(spv, spv_size, 0);
-    if (!metadata) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect vertex shader: %s", dbg_name);
-        return {};
-    }
-
-    for (Uint32 i = 0; i < metadata->num_inputs; ++i) {
-        const auto& in = metadata->inputs[i];
+    for (const StageVar& in : vs.shader_data.inputs) {
         bool ok = false;
         for (const auto& a : vs.attributes) if (a.location == in.location) { ok = true; break; }
         if (!ok) {
@@ -378,79 +463,37 @@ VertexShaderData ShaderManager::BuildVertexShader(
             SDL_assert(false);
         }
     }
-
-    SDL_ShaderCross_SPIRV_Info info{};
-    info.bytecode = spv; info.bytecode_size = spv_size;
-    info.entrypoint = "main"; info.shader_stage = SDL_SHADERCROSS_SHADERSTAGE_VERTEX; info.props = 0;
-    SDL_GPUShader* raw = SDL_ShaderCross_CompileGraphicsShaderFromSPIRV(dev, &info, &metadata->resource_info, 0);
-
-    SDL_free(metadata);
-    if (!raw) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create GPU vertex shader: %s", dbg_name);
-        return {};
-    }
-    vs.shader_data.shader = RegisterGpuShader(key, raw);
     return vs;
 }
 
-FragmentShaderData ShaderManager::BuildFragmentShader(
+std::optional<FragmentShaderData> ShaderManager::DescribeFragmentShader(
     const Uint8* spv, size_t spv_size, const char* dbg_name)
 {
     FragmentShaderData fs{};
     fs.source_path = dbg_name ? dbg_name : "";
-
-    SDL_ShaderCross_GraphicsShaderMetadata* metadata =
-        SDL_ShaderCross_ReflectGraphicsSPIRV(spv, spv_size, 0);
-    if (!metadata) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect fragment shader: %s", dbg_name);
-        return {};
-    }
-    fs.shader_data.num_uniform_buffers = metadata->resource_info.num_uniform_buffers;
-
-    const uint64_t key = HashBytes(spv, spv_size) ^ (uint64_t)SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
-    if (auto cached = LookupGpuShader(key)) {
-        SDL_free(metadata);
-        fs.shader_data.shader = cached;
-        return fs;
-    }
-
-    SDL_ShaderCross_SPIRV_Info info{};
-    info.bytecode = spv; info.bytecode_size = spv_size;
-    info.entrypoint = "main"; info.shader_stage = SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT; info.props = 0;
-    SDL_GPUShader* raw = SDL_ShaderCross_CompileGraphicsShaderFromSPIRV(dev, &info, &metadata->resource_info, 0);
-
-    SDL_free(metadata);
-    if (!raw) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create GPU fragment shader: %s", dbg_name);
-        return {};
-    }
-    fs.shader_data.shader = RegisterGpuShader(key, raw);
+    if (!ReflectGraphicsShader(spv, spv_size, dbg_name, fs.shader_data)) return std::nullopt;
     return fs;
 }
 
-ComputeShaderData ShaderManager::BuildComputeShader(Uint8* spv, size_t spv_size, const char* dbg_name)
+std::optional<ComputeShaderData> ShaderManager::DescribeComputeShader(const Uint8* spv, size_t spv_size, const char* dbg_name)
 {
+    SDL_ShaderCross_ComputePipelineMetadata* metadata = SDL_ShaderCross_ReflectComputeSPIRV(spv, spv_size, 0);
+    if (!metadata) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect compute shader: %s", dbg_name);
+        return std::nullopt;
+    }
     ComputeShaderData cs{};
-    cs.spv_code = spv;
     cs.spv_size = spv_size;
     cs.source_path = dbg_name ? dbg_name : "";
-
-    SDL_ShaderCross_ComputePipelineMetadata* metadata =
-        SDL_ShaderCross_ReflectComputeSPIRV(spv, spv_size, 0);
-    if (metadata) {
-        cs.threadcount_x = metadata->threadcount_x;
-        cs.threadcount_y = metadata->threadcount_y;
-        cs.threadcount_z = metadata->threadcount_z;
-        cs.num_samplers = metadata->num_samplers;
-        cs.num_readonly_storage_textures = metadata->num_readonly_storage_textures;
-        cs.num_readonly_storage_buffers = metadata->num_readonly_storage_buffers;
-        cs.num_readwrite_storage_textures = metadata->num_readwrite_storage_textures;
-        cs.num_readwrite_storage_buffers = metadata->num_readwrite_storage_buffers;
-        cs.num_uniform_buffers = metadata->num_uniform_buffers;
-        SDL_free(metadata);
-    }
-    else {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect compute shader: %s", dbg_name);
-    }
+    cs.threadcount_x = metadata->threadcount_x;
+    cs.threadcount_y = metadata->threadcount_y;
+    cs.threadcount_z = metadata->threadcount_z;
+    cs.num_samplers = metadata->num_samplers;
+    cs.num_readonly_storage_textures = metadata->num_readonly_storage_textures;
+    cs.num_readonly_storage_buffers = metadata->num_readonly_storage_buffers;
+    cs.num_readwrite_storage_textures = metadata->num_readwrite_storage_textures;
+    cs.num_readwrite_storage_buffers = metadata->num_readwrite_storage_buffers;
+    cs.num_uniform_buffers = metadata->num_uniform_buffers;
+    SDL_free(metadata);
     return cs;
 }

@@ -69,10 +69,9 @@ void BufferManager::BindGPUVertexStorageBuffers(SDL_GPURenderPass* rp, Uint32 sl
 
     for (const char* name : names)
     {
-        auto it = buffers_data.find(name);
-        if (it != buffers_data.end())
+        if (BufferData* data = GetBufferData(BufferIdOf(name)))
         {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(it->second.get(), frame);
+            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
             if (buf)
                 buffers.push_back(buf);
             else
@@ -116,10 +115,9 @@ void BufferManager::BindGPUFragmentStorageBuffers(SDL_GPURenderPass* rp, Uint32 
 
     for (const char* name : names)
     {
-        auto it = buffers_data.find(name);
-        if (it != buffers_data.end())
+        if (BufferData* data = GetBufferData(BufferIdOf(name)))
         {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(it->second.get(), frame);
+            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
             if (buf)
                 buffers.push_back(buf);
             else
@@ -158,10 +156,9 @@ std::vector<SDL_GPUStorageBufferReadWriteBinding> BufferManager::BuildBindGPUCom
 
     for (const char* name : names)
     {
-        auto it = buffers_data.find(name);
-        if (it != buffers_data.end())
+        if (BufferData* data = GetBufferData(BufferIdOf(name)))
         {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(it->second.get(), render_frame);
+            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, render_frame);
             if (buf)
                 buffers.push_back({ buf, false });
             else

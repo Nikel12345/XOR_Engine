@@ -4,12 +4,16 @@
 BufferManager::BufferManager(SDL_GPUDevice* device, TransferManager* transfer_manager) : dev(device), trm(transfer_manager) {
 }
 
-BufferData* BufferManager::CreateBufferData(BufferDataName name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour, ResourceTag tags)
+BufferData* BufferManager::CreateBufferData(const BufferDataName& name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour, ResourceTag tags)
 {
-    auto it = buffers_data.find(name);
-    if (it != buffers_data.end()) {
-        SDL_Log("Buffer '%s' already exists, returning existing buffer data.", name);
-        return it->second.get();
+    const BufferId id = buffers_data.Intern(name);
+    if (!id) {
+        SDL_Log("CreateBufferData: empty buffer name - buffer not created.");
+        return nullptr;
+    }
+    if (BufferData* existing = buffers_data.Get(id)) {
+        SDL_Log("Buffer '%s' already exists, returning existing buffer data.", name.c_str());
+        return existing;
     }
 
     auto data = std::make_unique<BufferData>();
@@ -22,7 +26,7 @@ BufferData* BufferManager::CreateBufferData(BufferDataName name, Uint32 size, Bu
         data->buffer_size[i] = size;
 
     BufferData* ptr = data.get();
-    buffers_data[name] = std::move(data);
+    buffers_data.Put(id, std::move(data));
     pending_bakes.push_back(ptr);
 
     return ptr;
@@ -68,15 +72,14 @@ void BufferManager::TrashBuffers(uint64_t fences_done)
 
 BufferManager::~BufferManager()
 {
-    for (auto& [name, data] : buffers_data)
+    for (int32_t i = 0; i < buffers_data.Count(); ++i)
     {
+        const BufferData* data = buffers_data.At(i).object.get();
         if (!data) continue;
         for (SDL_GPUBuffer* buffer : data->buffers)
             if (buffer)
                 SDL_ReleaseGPUBuffer(dev, buffer);
     }
-
-    buffers_data.clear();
 }
 
 SDL_GPUBuffer* BufferManager::CreateBuffer(Uint32 size, SDL_GPUBufferUsageFlags usage)
