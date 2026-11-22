@@ -31,10 +31,8 @@ struct SurfaceData
     float  ao;         // контракт с базой (нет AO-карты → всегда 1)
 };
 
-// Число источников света в LIGHT_BUFFER — ПЕРВЫЙ fragment-uniform (b0): его пушит push-функция
-// программы (RP::LightCountPushData), а UVL/params/раскладка встают за ним — движок кладёт их с
-// binder.frag_count. Счётчик приходит push-константой, а НЕ из LightBlock.GetDimensions: буфер
-// умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
+// Число источников света в LIGHT_BUFFER. Приходит push-константой, а НЕ из LightBlock.GetDimensions:
+// буфер умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
 //@push light_count
 cbuffer LightCountBlock : register(b0, space3) {
     uint u_lightCount;

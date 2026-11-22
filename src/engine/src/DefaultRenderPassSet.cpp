@@ -138,7 +138,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
 
         // Состояние прохода — в самом шаге, а не локальной структурой: тело переписывает его поля
         // в каждом витке (они целиком покадровые, схемы у прохода поэтому нет).
-        ShadowPushData* st = rp.State<ShadowPushData>();
+        ShadowPassState* st = rp.State<ShadowPassState>();
         if (!st) { SDL_Log("SHADOW_PASS: pass state is not initialized"); return; }
 
         for (uint32_t camera_index = 0; camera_index < num_cams; ++camera_index) {
@@ -168,7 +168,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
     // Своя копия команд на каждую световую камеру: у каждой свой результат отсева.
     pm->CreateRegionCountInstruction(SHADOW_PASS,
         [ldm](uint8_t slot) { return ldm->AskNumLightCameras(slot); });
-    SetPassState(shadowPass, ShadowPushData{});   // хранилище: все поля покадровые, схемы нет
+    SetPassState(shadowPass, ShadowPassState{});   // хранилище: все поля покадровые, схемы нет
 
     shadow_pass_inited = true;
 }
@@ -384,10 +384,10 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
     // Единственное поле — цвет рамок, и тело его НЕ переписывает: значит это настройка, и у
     // прохода есть схема.
     {
-        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<DebugColliderPushData>(DEBUG_COLLIDER_STATE, {
-            ParamsFieldSpec::Num(PARAMS_FIELD(DebugColliderPushData, color), ParamsFieldKind::Color4).Label("Wire Color"),
+        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<DebugColliderPassState>(DEBUG_COLLIDER_STATE, {
+            ParamsFieldSpec::Num(PARAMS_FIELD(DebugColliderPassState, color), ParamsFieldKind::Color4).Label("Wire Color"),
         }));
-        SetPassState(debugPass, DEBUG_COLLIDER_STATE, DebugColliderPushData{});
+        SetPassState(debugPass, DEBUG_COLLIDER_STATE, DebugColliderPassState{});
     }
 
     // Цвет — общий HDR-таргет сцены (привязан в setup, не per-frame).
@@ -466,10 +466,10 @@ void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
     );
 
     // Глобалка прохода: единый текстовый атлас (слот 0, t0/s0). Сеттер декларирует ему SAMPLER.
-    ParamsSpecRegistry::Passes().Register(MakeParamsSpec<UICameraPushData>(UI_CAMERA_STATE, {
-        ParamsFieldSpec::Num(PARAMS_FIELD(UICameraPushData, fov), ParamsFieldKind::Angle, 1.0f, 170.0f).Label("FOV"),
+    ParamsSpecRegistry::Passes().Register(MakeParamsSpec<UICameraPassState>(UI_CAMERA_STATE, {
+        ParamsFieldSpec::Num(PARAMS_FIELD(UICameraPassState, fov), ParamsFieldKind::Angle, 1.0f, 170.0f).Label("FOV"),
     }));
-    SetPassState(uiPass, UI_CAMERA_STATE, UICameraPushData{});
+    SetPassState(uiPass, UI_CAMERA_STATE, UICameraPassState{});
 
     uiPass->SetGlobalTextures({ tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS) });
     uiPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
@@ -519,14 +519,14 @@ void DefaultRenderPassNamespace::SetDefaultBloomPass(EngineContext* ctx)
     // код-байндинг живёт рядом с созданием программы. Регистрация идемпотентна по имени.
     {
         using K = ParamsFieldKind;
-        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<BloomState>(BLOOM_STATE, {
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, threshold),          K::F32, 0, 50, 0.01f).Label("Threshold"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, knee),               K::F32, 0, 4, 0.01f).Label("Knee"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, halo_clamp),         K::F32, 0, 8, 0.01f).Label("Halo Clamp"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, scene_contribution), K::F32, 0, 0.2f, 0.001f).Label("Scene Contribution"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, glow_intensity),     K::F32, 0, 2, 0.01f).Label("Glow Intensity"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, karis_prefilter),    K::Bool).Label("Karis: prefilter"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(BloomState, karis_down),         K::Bool).Label("Karis: pyramid"),
+        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<BloomPassState>(BLOOM_STATE, {
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, threshold),          K::F32, 0, 50, 0.01f).Label("Threshold"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, knee),               K::F32, 0, 4, 0.01f).Label("Knee"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, halo_clamp),         K::F32, 0, 8, 0.01f).Label("Halo Clamp"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, scene_contribution), K::F32, 0, 0.2f, 0.001f).Label("Scene Contribution"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, glow_intensity),     K::F32, 0, 2, 0.01f).Label("Glow Intensity"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, karis_prefilter),    K::Bool).Label("Karis: prefilter"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(BloomPassState, karis_down),         K::Bool).Label("Karis: pyramid"),
         }));
     }
 
@@ -544,7 +544,7 @@ void DefaultRenderPassNamespace::SetDefaultBloomPass(EngineContext* ctx)
     },
         PassAnchor::After(DEBUG_PASS)
     );
-    SetPassState(bloom, BLOOM_STATE, BloomState{});
+    SetPassState(bloom, BLOOM_STATE, BloomPassState{});
 }
 
 void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
@@ -557,11 +557,11 @@ void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
     // программы прохода читают ОДИН этот cbuffer, поэтому настройка одна на эффект, а не на шаг.
     {
         using K = ParamsFieldKind;
-        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<AOState>(AO_STATE, {
-            ParamsFieldSpec::Num(PARAMS_FIELD(AOState, radius),    K::F32, 0.01f, 5.0f, 0.01f).Label("Radius (world)"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(AOState, intensity), K::F32, 0.0f, 2.0f, 0.01f).Label("Intensity"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(AOState, power),     K::F32, 0.1f, 4.0f, 0.01f).Label("Power"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(AOState, bias),      K::F32, 0.0f, 0.1f, 0.001f).Label("Bias (доля глубины)"),
+        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<AOPassState>(AO_STATE, {
+            ParamsFieldSpec::Num(PARAMS_FIELD(AOPassState, radius),    K::F32, 0.01f, 5.0f, 0.01f).Label("Radius (world)"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(AOPassState, intensity), K::F32, 0.0f, 2.0f, 0.01f).Label("Intensity"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(AOPassState, power),     K::F32, 0.1f, 4.0f, 0.01f).Label("Power"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(AOPassState, bias),      K::F32, 0.0f, 0.1f, 0.001f).Label("Bias (доля глубины)"),
         }));
     }
 
@@ -577,7 +577,7 @@ void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
     },
         PassAnchor::After(MAIN_PASS)
     );
-    SetPassState(ao, AO_STATE, AOState{});
+    SetPassState(ao, AO_STATE, AOPassState{});
 }
 
 void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, LightDataModule* ldm)
@@ -588,15 +588,15 @@ void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, Lig
     }
     {
         using K = ParamsFieldKind;
-        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<FroxelFogState>(FROXEL_FOG_STATE, {
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_far),        K::F32, 0.0f, 100.0f, 0.1f).Label("Far"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_density),    K::F32, 0.0f, 1.0f, 0.001f).Label("Density"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_scattering), K::F32, 0.0f, 1.0f, 0.001f).Label("Scattering"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_absorption), K::F32, 0.0f, 1.0f, 0.001f).Label("Absorption"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_anisotropy), K::F32, 0.0f, 1.0f, 0.001f).Label("Anisotropy"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_intensity),  K::F32, 0.0f, 1000.0f, 0.1f).Label("Intensity"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_samples),    K::U32, 1.0f, 16.0f, 1.0f).Label("Samples"),
-            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogState, fog_albedo),     K::Color3).Label("Albedo"),
+        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<FroxelFogPassState>(FROXEL_FOG_STATE, {
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_far),        K::F32, 0.0f, 100.0f, 0.1f).Label("Far"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_density),    K::F32, 0.0f, 1.0f, 0.001f).Label("Density"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_scattering), K::F32, 0.0f, 1.0f, 0.001f).Label("Scattering"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_absorption), K::F32, 0.0f, 1.0f, 0.001f).Label("Absorption"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_anisotropy), K::F32, 0.0f, 1.0f, 0.001f).Label("Anisotropy"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_intensity),  K::F32, 0.0f, 1000.0f, 0.1f).Label("Intensity"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_samples),    K::U32, 1.0f, 16.0f, 1.0f).Label("Samples"),
+            ParamsFieldSpec::Num(PARAMS_FIELD(FroxelFogPassState, fog_albedo),     K::Color3).Label("Albedo"),
         }));
     }
 
@@ -607,14 +607,14 @@ void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, Lig
         FROXEL_FOG_PASS,
         [bm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, ComputePassStep& cp, uint8_t pass_frame)
     {
-        if (FroxelFogState* state = cp.State<FroxelFogState>())
+        if (FroxelFogPassState* state = cp.State<FroxelFogPassState>())
             state->light_count = ldm->AskNumLights(pass_frame);
         DummyDispatchData dd{};
         pm->ComputePassStandardBody(cb, &cp, bm, cp.state.data(), &dd, pass_frame);
     },
         PassAnchor::After(DEBUG_PASS)
     );
-    SetPassState(froxel_fog, FROXEL_FOG_STATE, FroxelFogState{});
+    SetPassState(froxel_fog, FROXEL_FOG_STATE, FroxelFogPassState{});
 }
 
 void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ctx, LightDataModule* ldm)
@@ -650,10 +650,10 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
         Uint32 num_cams = safe_u32(cams.size());
         if (num_cams > flat_array->layers) num_cams = flat_array->layers;
 
-        // Состояние — в шаге (см. PCF-вариант). Вниз уходит ShadowPushData, а не голый Uint32:
+        // Состояние — в шаге (см. PCF-вариант). Вниз уходит ShadowPassState, а не голый Uint32:
         // инструкции программы ShadowCaster кастуют push_data_raw именно к нему, и передача
         // 4-байтового camera_index читалась бы за пределами объекта.
-        ShadowPushData* st = rp.State<ShadowPushData>();
+        ShadowPassState* st = rp.State<ShadowPassState>();
         if (!st) { SDL_Log("SHADOW_PASS (VSM): pass state is not initialized"); return; }
 
         for (Uint32 camera_index = 0; camera_index < num_cams; ++camera_index) {
@@ -667,7 +667,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
     );
     shadowPass->renderPassTexsData.SetColorTexture(shadow_moments_array);
     shadowPass->renderPassTexsData.SetDepthTexture(shadow_depth_tex);
-    SetPassState(shadowPass, ShadowPushData{});   // см. PCF-вариант
+    SetPassState(shadowPass, ShadowPassState{});   // см. PCF-вариант
 
     shadow_pass_inited = true;
 }
@@ -688,7 +688,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowBlurPass(EngineContext* ctx)
     );
     // Хранилище без схемы: слой блюра задаёт не проход, а сама программа (по программе на слой,
     // номер захвачен в её push-функции) — настраивать здесь нечего.
-    SetPassState(blur, ShadowBlurUniform{});
+    SetPassState(blur, ShadowBlurPassState{});
 }
 
 void DefaultRenderPassNamespace::SetDefaultCullingPass(EngineContext* ctx)
@@ -710,11 +710,11 @@ void DefaultRenderPassNamespace::SetDefaultCullingPass(EngineContext* ctx)
     // порог отсева по экранному размеру, ради него схема и заведена.
     {
         using K = ParamsFieldKind;
-        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<CullingState>(CULLING_STATE, {
-            ParamsFieldSpec::Num(PARAMS_FIELD(CullingState, min_screen_radius_px),
+        ParamsSpecRegistry::Passes().Register(MakeParamsSpec<CullingPassState>(CULLING_STATE, {
+            ParamsFieldSpec::Num(PARAMS_FIELD(CullingPassState, min_screen_radius_px),
                                  K::F32, 0.0f, 16.0f, 0.05f).Label("Cull below radius (px)"),
         }));
     }
-    SetPassState(culling, CULLING_STATE, CullingState{});
+    SetPassState(culling, CULLING_STATE, CullingPassState{});
 }
 

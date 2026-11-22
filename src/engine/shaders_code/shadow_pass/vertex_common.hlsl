@@ -22,7 +22,7 @@ struct LightCamera {
 StructuredBuffer<LightCamera> LightCameras : register(t2, space0);
 
 // Пуш shadow_camera отдаёт из состояния прохода только номер камеры; остальное
-// из ShadowPushData (far, is_ortho) забирает своим пушем фрагментник.
+// из ShadowPassState (far, is_ortho) забирает своим пушем фрагментник.
 //@push shadow_camera
 cbuffer CurrentCameraUBO : register(b0, space1) {
     int currentCameraIndex;

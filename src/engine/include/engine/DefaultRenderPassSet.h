@@ -23,7 +23,7 @@ namespace DefaultRenderPassNamespace
     inline const std::string SHADOW_DEPTH_FLAT_ARRAY = "shadow_depth_flat_array";
 
 
-    struct alignas(16) ShadowPushData
+    struct alignas(16) ShadowPassState
     {
         Uint32 camera_index;
         float  max_range;
@@ -36,14 +36,7 @@ namespace DefaultRenderPassNamespace
     void SetDefaultShadowPCFRenderPass(EngineContext* ctx, LightDataModule* ldm);
     void SetDefaultShadowVSMRenderPass(EngineContext* ctx, LightDataModule* ldm);
 
-    // Блок типового пуша light_count: число источников в LIGHT_BUFFER слота. Счётчик приходит ЯВНО:
-    // размер буфера для этого не годится (он только растёт, см. LightDataModule.h).
-    struct alignas(16) LightCountPushData
-    {
-        Uint32 light_count;
-    };
-
-    struct ShadowBlurUniform { uint32_t layerIndex; };
+    struct ShadowBlurPassState { uint32_t layerIndex; };
     struct DummyDispatchData {};
     void SetDefaultShadowBlurPass(EngineContext* ctx);
 
@@ -66,7 +59,7 @@ namespace DefaultRenderPassNamespace
 
     // Состояние DEBUG_PASS: цвет рамок коллайдеров. Тело прохода его не трогает — это чистая
     // настройка, поэтому у прохода есть схема (имя ниже) и он редактируется.
-    struct alignas(16) DebugColliderPushData { float color[4] = { 0.0f, 1.0f, 0.2f, 1.0f }; };
+    struct alignas(16) DebugColliderPassState { float color[4] = { 0.0f, 1.0f, 0.2f, 1.0f }; };
     inline const std::string DEBUG_COLLIDER_STATE = "DebugCollider";
     void SetDebugColliderPass(EngineContext* ctx);
 
@@ -75,29 +68,14 @@ namespace DefaultRenderPassNamespace
     // UI-оверлей: рендер UI-энтити (NDC-квады) в scene_hdr ПОСЛЕ bloom, ДО present (не блумится).
     // Своя глубина (main_depth с CLEAR — z-пространство UI отдельное), TextAtlas как глобалка.
     void SetUIPass(EngineContext* ctx);
-    struct alignas(16) UICameraPushData { float fov = 0.7853982f; float pad[3] = { 0.0f, 0.0f, 0.0f }; };
+    struct alignas(16) UICameraPassState { float fov = 0.7853982f; float pad[3] = { 0.0f, 0.0f, 0.0f }; };
     inline const std::string UI_CAMERA_STATE = "UICamera";
-    struct alignas(16) UIWindowSizePushData { float width = 0.0f; float height = 0.0f; float pad[2] = { 0.0f, 0.0f }; };
 
     // Финальный проход: blit HDR-сцены (scene_hdr) в свопчейн с конвертацией формата.
     void SetPresentPass(EngineContext* ctx);
 
     // Ресайза отдельной функцией здесь нет и не должно быть: правило вывода размера у каждого
     // экранного таргета своё и живёт в ИНСТРУКЦИИ ресайза TextureManager рядом с его созданием.
-
-    // Push-константы bloom-программ (один layout на все: down/up/composite). Раскладка совпадает с
-    // cbuffer BloomParams в шейдерах comp/bloom_*.comp.hlsl.
-    struct alignas(16) BloomParams {
-        uint32_t useKaris  = 0;     // 1 — Karis-average вместо весов Jimenez (гасит fireflies)
-        // Значит РАЗНОЕ у разных шейдеров: у prefilter — вклад сцены, у composite — силу свечения.
-        // Поэтому в состоянии прохода (BloomState) это два отдельных поля, а не одно.
-        float    intensity = 0.0f;
-        float    threshold = 0.0f;  // prefilter: порог яркости, ниже которого сцена не блумит
-        float    knee      = 0.0f;  // prefilter: ширина мягкого колена вокруг порога
-        // prefilter: потолок вклада СЦЕНЫ в пирамиду (в единицах яркости сцены, как threshold).
-        // Эмиссию не ограничивает. 0 = сценовый bloom выключен.
-        float    clampMax  = 0.0f;
-    };
 
     // СОСТОЯНИЕ прохода bloom (ComputePassStep::state). Не cbuffer: раскладку под шейдер каждая
     // программа собирает у себя (push-функции в наборе шейдеров игры), а здесь — то, чем проход
@@ -106,7 +84,7 @@ namespace DefaultRenderPassNamespace
     // Дефолты живут здесь, в member-инициализаторах: с них же MakeParamsSpec снимает defaults.
     // alignas(16) — дань общей фабрике схем: она требует кратности 16, потому что у второго
     // домена (params материала) блоб уезжает в cbuffer. Само состояние прохода в GPU не идёт.
-    struct alignas(16) BloomState {
+    struct alignas(16) BloomPassState {
         float threshold = 1.2f;            // ПОЛ яркости сцены: ниже него не блумит ничего (диффуз ≤1)
         float knee = 0.9f;                 // ширина гладкого разгона ВВЕРХ от порога
         float scene_contribution = 0.135f;   // prefilter: доля вклада сцены; эмиссия идёт в полную силу
@@ -122,7 +100,7 @@ namespace DefaultRenderPassNamespace
         uint32_t karis_prefilter = 1;      // 1 — как было (в шейдере он был зашит безусловно)
         uint32_t karis_down = 0;           // 0 — как было (флаг всегда пушился нулём)
     };
-    // Имя схемы BloomState в ParamsSpecRegistry::Passes() (регистрирует SetDefaultBloomPass).
+    // Имя схемы BloomPassState в ParamsSpecRegistry::Passes() (регистрирует SetDefaultBloomPass).
     inline const std::string BLOOM_STATE = "BloomState";
 
     // Создаёт compute-проход bloom: пирамида downsample→upsample по эмиссии + composite/tonemap в
@@ -135,16 +113,7 @@ namespace DefaultRenderPassNamespace
     //
     // Состояние прохода = его настройки (радиус/сила/контраст/bias), одно на все четыре программы:
     // они делят один cbuffer AOParams. intensity = 0 выключает эффект целиком, не убирая проход.
-    // Push-константы программ AO. Раскладка совпадает с cbuffer AOParams в comp/ssao*.comp.hlsl —
-    // и отделена от AOState ровно поэтому: в настройки эффекта можно добавить поле, не трогая шейдер.
-    struct alignas(16) AOParams {
-        float radius    = 0.0f;
-        float intensity = 0.0f;
-        float power     = 0.0f;
-        float bias      = 0.0f;
-    };
-
-    struct alignas(16) AOState {
+    struct alignas(16) AOPassState {
         float radius    = 0.5f;    // радиус полусферы в МИРОВЫХ единицах
         float intensity = 1.0f;    // сила затенения; 0 — выключено
         float power     = 1.5f;    // контраст кривой: >1 темнит углы и осветляет открытое
@@ -168,7 +137,7 @@ namespace DefaultRenderPassNamespace
     inline constexpr uint32_t FROXEL_GRID_DEPTH  = 128;
 
     // Раскладка = cbuffer FroxelFogParams в comp/froxel_common.hlsli.
-    struct alignas(16) FroxelFogState {
+    struct alignas(16) FroxelFogPassState {
         float    fog_albedo[3]  = { 1.0f, 1.0f, 1.0f };
         float    fog_far        = 50.0f;
         float    fog_density    = 0.5f;
@@ -184,7 +153,7 @@ namespace DefaultRenderPassNamespace
     void SetDefaultFroxelFogPass(EngineContext* ctx, LightDataModule* ldm);
 
     // Настройка прохода отсева. Покадровые величины программы (SetCullingPrograms) считают сами.
-    struct alignas(16) CullingState {
+    struct alignas(16) CullingPassState {
         float    min_screen_radius_px = 0.7f;   // мелочь в проходе камеры игрока; 0 = не отсекать
         uint32_t pad[3] = {};
     };

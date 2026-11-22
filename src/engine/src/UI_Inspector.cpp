@@ -1463,7 +1463,7 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
         float local[16];
         std::memcpy(local, glm::value_ptr(node->local), sizeof(local));
 
-        DefaultRenderPassNamespace::UICameraPushData ui_camera;
+        DefaultRenderPassNamespace::UICameraPassState ui_camera;
         const RenderPassStep* ui_pass = ctx->GetPassManager()->GetRenderPassStep(DefaultRenderPassNamespace::UI_PASS);
         if (ui_pass && ui_pass->state.size() >= sizeof(ui_camera))
             std::memcpy(&ui_camera, ui_pass->state.data(), sizeof(ui_camera));

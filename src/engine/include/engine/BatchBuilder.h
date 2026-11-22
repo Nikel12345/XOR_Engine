@@ -138,7 +138,7 @@ private:
 	void ResolveRecipe(PipeManager* pm, PassManager* pass_manager, TextureManager* tm, ShaderManager* sm,
 		BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const Recipe& recipe);
 	void InsertResolvedRecipe(uint32_t recipe_index);
-	TextureBatch* ResolveTextureBatch(PassBatches& pass, ShaderProgram* sp, const ShaderName& sp_name,
+	TextureBatch* ResolveTextureBatch(PassBatches& pass, std::type_index pass_state_struct, ShaderProgram* sp, const ShaderName& sp_name,
 		const std::shared_ptr<std::vector<uint8_t>>& sp_params, const MatSpLayout& lay, uint32_t section,
 		ShaderManager* sm, BufferManager* bm, uint64_t& path_key);
 

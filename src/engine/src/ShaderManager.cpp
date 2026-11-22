@@ -339,17 +339,28 @@ void ShaderManager::CreateDispatchInstruction(const std::string& csp_name, Dispa
 
 template <class ProgramId>
 bool ShaderManager::AddKindInstructions(PushInstructions& out, PushStage stage, const std::vector<PushKindId>& kinds,
-    const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program,
+    const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program, std::type_index pass_state_struct,
     const std::string& program_name, const std::string& shader_name) const
 {
     for (size_t slot = 0; slot < kinds.size(); ++slot) {
-        const PushFunc* fn = push_kinds.Get(kinds[slot]);
+        const PushFunc* fn = nullptr;
         for (const ProgramPush<ProgramId>& push : overrides)
             if (push.program == program && push.kind == kinds[slot]) fn = &push.fn;
+        const bool overridden = fn != nullptr;
+        if (!fn) fn = push_kinds.Get(kinds[slot]);
         if (!fn) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                 "Program '%s': marker '//@push %s' in shader '%s' has no push function - program skipped.",
                 program_name.c_str(), push_kinds.NameOf(kinds[slot]).c_str(), shader_name.c_str());
+            return false;
+        }
+        auto state = push_state_structs.find(kinds[slot]);
+        if (!overridden && state != push_state_structs.end() && state->second != pass_state_struct) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "Program '%s': marker '//@push %s' in shader '%s' reads the pass state as '%s', but the program's pass "
+                "holds '%s' - program skipped.",
+                program_name.c_str(), push_kinds.NameOf(kinds[slot]).c_str(), shader_name.c_str(),
+                state->second.name(), pass_state_struct == typeid(void) ? "no state" : pass_state_struct.name());
             return false;
         }
         out.push_back({ stage, safe_u32(slot), *fn });
@@ -357,7 +368,7 @@ bool ShaderManager::AddKindInstructions(PushInstructions& out, PushStage stage, 
     return true;
 }
 
-std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std::string& sp_name) const
+std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std::string& sp_name, std::type_index pass_state_struct) const
 {
     const ShaderProgramId program = shader_programs.Find(sp_name);
     const ShaderProgram* sp = shader_programs.Get(program);
@@ -366,10 +377,10 @@ std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std
     const FragmentShaderData* fs = fragment_shaders.Get(sp->fs_id);
 
     PushInstructions out;
-    if (vs && !AddKindInstructions(out, PushStage::Vertex, vs->push_kind_ids, program_pushes, program,
+    if (vs && !AddKindInstructions(out, PushStage::Vertex, vs->push_kind_ids, program_pushes, program, pass_state_struct,
                                    sp_name, vertex_shaders.NameOf(sp->vs_id)))
         return std::nullopt;
-    if (fs && !AddKindInstructions(out, PushStage::Fragment, fs->push_kind_ids, program_pushes, program,
+    if (fs && !AddKindInstructions(out, PushStage::Fragment, fs->push_kind_ids, program_pushes, program, pass_state_struct,
                                    sp_name, fragment_shaders.NameOf(sp->fs_id)))
         return std::nullopt;
 
@@ -383,7 +394,7 @@ std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std
     return out;
 }
 
-std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(const std::string& csp_name) const
+std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(const std::string& csp_name, std::type_index pass_state_struct) const
 {
     const ComputeProgramId program = compute_shader_programs.Find(csp_name);
     const ComputeShaderProgram* csp = compute_shader_programs.Get(program);
@@ -391,7 +402,7 @@ std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(co
 
     PushInstructions out;
     if (const ComputeShaderData* cs = compute_shaders.Get(csp->cs_id))
-        if (!AddKindInstructions(out, PushStage::Compute, cs->push_kind_ids, compute_program_pushes, program,
+        if (!AddKindInstructions(out, PushStage::Compute, cs->push_kind_ids, compute_program_pushes, program, pass_state_struct,
                                  csp_name, compute_shaders.NameOf(csp->cs_id)))
             return std::nullopt;
     return out;
@@ -399,7 +410,9 @@ std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(co
 
 void ShaderManager::RegisterPushKind(const std::string& kind, PushFunc fn)
 {
-    push_kinds.Put(push_kinds.Intern(kind), std::make_unique<PushFunc>(std::move(fn)));
+    const PushKindId id = push_kinds.Intern(kind);
+    push_kinds.Put(id, std::make_unique<PushFunc>(std::move(fn)));
+    push_state_structs.erase(id);
 }
 
 ShaderManager::DispatchFunc ShaderManager::GetDispatchInstruction(const std::string& csp_name) const

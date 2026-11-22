@@ -143,6 +143,7 @@ void SetPassState(P* step, const T& v)
     if (!step) return;
     step->state.resize(sizeof(T));
     std::memcpy(step->state.data(), &v, sizeof(T));
+    step->state_struct = typeid(T);
     step->state_type.clear();
 }
 
@@ -162,6 +163,7 @@ void SetPassState(P* step, const std::string& spec_name, const T& v)
     }
     step->state.resize(sizeof(T));
     std::memcpy(step->state.data(), &v, sizeof(T));
+    step->state_struct = typeid(T);
     step->state_type = spec_name;
 }
 

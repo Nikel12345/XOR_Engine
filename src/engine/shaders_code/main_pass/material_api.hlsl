@@ -76,10 +76,8 @@ Texture2DArray u_emissive      : register(t5, space2);
 SamplerState   u_emissiveSampler : register(s5, space2);
 
 struct TextureData { uint4 data; };
-// Число источников света в LIGHT_BUFFER — ПЕРВЫЙ fragment-uniform (b0): его пушит push-функция
-// программы (RP::LightCountPushData), а UVL/params/раскладка встают за ним — движок кладёт их с
-// binder.frag_count. Счётчик приходит push-константой, а НЕ из LightBlock.GetDimensions: буфер
-// умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
+// Число источников света в LIGHT_BUFFER. Приходит push-константой, а НЕ из LightBlock.GetDimensions:
+// буфер умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
 //@push light_count
 cbuffer LightCountBlock : register(b0, space3) {
     uint u_lightCount;

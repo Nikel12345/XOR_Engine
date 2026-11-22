@@ -20,6 +20,33 @@ using namespace ShaderBase;
 #include "TextureData.h"
 #include "FontManager.h"
 
+namespace {
+    struct alignas(16) LightCountPushData {
+        uint32_t light_count;
+    };
+
+    struct alignas(16) UIWindowSizePushData {
+        float width = 0.0f;
+        float height = 0.0f;
+        float pad[2] = { 0.0f, 0.0f };
+    };
+
+    struct alignas(16) BloomParams {
+        uint32_t useKaris  = 0;
+        float    intensity = 0.0f;
+        float    threshold = 0.0f;
+        float    knee      = 0.0f;
+        float    clampMax  = 0.0f;
+    };
+
+    struct alignas(16) AOParams {
+        float radius    = 0.0f;
+        float intensity = 0.0f;
+        float power     = 0.0f;
+        float bias      = 0.0f;
+    };
+}
+
 namespace DefaultShaderProgramSet
 {
     bool shadow_blur_inited = false;
@@ -32,7 +59,7 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
     ShaderManager* sm = ctx->GetShaderManager();
 
     sm->RegisterPushKind("light_count", [ldm](const PushConstantBinder& b, const PushInput&) {
-        b.Push(RP::LightCountPushData{ ldm->AskNumLights(b.frame) });
+        b.Push(LightCountPushData{ ldm->AskNumLights(b.frame) });
     });
 
     sm->RegisterPushKind("uvl", [](const PushConstantBinder& b, const PushInput& in) {
@@ -50,18 +77,18 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
         b.Push(in.texture_batch->variant_layout);
     });
 
-    sm->RegisterPushKind<RP::UICameraPushData>("ui_camera",
-        [](const PushConstantBinder& binder, RP::UICameraPushData camera) { binder.Push(camera); });
+    sm->RegisterPushKind<RP::UICameraPassState>("ui_camera",
+        [](const PushConstantBinder& binder, RP::UICameraPassState camera) { binder.Push(camera); });
     sm->RegisterPushKind("ui_window_size", [ctx](const PushConstantBinder& binder, const PushInput&) {
-        binder.Push(RP::UIWindowSizePushData{ ctx->GetWindowWidth(), ctx->GetWindowHeight() });
+        binder.Push(UIWindowSizePushData{ ctx->GetWindowWidth(), ctx->GetWindowHeight() });
     });
 
-    sm->RegisterPushKind<RP::ShadowPushData>("shadow_camera",
-        [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data.camera_index); });
-    sm->RegisterPushKind<RP::ShadowPushData>("shadow",
-        [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data); });
-    sm->RegisterPushKind<RP::DebugColliderPushData>("debug_collider",
-        [](const PushConstantBinder& b, RP::DebugColliderPushData data) { b.Push(data); });
+    sm->RegisterPushKind<RP::ShadowPassState>("shadow_camera",
+        [](const PushConstantBinder& b, RP::ShadowPassState data) { b.Push(data.camera_index); });
+    sm->RegisterPushKind<RP::ShadowPassState>("shadow",
+        [](const PushConstantBinder& b, RP::ShadowPassState data) { b.Push(data); });
+    sm->RegisterPushKind<RP::DebugColliderPassState>("debug_collider",
+        [](const PushConstantBinder& b, RP::DebugColliderPassState data) { b.Push(data); });
 }
 
 void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataModule* ldm)
@@ -247,8 +274,8 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
             { SHADOW_MOMENTS_ARRAY },
             SHADOW_BLUR_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
 
-        sm->CreateComputePushInstruction<ShadowBlurUniform>(name_h, "shadow_blur",
-            [L](const PushConstantBinder& binder, ShadowBlurUniform data) {
+        sm->CreateComputePushInstruction<ShadowBlurPassState>(name_h, "shadow_blur",
+            [L](const PushConstantBinder& binder, ShadowBlurPassState data) {
             data.layerIndex = L;
             binder.Push(data);
         });
@@ -317,7 +344,7 @@ void DefaultShaderProgramSet::SetAOPrograms(EngineContext* ctx)
         { SCENE_AMBIENT, SSAO_TEXTURE },
         AO_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
 
-    sm->RegisterPushKind<AOState>("ao", [](const PushConstantBinder& b, AOState st) {
+    sm->RegisterPushKind<AOPassState>("ao", [](const PushConstantBinder& b, AOPassState st) {
         b.Push(AOParams{ st.radius, st.intensity, st.power, st.bias });
     });
 
@@ -374,7 +401,7 @@ void DefaultShaderProgramSet::SetFroxelFogPrograms(EngineContext* ctx)
         { std::string("main_depth"), FROXEL_VOLUME_ACCUMULATED },
         FROXEL_FOG_PASS, tags);
 
-    sm->RegisterPushKind<FroxelFogState>("froxel_fog", [](const PushConstantBinder& binder, FroxelFogState state) {
+    sm->RegisterPushKind<FroxelFogPassState>("froxel_fog", [](const PushConstantBinder& binder, FroxelFogPassState state) {
         binder.Push(state);
     });
 
@@ -412,7 +439,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         {},
         { std::string("scene_hdr"), std::string("scene_emission") },
         BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-    sm->RegisterPushKind<BloomState>("bloom_prefilter", [](const PushConstantBinder& b, BloomState st) {
+    sm->RegisterPushKind<BloomPassState>("bloom_prefilter", [](const PushConstantBinder& b, BloomPassState st) {
         BloomParams d{};
         d.threshold = st.threshold;
         d.knee      = st.knee;
@@ -428,7 +455,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         });
     }
 
-    sm->RegisterPushKind<BloomState>("bloom_down", [](const PushConstantBinder& b, BloomState st) {
+    sm->RegisterPushKind<BloomPassState>("bloom_down", [](const PushConstantBinder& b, BloomPassState st) {
         BloomParams d{}; d.useKaris = st.karis_down; b.Push(d);
     });
     for (uint32_t i = 1; i < BLOOM_LEVELS; ++i) {
@@ -446,7 +473,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         });
     }
 
-    sm->RegisterPushKind<BloomState>("bloom_up", [](const PushConstantBinder& b, BloomState) {
+    sm->RegisterPushKind<BloomPassState>("bloom_up", [](const PushConstantBinder& b, BloomPassState) {
         b.Push(BloomParams{});
     });
     for (int i = (int)BLOOM_LEVELS - 2; i >= 0; --i) {
@@ -473,7 +500,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             {},
             { L(0) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-        sm->RegisterPushKind<BloomState>("bloom_composite", [](const PushConstantBinder& b, BloomState st) {
+        sm->RegisterPushKind<BloomPassState>("bloom_composite", [](const PushConstantBinder& b, BloomPassState st) {
             BloomParams d{};
             d.intensity = st.glow_intensity;
             b.Push(d);
@@ -519,8 +546,8 @@ void DefaultShaderProgramSet::SetCullingPrograms(EngineContext* ctx, CullingData
         { { "GROUP_LEVEL_BITS", std::to_string(kGroupLevelBits) } });
 
     ctx->CreateComputeShaderProgram("csp_cull_clear", "culling_clear_cs", { DEFAULT_CULL_COUNTERS_BUFFER }, {}, {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->RegisterPushKind<RP::CullingState>("cull_clear",
-        [culling_module](const PushConstantBinder& binder, RP::CullingState) {
+    shader_manager->RegisterPushKind<RP::CullingPassState>("cull_clear",
+        [culling_module](const PushConstantBinder& binder, RP::CullingPassState) {
             binder.Push(CullClearPush{ culling_module->TotalCounters(binder.frame), {} });
         });
     shader_manager->CreateDispatchInstruction<RP::DummyDispatchData>("csp_cull_clear",
@@ -552,8 +579,8 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
         { DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_CULL_RECORD_TO_GROUP_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER,
           DEFAULT_CULL_MODEL_BUFFER, DEFAULT_TRANSFORM_BUFFER, camera_buffer, DEFAULT_CAMERA_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->CreateComputePushInstruction<RP::CullingState>(scatter_program, "cull_scatter",
-        [culling_module, render_pass, lod_target, player_view](const PushConstantBinder& binder, RP::CullingState culling_state) {
+    shader_manager->CreateComputePushInstruction<RP::CullingPassState>(scatter_program, "cull_scatter",
+        [culling_module, render_pass, lod_target, player_view](const PushConstantBinder& binder, RP::CullingPassState culling_state) {
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             CullScatterPush push{};
             push.range_start = pass_layout.first_pib;
@@ -578,8 +605,8 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
         { DEFAULT_INDIRECT_BUFFER },
         { DEFAULT_CULL_COMMAND_TO_GROUP_LEVEL_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->CreateComputePushInstruction<RP::CullingState>(fixup_program, "cull_fixup",
-        [culling_module, render_pass](const PushConstantBinder& binder, RP::CullingState) {
+    shader_manager->CreateComputePushInstruction<RP::CullingPassState>(fixup_program, "cull_fixup",
+        [culling_module, render_pass](const PushConstantBinder& binder, RP::CullingPassState) {
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             binder.Push(CullFixupPush{ pass_layout.blocks, pass_layout.cmd_base, pass_layout.commands, pass_layout.first_cmd,
                                        pass_layout.out_base, pass_layout.out_capacity, pass_layout.cnt_base, pass_layout.group_level_count });

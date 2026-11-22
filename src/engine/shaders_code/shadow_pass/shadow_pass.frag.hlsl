@@ -7,7 +7,7 @@
 // швов между фрустумами) и имеет равномерную точность на любой дистанции — bias
 // ведёт себя одинаково и вблизи, и вдали от источника.
 //
-// Раскладка — ShadowPushData целиком.
+// Раскладка — ShadowPassState целиком.
 //@push shadow
 cbuffer ShadowCameraFS : register(b0, space3) {
     uint  fs_cameraIndex;

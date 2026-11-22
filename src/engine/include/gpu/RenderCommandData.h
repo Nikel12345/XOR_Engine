@@ -4,6 +4,7 @@
 #include <vector>
 #include <unordered_map>
 #include <memory>
+#include <typeindex>
 #include <SDL3/SDL_gpu.h>
 #include "Aliases.h"
 #include "ShaderTypes.h"
@@ -90,6 +91,7 @@ struct RenderPassStep {
 
     // ПОТОКИ: пишет render-поток (тело прохода) и он же UI — UI рисуется внутри RenderFunc.
     std::vector<uint8_t> state;
+    std::type_index      state_struct = typeid(void);
     std::string          state_type;
     template<class T> T* State() {
         return state.size() >= sizeof(T) ? reinterpret_cast<T*>(state.data()) : nullptr;
@@ -117,6 +119,7 @@ struct ComputeRWStorageTextureRef {
 struct ComputePassStep {
     std::function<void(SDL_GPUCommandBuffer*, PassManager*, ComputePassStep&, uint8_t)> compute_function;
     std::vector<uint8_t> state;
+    std::type_index      state_struct = typeid(void);
     std::string          state_type;
     template<class T> T* State() {
         return state.size() >= sizeof(T) ? reinterpret_cast<T*>(state.data()) : nullptr;

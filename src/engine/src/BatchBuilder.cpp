@@ -208,7 +208,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     return lay;
 }
 
-TextureBatch* BatchBuilder::ResolveTextureBatch(PassBatches& pass, ShaderProgram* sp, const ShaderName& sp_name,
+TextureBatch* BatchBuilder::ResolveTextureBatch(PassBatches& pass, std::type_index pass_state_struct, ShaderProgram* sp, const ShaderName& sp_name,
     const std::shared_ptr<std::vector<uint8_t>>& sp_params, const MatSpLayout& lay, uint32_t section,
     ShaderManager* sm, BufferManager* bm, uint64_t& path_key)
 {
@@ -255,7 +255,7 @@ TextureBatch* BatchBuilder::ResolveTextureBatch(PassBatches& pass, ShaderProgram
     auto& tex_map = res_it->second.texture_batches;
     auto tex_it = tex_map.find(tex_key);
     if (tex_it == tex_map.end()) {
-        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sp_name);
+        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sp_name, pass_state_struct);
         if (!pushes) return nullptr;
         TextureBatch new_texb{};
         new_texb.params = sp_params;
@@ -305,7 +305,7 @@ void BatchBuilder::ResolveRecipe(PipeManager* pm, PassManager* pass_manager, Tex
 
                 const uint32_t section = lay.variative ? StateSection(submesh.material_index, lod) : 0u;
                 uint64_t path_key = 0;
-                TextureBatch* tb = ResolveTextureBatch(pass_batches[pass_index], &sp, sm->ShaderProgramNameOf(sp_id),
+                TextureBatch* tb = ResolveTextureBatch(pass_batches[pass_index], rp->state_struct, &sp, sm->ShaderProgramNameOf(sp_id),
                     sp_params, lay, section, sm, bm, path_key);
                 if (!tb) return;
 
@@ -599,7 +599,7 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         dispatch.ro_storage_textures = resolve_atlases(sp->ro_storage_texture_ids, "ro");
         dispatch.texture_binding     = resolve_atlases(sp->texture_sampler_ids, "sampler");
         if (!complete) continue;
-        std::optional<PushInstructions> pushes = sm->CollectComputePushInstructions(slot.name);
+        std::optional<PushInstructions> pushes = sm->CollectComputePushInstructions(slot.name, cmp->state_struct);
         if (!pushes) continue;
         dispatch.push_instructions = std::move(*pushes);
         dispatch.dispatch_func = sm->GetDispatchInstruction(slot.name);

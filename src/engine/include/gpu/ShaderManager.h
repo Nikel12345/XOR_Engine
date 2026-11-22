@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <optional>
+#include <typeindex>
 #include "SDL3/SDL_gpu.h"
 #include <memory>
 
@@ -155,10 +156,11 @@ public:
 		RegisterPushKind(kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
 			fn(b, *static_cast<const T*>(in.pass_state));
 		}));
+		if (const PushKindId id = push_kinds.Find(kind)) push_state_structs.insert_or_assign(id, std::type_index(typeid(T)));
 	}
 
-	std::optional<PushInstructions> CollectPushInstructions(const std::string& sp_name) const;
-	std::optional<PushInstructions> CollectComputePushInstructions(const std::string& csp_name) const;
+	std::optional<PushInstructions> CollectPushInstructions(const std::string& sp_name, std::type_index pass_state_struct) const;
+	std::optional<PushInstructions> CollectComputePushInstructions(const std::string& csp_name, std::type_index pass_state_struct) const;
 	DispatchFunc     GetDispatchInstruction(const std::string& csp_name) const;
 
 	void ReportOrphanCodeBindings();
@@ -193,7 +195,7 @@ private:
 	std::vector<PushKindId> InternPushKinds(const std::vector<std::string>& markers);
 	template <class ProgramId>
 	bool AddKindInstructions(PushInstructions& out, PushStage stage, const std::vector<PushKindId>& kinds,
-		const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program,
+		const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program, std::type_index pass_state_struct,
 		const std::string& program_name, const std::string& shader_name) const;
 
 	Uint8* LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, size_t& out_size,
@@ -231,6 +233,7 @@ private:
 	SDL_GPUDevice* dev;
 
 	PushKindRegistry push_kinds;
+	std::unordered_map<PushKindId, std::type_index> push_state_structs;
 
 	std::vector<ProgramPush<ShaderProgramId>>  program_pushes;
 	std::vector<ProgramPush<ComputeProgramId>> compute_program_pushes;
