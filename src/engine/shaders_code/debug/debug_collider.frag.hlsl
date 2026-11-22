@@ -1,5 +1,6 @@
 // Сплошной цвет рамки. Цвет приходит push-константой (fragment slot 0 → b0, space3),
 // см. DefaultRenderPassNamespace::DebugColliderPushData.
+//@push debug_collider
 cbuffer DebugColorBlock : register(b0, space3) {
     float4 u_color;
 };

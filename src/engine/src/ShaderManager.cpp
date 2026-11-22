@@ -280,14 +280,56 @@ bool ShaderManager::ComputeProgramFits(const std::string& csp_name, const Comput
 }
 
 
-void ShaderManager::CreatePushInstruction(const std::string& sp_name, PushStage stage, PushFunc fn)
-{
-    push_instructions_.push_back({ sp_name, stage, std::move(fn) });
+namespace {
+    template <class ProgramId>
+    void PutProgramPush(std::vector<ProgramPush<ProgramId>>& pushes, ProgramId program, PushKindId kind, PushFunc fn)
+    {
+        for (ProgramPush<ProgramId>& push : pushes)
+            if (push.program == program && push.kind == kind) { push.fn = std::move(fn); return; }
+        pushes.push_back({ program, kind, std::move(fn) });
+    }
 }
 
-void ShaderManager::CreateComputePushInstruction(const std::string& csp_name, PushFunc fn)
+void ShaderManager::CreatePushInstruction(const std::string& sp_name, const std::string& kind, PushFunc fn)
 {
-    compute_push_instructions_.push_back({ csp_name, PushStage::Compute, std::move(fn) });
+    const ShaderProgramId program = shader_programs.Find(sp_name);
+    const ShaderProgram* sp = shader_programs.Get(program);
+    if (!sp) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreatePushInstruction: program '%s' not found - push '%s' NOT registered.", sp_name.c_str(), kind.c_str());
+        return;
+    }
+    const PushKindId kind_id = push_kinds.Intern(kind);
+    auto has_marker = [kind_id](const auto* shader) {
+        return shader && std::ranges::find(shader->push_kind_ids, kind_id) != shader->push_kind_ids.end();
+    };
+    if (!has_marker(vertex_shaders.Get(sp->vs_id)) && !has_marker(fragment_shaders.Get(sp->fs_id))) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreatePushInstruction: shaders of program '%s' have no marker '//@push %s' - push NOT registered.",
+            sp_name.c_str(), kind.c_str());
+        return;
+    }
+    PutProgramPush(program_pushes, program, kind_id, std::move(fn));
+}
+
+void ShaderManager::CreateComputePushInstruction(const std::string& csp_name, const std::string& kind, PushFunc fn)
+{
+    const ComputeProgramId program = compute_shader_programs.Find(csp_name);
+    const ComputeShaderProgram* csp = compute_shader_programs.Get(program);
+    if (!csp) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateComputePushInstruction: program '%s' not found - push '%s' NOT registered.", csp_name.c_str(), kind.c_str());
+        return;
+    }
+    const PushKindId kind_id = push_kinds.Intern(kind);
+    const ComputeShaderData* cs = compute_shaders.Get(csp->cs_id);
+    if (!cs || std::ranges::find(cs->push_kind_ids, kind_id) == cs->push_kind_ids.end()) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "CreateComputePushInstruction: shader of program '%s' has no marker '//@push %s' - push NOT registered.",
+            csp_name.c_str(), kind.c_str());
+        return;
+    }
+    PutProgramPush(compute_program_pushes, program, kind_id, std::move(fn));
 }
 
 void ShaderManager::CreateDispatchInstruction(const std::string& csp_name, DispatchFunc fn)
@@ -295,80 +337,69 @@ void ShaderManager::CreateDispatchInstruction(const std::string& csp_name, Dispa
     dispatch_instructions_[csp_name] = std::move(fn);
 }
 
-namespace {
-    struct SlotCounter {
-        Uint32 next[3] = { 0, 0, 0 };   // по индексу PushStage
-        void Add(PushInstructions& out, PushStage stage, const PushFunc& fn) {
-            out.push_back({ stage, next[static_cast<size_t>(stage)]++, fn });
-        }
-    };
-}
-
-void ShaderManager::AddKindInstructions(PushInstructions& out, void* slots_raw,
-    const std::vector<std::string>& kinds, const std::string& owner) const
+template <class ProgramId>
+bool ShaderManager::AddKindInstructions(PushInstructions& out, PushStage stage, const std::vector<PushKindId>& kinds,
+    const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program,
+    const std::string& program_name, const std::string& shader_name) const
 {
-    SlotCounter& slots = *static_cast<SlotCounter*>(slots_raw);
-    for (const std::string& kind : kinds) {
-        auto it = push_kinds_.find(kind);
-        if (it == push_kinds_.end()) {
+    for (size_t slot = 0; slot < kinds.size(); ++slot) {
+        const PushFunc* fn = push_kinds.Get(kinds[slot]);
+        for (const ProgramPush<ProgramId>& push : overrides)
+            if (push.program == program && push.kind == kinds[slot]) fn = &push.fn;
+        if (!fn) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "PushKind '%s' (объявлен маркером в '%s') не зарегистрирован - слот занят пустышкой, "
-                "блок останется с данными прошлого draw'а", kind.c_str(), owner.c_str());
-            slots.Add(out, PushStage::Fragment, PushFunc{});
-            continue;
+                "Program '%s': marker '//@push %s' in shader '%s' has no push function - program skipped.",
+                program_name.c_str(), push_kinds.NameOf(kinds[slot]).c_str(), shader_name.c_str());
+            return false;
         }
-        slots.Add(out, it->second.stage, it->second.fn);
+        out.push_back({ stage, safe_u32(slot), *fn });
     }
+    return true;
 }
 
-PushInstructions ShaderManager::CollectPushInstructions(const std::string& sp_name) const
+std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std::string& sp_name) const
 {
+    const ShaderProgramId program = shader_programs.Find(sp_name);
+    const ShaderProgram* sp = shader_programs.Get(program);
+    if (!sp) return std::nullopt;
+    const VertexShaderData* vs = vertex_shaders.Get(sp->vs_id);
+    const FragmentShaderData* fs = fragment_shaders.Get(sp->fs_id);
+
     PushInstructions out;
-    SlotCounter slots;
+    if (vs && !AddKindInstructions(out, PushStage::Vertex, vs->push_kind_ids, program_pushes, program,
+                                   sp_name, vertex_shaders.NameOf(sp->vs_id)))
+        return std::nullopt;
+    if (fs && !AddKindInstructions(out, PushStage::Fragment, fs->push_kind_ids, program_pushes, program,
+                                   sp_name, fragment_shaders.NameOf(sp->fs_id)))
+        return std::nullopt;
 
-    if (const ShaderProgram* sp = shader_programs.Get(shader_programs.Find(sp_name))) {
-        if (const VertexShaderData* vs = vertex_shaders.Get(sp->vs_id))
-            AddKindInstructions(out, &slots, vs->push_kinds, vertex_shaders.NameOf(sp->vs_id));
-        if (const FragmentShaderData* fs = fragment_shaders.Get(sp->fs_id))
-            AddKindInstructions(out, &slots, fs->push_kinds, fragment_shaders.NameOf(sp->fs_id));
-    }
-
-    for (const ShaderPushInstruction& instr : push_instructions_)
-        if (instr.program_name == sp_name) slots.Add(out, instr.stage, instr.fn);
-
-    if (const ShaderProgram* sp2 = shader_programs.Get(shader_programs.Find(sp_name))) {
-        if (const FragmentShaderData* fs = fragment_shaders.Get(sp2->fs_id)) {
-            const Uint32 declared = fs->shader_data.resources.num_uniform_buffers;
-            if (slots.next[static_cast<size_t>(PushStage::Fragment)] != declared)
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                    "sp '%s': fragment-инструкций %u, а шейдер '%s' объявил %u uniform-блоков "
-                    "- проверь маркеры //@push (порядок и наличие)",
-                    sp_name.c_str(), slots.next[static_cast<size_t>(PushStage::Fragment)],
-                    fragment_shaders.NameOf(sp2->fs_id).c_str(), declared);
-        }
-    }
+    if (fs && fs->push_kind_ids.size() != fs->shader_data.resources.num_uniform_buffers)
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "sp '%s': fragment-инструкций %zu, а шейдер '%s' объявил %u uniform-блоков "
+            "- проверь маркеры //@push (порядок и наличие)",
+            sp_name.c_str(), fs->push_kind_ids.size(), fragment_shaders.NameOf(sp->fs_id).c_str(),
+            fs->shader_data.resources.num_uniform_buffers);
 
     return out;
 }
 
-PushInstructions ShaderManager::CollectComputePushInstructions(const std::string& csp_name) const
+std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(const std::string& csp_name) const
 {
+    const ComputeProgramId program = compute_shader_programs.Find(csp_name);
+    const ComputeShaderProgram* csp = compute_shader_programs.Get(program);
+    if (!csp) return std::nullopt;
+
     PushInstructions out;
-    SlotCounter slots;
-
-    if (ComputeShaderProgram* csp = const_cast<ShaderManager*>(this)->GetComputeShaderProgram(csp_name))
-        if (const ComputeShaderData* cs = compute_shaders.Get(csp->cs_id))
-            AddKindInstructions(out, &slots, cs->push_kinds, compute_shaders.NameOf(csp->cs_id));
-
-    for (const ShaderPushInstruction& instr : compute_push_instructions_)
-        if (instr.program_name == csp_name) slots.Add(out, instr.stage, instr.fn);
-
+    if (const ComputeShaderData* cs = compute_shaders.Get(csp->cs_id))
+        if (!AddKindInstructions(out, PushStage::Compute, cs->push_kind_ids, compute_program_pushes, program,
+                                 csp_name, compute_shaders.NameOf(csp->cs_id)))
+            return std::nullopt;
     return out;
 }
 
-void ShaderManager::RegisterPushKind(const std::string& kind, PushStage stage, PushFunc fn)
+void ShaderManager::RegisterPushKind(const std::string& kind, PushFunc fn)
 {
-    push_kinds_[kind] = PushKind{ stage, std::move(fn) };
+    push_kinds.Put(push_kinds.Intern(kind), std::make_unique<PushFunc>(std::move(fn)));
 }
 
 ShaderManager::DispatchFunc ShaderManager::GetDispatchInstruction(const std::string& csp_name) const
@@ -380,23 +411,13 @@ ShaderManager::DispatchFunc ShaderManager::GetDispatchInstruction(const std::str
 void ShaderManager::ReportOrphanCodeBindings()
 {
     std::set<std::string> orphans;
-    auto check_named = [&orphans](const auto& instructions, auto&& lookup) {
-        for (const auto& instr : instructions)
-            if (!lookup(instr.program_name)) orphans.insert(instr.program_name);
-    };
-
-    auto find_sp = [this](const std::string& n) { return shader_programs.Get(shader_programs.Find(n)); };
-    auto find_csp = [this](const std::string& n) { return GetComputeShaderProgram(n); };
-
-    check_named(push_instructions_, find_sp);
-    check_named(compute_push_instructions_, find_csp);
     for (const auto& [name, fn] : dispatch_instructions_)
-        if (!find_csp(name)) orphans.insert(name);
+        if (!GetComputeShaderProgram(name)) orphans.insert(name);
 
     if (!orphans.empty()) {
         std::string list;
         for (const std::string& n : orphans) { if (!list.empty()) list += ", "; list += n; }
-        SDL_Log("ShaderManager: push/dispatch funcs without a program: %s", list.c_str());
+        SDL_Log("ShaderManager: dispatch funcs without a program: %s", list.c_str());
     }
 }
 
@@ -412,6 +433,8 @@ size_t ShaderManager::ClearSceneShaders()
         const ComputeShaderProgram* csp = compute_shader_programs.At(i).object.get();
         if (csp && !HasTag(csp->tags, ResourceTag::CodeOwned)) removed += compute_shader_programs.Drop(ComputeProgramId{ i }) ? 1 : 0;
     }
+    std::erase_if(program_pushes, [this](const auto& push) { return !shader_programs.Get(push.program); });
+    std::erase_if(compute_program_pushes, [this](const auto& push) { return !compute_shader_programs.Get(push.program); });
 
     auto doomed = [](const auto& registry) {
         std::vector<decltype(registry.Find(""))> out;

@@ -255,9 +255,11 @@ TextureBatch* BatchBuilder::ResolveTextureBatch(PassBatches& pass, ShaderProgram
     auto& tex_map = res_it->second.texture_batches;
     auto tex_it = tex_map.find(tex_key);
     if (tex_it == tex_map.end()) {
+        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sp_name);
+        if (!pushes) return nullptr;
         TextureBatch new_texb{};
         new_texb.params = sp_params;
-        new_texb.push_instructions = std::make_shared<const PushInstructions>(sm->CollectPushInstructions(sp_name));
+        new_texb.push_instructions = std::make_shared<const PushInstructions>(std::move(*pushes));
         new_texb.texture_uvl = lay.uvl;
         std::copy(std::begin(lay.slot), std::end(lay.slot), std::begin(new_texb.variant_layout.slot));
         new_texb.variant_layout.material_index = section;
@@ -597,7 +599,9 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         dispatch.ro_storage_textures = resolve_atlases(sp->ro_storage_texture_ids, "ro");
         dispatch.texture_binding     = resolve_atlases(sp->texture_sampler_ids, "sampler");
         if (!complete) continue;
-        dispatch.push_instructions = sm->CollectComputePushInstructions(slot.name);
+        std::optional<PushInstructions> pushes = sm->CollectComputePushInstructions(slot.name);
+        if (!pushes) continue;
+        dispatch.push_instructions = std::move(*pushes);
         dispatch.dispatch_func = sm->GetDispatchInstruction(slot.name);
 
         ComputeShaderData* csd = sm->GetComputeShader(sp->cs_id);

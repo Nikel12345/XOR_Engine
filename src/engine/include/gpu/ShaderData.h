@@ -46,7 +46,7 @@ struct VertexShaderData {
     std::string    pool_name;
     BufferId       index_buffer_id;
     std::vector<ShaderDefine> defines;
-    std::vector<std::string> push_kinds;
+    std::vector<PushKindId> push_kind_ids;
     ResourceTag tags = ResourceTag::None;
 };
 
@@ -54,7 +54,7 @@ struct FragmentShaderData {
     ShaderBase::ShaderData shader_data;
     std::string source_path;
     std::vector<ShaderDefine> defines;
-    std::vector<std::string> push_kinds;
+    std::vector<PushKindId> push_kind_ids;
     ResourceTag tags = ResourceTag::None;
 };
 
@@ -72,7 +72,7 @@ struct ComputeShaderData {
     Uint32 num_readwrite_storage_textures = 0;
     Uint32 num_readwrite_storage_buffers = 0;
     Uint32 num_uniform_buffers = 0;
-    std::vector<std::string> push_kinds;
+    std::vector<PushKindId> push_kind_ids;
     ResourceTag tags = ResourceTag::None;
 };
 

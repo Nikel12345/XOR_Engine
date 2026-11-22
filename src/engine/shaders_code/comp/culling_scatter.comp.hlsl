@@ -34,6 +34,7 @@ StructuredBuffer<CameraData>  LodCamera     : register(t6, space0);   // [0] —
 RWStructuredBuffer<int>  OutPib   : register(u0, space1);
 RWStructuredBuffer<uint> Counters : register(u1, space1);
 
+//@push cull_scatter
 cbuffer ScatterParams : register(b0, space2) {
     uint  range_start;
     uint  range_count;

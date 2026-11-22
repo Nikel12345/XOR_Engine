@@ -14,8 +14,6 @@ class CullingDataModule;
 
 namespace DefaultShaderProgramSet
 {
-    // Зовётся ПЕРЕД созданием шейдеров: разбор маркеров //@push сверяется с реестром типов прямо
-    // на компиляции, и тип, зарегистрированный позже, будет отмечен в логе как неизвестный.
     void SetDefaultPushes(EngineContext* ctx, LightDataModule* ldm);
 
     // Движковый набор шейдеров: vs/fs/cs + render-программы штатных проходов (зовёт SetDefaultPushes

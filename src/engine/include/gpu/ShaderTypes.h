@@ -78,12 +78,6 @@ struct PushInstruction {
 };
 using PushInstructions = std::vector<PushInstruction>;
 
-struct ShaderPushInstruction {
-    std::string program_name;
-    PushStage   stage = PushStage::Fragment;
-    PushFunc    fn;
-};
-
 struct DispatchSizeBinder {
     glm::uvec3 element_count{ 0, 0, 0 };
     uint8_t frame = 0;

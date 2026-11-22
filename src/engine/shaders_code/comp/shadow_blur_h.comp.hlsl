@@ -5,6 +5,7 @@ SamplerState           u_sampler : register(s0, space0);
 
 RWTexture2D<float2> u_output : register(u0, space1);
 
+//@push shadow_blur
 cbuffer BlurParams : register(b0, space2) {
     uint layerIndex;
 };

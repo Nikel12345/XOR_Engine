@@ -19,6 +19,7 @@ StructuredBuffer<uint>        Counters            : register(t2, space0);
 
 RWByteAddressBuffer Indirect : register(u0, space1);
 
+//@push cull_fixup
 cbuffer FixupParams : register(b0, space2) {
     uint num_blocks;
     uint cmd_base;

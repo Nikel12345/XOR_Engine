@@ -114,7 +114,8 @@ XOR Engine — набор статических библиотек. Прило�
 | шов | где | что регистрируют |
 |---|---|---|
 | заливка буфера | `BufferManager::CreateUpdateInstruction` (+ `PrePass` / `ReadBack` / `PostReadback`) | пара функций «размер» + «залить», опционально смещение |
-| пуш/диспатч шейдера | `ShaderManager::CreatePushInstruction<T>` | что положить в push-константы программы с этим именем |
+| пуш шейдера | `ShaderManager::RegisterPushKind` (одной программе — `CreatePushInstruction`) | что положить в блок, объявленный маркером `//@push <имя>` |
+| диспатч compute-программы | `ShaderManager::CreateDispatchInstruction` | размер диспатча программы с этим именем |
 | ресайз таргета | `TextureManager` → `ExecuteResizeInstructions` | как пересоздать атлас под новое разрешение |
 | число блоков прохода | `PassManager::CreateRegionCountInstruction` | сколько дроу проход даст за кадр |
 | отсев прохода | `DefaultShaderProgramSet::AddPassCulling` | камерный буфер прохода и признак прохода камеры игрока |

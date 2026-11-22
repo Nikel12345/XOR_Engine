@@ -241,6 +241,14 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
     return (Uint8*)compiled;
 }
 
+std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::string>& markers)
+{
+    std::vector<PushKindId> ids;
+    ids.reserve(markers.size());
+    for (const std::string& marker : markers) ids.push_back(push_kinds.Intern(marker));
+    return ids;
+}
+
 void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
     const GeometryPool* pool, const std::vector<VertexSemantic>& pull, BufferManager* bm, PassManager* pm,
     const ShaderDefines& defines, ResourceTag tags)
@@ -287,14 +295,14 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
 
     size_t n = 0;
-    std::vector<std::string> push_kinds;
+    std::vector<std::string> markers;
     const std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, n, norm, &push_kinds), SDL_free);
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, n, norm, &markers), SDL_free);
     if (!spv) return;
     std::optional<VertexShaderData> vs = DescribeVertexShader(spv.get(), n, hlsl_path, bindings);
     if (!vs) return;
     vs->defines = std::move(norm);
-    vs->push_kinds = std::move(push_kinds);
+    vs->push_kind_ids = InternPushKinds(markers);
     vs->vertex_buffer_ids = std::move(stream_buffers);
     vs->pool_name = pool->Name();
     vs->index_buffer_id = index_buffer;
@@ -328,14 +336,14 @@ void ShaderManager::CreateFragmentShader(const std::string& name, const char* hl
 {
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
     size_t n = 0;
-    std::vector<std::string> push_kinds;
+    std::vector<std::string> markers;
     const std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, n, norm, &push_kinds), SDL_free);
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, n, norm, &markers), SDL_free);
     if (!spv) return;
     std::optional<FragmentShaderData> fs = DescribeFragmentShader(spv.get(), n, hlsl_path);
     if (!fs) return;
     fs->defines = std::move(norm);
-    fs->push_kinds = std::move(push_kinds);
+    fs->push_kind_ids = InternPushKinds(markers);
     fs->tags = tags;
 
     const FragmentShaderId id = fragment_shaders.Intern(name);
@@ -361,14 +369,14 @@ void ShaderManager::CreateComputeShader(const std::string& name, const char* hls
 {
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
     size_t n = 0;
-    std::vector<std::string> push_kinds;
+    std::vector<std::string> markers;
     std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, n, norm, &push_kinds), SDL_free);
+        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, n, norm, &markers), SDL_free);
     if (!spv) return;
     std::optional<ComputeShaderData> cs = DescribeComputeShader(spv.get(), n, hlsl_path);
     if (!cs) return;
     cs->defines = std::move(norm);
-    cs->push_kinds = std::move(push_kinds);
+    cs->push_kind_ids = InternPushKinds(markers);
     cs->tags = tags;
 
     const ComputeShaderId id = compute_shaders.Intern(name);

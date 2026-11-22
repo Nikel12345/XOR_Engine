@@ -20,11 +20,17 @@ struct VertexShaderCell   { std::string name; std::unique_ptr<VertexShaderData> 
 struct FragmentShaderCell { std::string name; std::unique_ptr<FragmentShaderData> object; };
 struct ComputeShaderCell  { std::string name; std::unique_ptr<ComputeShaderData>  object; };
 
+struct PushKindCell { std::string name; std::unique_ptr<PushFunc> object; };
+
+template <class ProgramId>
+struct ProgramPush { ProgramId program; PushKindId kind; PushFunc fn; };
+
 using VertexShaderRegistry   = ResourceRegistry<VertexShaderCell,   VertexShaderId>;
 using FragmentShaderRegistry = ResourceRegistry<FragmentShaderCell, FragmentShaderId>;
 using ComputeShaderRegistry  = ResourceRegistry<ComputeShaderCell,  ComputeShaderId>;
 using ShaderProgramRegistry  = ResourceRegistry<ShaderProgramCell,  ShaderProgramId>;
 using ComputeProgramRegistry = ResourceRegistry<ComputeProgramCell, ComputeProgramId>;
+using PushKindRegistry       = ResourceRegistry<PushKindCell,       PushKindId>;
 
 class ShaderManager
 {
@@ -120,18 +126,18 @@ public:
 	using PushFunc     = ::PushFunc;
 	using DispatchFunc = std::function<void(DispatchSizeBinder&, const void*)>;
 
-	// Каждая регистрация ДОБАВЛЯЕТ запись: повторный вызов удлинит список и сдвинет регистры,
-	// поэтому инструкции регистрируются один раз, на инициализации.
-	void CreatePushInstruction(const std::string& sp_name, PushStage stage, PushFunc fn);
-	template<typename T, typename Fn> void CreatePushInstruction(const std::string& sp_name, PushStage stage, Fn&& fn) {
-		CreatePushInstruction(sp_name, stage, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
+	// Перекрывает функцию RegisterPushKind у одной программы и удаляется вместе с ней. Программе
+	// сцены его ставят в генераторе сцены: загрузка пересоздаёт программу, а генератор идёт следом.
+	void CreatePushInstruction(const std::string& sp_name, const std::string& kind, PushFunc fn);
+	template<typename T, typename Fn> void CreatePushInstruction(const std::string& sp_name, const std::string& kind, Fn&& fn) {
+		CreatePushInstruction(sp_name, kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
 			fn(b, *static_cast<const T*>(in.pass_state));
 		}));
 	}
 
-	void CreateComputePushInstruction(const std::string& csp_name, PushFunc fn);
-	template<typename T, typename Fn> void CreateComputePushInstruction(const std::string& csp_name, Fn&& fn) {
-		CreateComputePushInstruction(csp_name, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
+	void CreateComputePushInstruction(const std::string& csp_name, const std::string& kind, PushFunc fn);
+	template<typename T, typename Fn> void CreateComputePushInstruction(const std::string& csp_name, const std::string& kind, Fn&& fn) {
+		CreateComputePushInstruction(csp_name, kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
 			fn(b, *static_cast<const T*>(in.pass_state));
 		}));
 	}
@@ -144,19 +150,15 @@ public:
 	}
 
 
-	struct PushKind {
-		PushStage stage;
-		PushFunc  fn;
-	};
-	void RegisterPushKind(const std::string& kind, PushStage stage, PushFunc fn);
-	template<typename T, typename Fn> void RegisterPushKind(const std::string& kind, PushStage stage, Fn&& fn) {
-		RegisterPushKind(kind, stage, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
+	void RegisterPushKind(const std::string& kind, PushFunc fn);
+	template<typename T, typename Fn> void RegisterPushKind(const std::string& kind, Fn&& fn) {
+		RegisterPushKind(kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
 			fn(b, *static_cast<const T*>(in.pass_state));
 		}));
 	}
 
-	PushInstructions CollectPushInstructions(const std::string& sp_name) const;
-	PushInstructions CollectComputePushInstructions(const std::string& csp_name) const;
+	std::optional<PushInstructions> CollectPushInstructions(const std::string& sp_name) const;
+	std::optional<PushInstructions> CollectComputePushInstructions(const std::string& csp_name) const;
 	DispatchFunc     GetDispatchInstruction(const std::string& csp_name) const;
 
 	void ReportOrphanCodeBindings();
@@ -188,9 +190,11 @@ private:
 	std::string BuildCachePath(const char* source_path, uint64_t hash) const;
 	void ReadVertexAttributes(const std::vector<ShaderBase::VertexBufferBinding>& bindings, VertexShaderData& vs);
 
-	// slots_raw — счётчик слотов сборки; void*, чтобы служебный тип не торчал в заголовке.
-	void AddKindInstructions(PushInstructions& out, void* slots_raw,
-		const std::vector<std::string>& kinds, const std::string& owner) const;
+	std::vector<PushKindId> InternPushKinds(const std::vector<std::string>& markers);
+	template <class ProgramId>
+	bool AddKindInstructions(PushInstructions& out, PushStage stage, const std::vector<PushKindId>& kinds,
+		const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program,
+		const std::string& program_name, const std::string& shader_name) const;
 
 	Uint8* LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, size_t& out_size,
 	                          const ShaderDefines& defines,
@@ -226,10 +230,10 @@ private:
 
 	SDL_GPUDevice* dev;
 
-	std::unordered_map<std::string, PushKind> push_kinds_;
+	PushKindRegistry push_kinds;
 
-	std::vector<ShaderPushInstruction> push_instructions_;
-	std::vector<ShaderPushInstruction> compute_push_instructions_;
+	std::vector<ProgramPush<ShaderProgramId>>  program_pushes;
+	std::vector<ProgramPush<ComputeProgramId>> compute_program_pushes;
 	std::unordered_map<std::string, DispatchFunc> dispatch_instructions_;
 
 	std::unordered_map<uint64_t, std::weak_ptr<SDL_GPUShader>> gpu_shaders;

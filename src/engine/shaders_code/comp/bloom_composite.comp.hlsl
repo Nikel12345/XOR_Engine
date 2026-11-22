@@ -14,6 +14,7 @@ SamplerState        u_sampler : register(s0, space0);
 [[vk::image_format("rgba16f")]]
 RWTexture2D<float4> u_scene : register(u0, space1);
 
+//@push bloom_composite
 cbuffer BloomParams : register(b0, space2) {
     uint  useKaris;
     float intensity;   // доля подмешивания bloom (~0.05)

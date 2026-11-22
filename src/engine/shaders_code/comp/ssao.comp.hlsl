@@ -36,6 +36,7 @@ StructuredBuffer<CameraData> Camera : register(t1, space0);   // ro-буфер �
 [[vk::image_format("r32f")]]
 RWTexture2D<float> u_ao : register(u0, space1);
 
+//@push ao
 cbuffer AOParams : register(b0, space2) {
     float radius;      // радиус полусферы в МИРОВЫХ единицах
     float intensity;   // сила затенения; 0 = AO выключен (пишем единицы)

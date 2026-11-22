@@ -6,6 +6,7 @@
 
 static const float PI = 3.14159265359;
 
+//@push froxel_fog
 cbuffer FroxelFogParams : register(b0, space2) {
     float3 fog_albedo;
     float  fog_far;

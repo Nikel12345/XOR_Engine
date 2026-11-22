@@ -29,6 +29,7 @@ SamplerState      u_aoS      : register(s1, space0);
 [[vk::image_format("rgba16f")]]
 RWTexture2D<float4> u_scene : register(u0, space1);
 
+//@push ao
 cbuffer AOParams : register(b0, space2) {
     float radius;
     float intensity;   // 0 = AO выключен: композит становится тождеством

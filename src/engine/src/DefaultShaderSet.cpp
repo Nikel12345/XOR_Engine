@@ -31,40 +31,36 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
     namespace RP = DefaultRenderPassNamespace;
     ShaderManager* sm = ctx->GetShaderManager();
 
-    sm->RegisterPushKind("light_count", PushStage::Fragment, [ldm](const PushConstantBinder& b, const PushInput&) {
+    sm->RegisterPushKind("light_count", [ldm](const PushConstantBinder& b, const PushInput&) {
         b.Push(RP::LightCountPushData{ ldm->AskNumLights(b.frame) });
     });
 
-    sm->RegisterPushKind("uvl", PushStage::Fragment, [](const PushConstantBinder& b, const PushInput& in) {
+    sm->RegisterPushKind("uvl", [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch) return;
         if (!in.texture_batch->texture_uvl.empty()) { b.Push(in.texture_batch->texture_uvl); return; }
         const UVL_Block empty{};
         b.Push(empty);
     });
-    sm->RegisterPushKind("material_params", PushStage::Fragment, [](const PushConstantBinder& b, const PushInput& in) {
+    sm->RegisterPushKind("material_params", [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch || !in.texture_batch->params || in.texture_batch->params->empty()) return;
         b.Push(*in.texture_batch->params);
     });
-    sm->RegisterPushKind("variant_layout", PushStage::Fragment, [](const PushConstantBinder& b, const PushInput& in) {
+    sm->RegisterPushKind("variant_layout", [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch) return;
         b.Push(in.texture_batch->variant_layout);
     });
 
-    sm->RegisterPushKind<RP::UICameraPushData>("ui_camera", PushStage::Vertex,
+    sm->RegisterPushKind<RP::UICameraPushData>("ui_camera",
         [](const PushConstantBinder& binder, RP::UICameraPushData camera) { binder.Push(camera); });
-    sm->RegisterPushKind("ui_window_size", PushStage::Fragment, [ctx](const PushConstantBinder& binder, const PushInput&) {
+    sm->RegisterPushKind("ui_window_size", [ctx](const PushConstantBinder& binder, const PushInput&) {
         binder.Push(RP::UIWindowSizePushData{ ctx->GetWindowWidth(), ctx->GetWindowHeight() });
     });
 
-    sm->CreatePushInstruction<RP::ShadowPushData>("ShadowCaster", PushStage::Vertex,
+    sm->RegisterPushKind<RP::ShadowPushData>("shadow_camera",
         [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data.camera_index); });
-    sm->CreatePushInstruction<RP::ShadowPushData>("ShadowCaster", PushStage::Fragment,
+    sm->RegisterPushKind<RP::ShadowPushData>("shadow",
         [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data); });
-    sm->CreatePushInstruction<RP::ShadowPushData>("LOD_QuadShadow", PushStage::Vertex,
-        [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data.camera_index); });
-    sm->CreatePushInstruction<RP::ShadowPushData>("LOD_QuadShadow", PushStage::Fragment,
-        [](const PushConstantBinder& b, RP::ShadowPushData data) { b.Push(data); });
-    sm->CreatePushInstruction<RP::DebugColliderPushData>("Wireframe", PushStage::Fragment,
+    sm->RegisterPushKind<RP::DebugColliderPushData>("debug_collider",
         [](const PushConstantBinder& b, RP::DebugColliderPushData data) { b.Push(data); });
 }
 
@@ -251,7 +247,7 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
             { SHADOW_MOMENTS_ARRAY },
             SHADOW_BLUR_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
 
-        sm->CreateComputePushInstruction<ShadowBlurUniform>(name_h,
+        sm->CreateComputePushInstruction<ShadowBlurUniform>(name_h, "shadow_blur",
             [L](const PushConstantBinder& binder, ShadowBlurUniform data) {
             data.layerIndex = L;
             binder.Push(data);
@@ -321,12 +317,9 @@ void DefaultShaderProgramSet::SetAOPrograms(EngineContext* ctx)
         { SCENE_AMBIENT, SSAO_TEXTURE },
         AO_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
 
-    const char* programs[] = { "ssao", "ssao_blur_h", "ssao_blur_v", "ao_composite" };
-    for (const char* name : programs) {
-        sm->CreateComputePushInstruction<AOState>(name, [](const PushConstantBinder& b, AOState st) {
-            b.Push(AOParams{ st.radius, st.intensity, st.power, st.bias });
-        });
-    }
+    sm->RegisterPushKind<AOState>("ao", [](const PushConstantBinder& b, AOState st) {
+        b.Push(AOParams{ st.radius, st.intensity, st.power, st.bias });
+    });
 
     {
         TextureAtlas* ao_tex = ctx->GetTextureAtlas(SSAO_TEXTURE);
@@ -381,11 +374,9 @@ void DefaultShaderProgramSet::SetFroxelFogPrograms(EngineContext* ctx)
         { std::string("main_depth"), FROXEL_VOLUME_ACCUMULATED },
         FROXEL_FOG_PASS, tags);
 
-    for (const char* program_name : { "froxel_inject", "froxel_apply" }) {
-        sm->CreateComputePushInstruction<FroxelFogState>(program_name, [](const PushConstantBinder& binder, FroxelFogState state) {
-            binder.Push(state);
-        });
-    }
+    sm->RegisterPushKind<FroxelFogState>("froxel_fog", [](const PushConstantBinder& binder, FroxelFogState state) {
+        binder.Push(state);
+    });
 
     {
         TextureAtlas* froxel_volume = ctx->GetTextureAtlas(FROXEL_VOLUME);
@@ -421,7 +412,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         {},
         { std::string("scene_hdr"), std::string("scene_emission") },
         BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-    sm->CreateComputePushInstruction<BloomState>("bloom_down_0",[](const PushConstantBinder& b, BloomState st) {
+    sm->RegisterPushKind<BloomState>("bloom_prefilter", [](const PushConstantBinder& b, BloomState st) {
         BloomParams d{};
         d.threshold = st.threshold;
         d.knee      = st.knee;
@@ -437,6 +428,9 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         });
     }
 
+    sm->RegisterPushKind<BloomState>("bloom_down", [](const PushConstantBinder& b, BloomState st) {
+        BloomParams d{}; d.useKaris = st.karis_down; b.Push(d);
+    });
     for (uint32_t i = 1; i < BLOOM_LEVELS; ++i) {
         const std::string down_name = "bloom_down_" + std::to_string(i);
         ComputeShaderProgram* p = ctx->CreateComputeShaderProgram(
@@ -446,15 +440,15 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             {},
             { L(i - 1) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-        sm->CreateComputePushInstruction<BloomState>(down_name,[](const PushConstantBinder& b, BloomState st) {
-            BloomParams d{}; d.useKaris = st.karis_down; b.Push(d);
-        });
         TextureAtlas* dst = ctx->GetTextureAtlas(L(i));
         sm->CreateDispatchInstruction<DummyDispatchData>(down_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
             b.element_count = { dst->width, dst->height, 1 };
         });
     }
 
+    sm->RegisterPushKind<BloomState>("bloom_up", [](const PushConstantBinder& b, BloomState) {
+        b.Push(BloomParams{});
+    });
     for (int i = (int)BLOOM_LEVELS - 2; i >= 0; --i) {
         const std::string up_name = "bloom_up_" + std::to_string(i);
         ComputeShaderProgram* p = ctx->CreateComputeShaderProgram(
@@ -464,9 +458,6 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             {},
             { L((uint32_t)i + 1) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-        sm->CreateComputePushInstruction<BloomState>(up_name,[](const PushConstantBinder& b, BloomState) {
-            b.Push(BloomParams{});
-        });
         TextureAtlas* dst = ctx->GetTextureAtlas(L((uint32_t)i));
         sm->CreateDispatchInstruction<DummyDispatchData>(up_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
             b.element_count = { dst->width, dst->height, 1 };
@@ -482,7 +473,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             {},
             { L(0) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
-        sm->CreateComputePushInstruction<BloomState>("bloom_composite",[](const PushConstantBinder& b, BloomState st) {
+        sm->RegisterPushKind<BloomState>("bloom_composite", [](const PushConstantBinder& b, BloomState st) {
             BloomParams d{};
             d.intensity = st.glow_intensity;
             b.Push(d);
@@ -528,7 +519,7 @@ void DefaultShaderProgramSet::SetCullingPrograms(EngineContext* ctx, CullingData
         { { "GROUP_LEVEL_BITS", std::to_string(kGroupLevelBits) } });
 
     ctx->CreateComputeShaderProgram("csp_cull_clear", "culling_clear_cs", { DEFAULT_CULL_COUNTERS_BUFFER }, {}, {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->CreateComputePushInstruction<RP::CullingState>("csp_cull_clear",
+    shader_manager->RegisterPushKind<RP::CullingState>("cull_clear",
         [culling_module](const PushConstantBinder& binder, RP::CullingState) {
             binder.Push(CullClearPush{ culling_module->TotalCounters(binder.frame), {} });
         });
@@ -561,7 +552,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
         { DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_CULL_RECORD_TO_GROUP_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER,
           DEFAULT_CULL_MODEL_BUFFER, DEFAULT_TRANSFORM_BUFFER, camera_buffer, DEFAULT_CAMERA_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->CreateComputePushInstruction<RP::CullingState>(scatter_program,
+    shader_manager->CreateComputePushInstruction<RP::CullingState>(scatter_program, "cull_scatter",
         [culling_module, render_pass, lod_target, player_view](const PushConstantBinder& binder, RP::CullingState culling_state) {
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             CullScatterPush push{};
@@ -587,7 +578,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
         { DEFAULT_INDIRECT_BUFFER },
         { DEFAULT_CULL_COMMAND_TO_GROUP_LEVEL_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
-    shader_manager->CreateComputePushInstruction<RP::CullingState>(fixup_program,
+    shader_manager->CreateComputePushInstruction<RP::CullingState>(fixup_program, "cull_fixup",
         [culling_module, render_pass](const PushConstantBinder& binder, RP::CullingState) {
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             binder.Push(CullFixupPush{ pass_layout.blocks, pass_layout.cmd_base, pass_layout.commands, pass_layout.first_cmd,

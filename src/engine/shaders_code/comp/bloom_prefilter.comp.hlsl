@@ -20,6 +20,7 @@ SamplerState        u_emissionS: register(s1, space0);
 [[vk::image_format("rgba16f")]]
 RWTexture2D<float4> u_dst : register(u0, space1);
 
+//@push bloom_prefilter
 cbuffer BloomParams : register(b0, space2) {
     uint  useKaris;    // 1 — Karis-average (гасит firefly'и), 0 — обычные веса Jimenez
     float intensity;   // здесь = масштаб вклада СЦЕНЫ (блик/пересвет); эмиссию НЕ трогает

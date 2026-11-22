@@ -17,6 +17,7 @@ StructuredBuffer<CameraData> Camera : register(t2, space0);   // ro-буфер �
 [[vk::image_format("r32f")]]
 RWTexture2D<float> u_dst : register(u0, space1);
 
+//@push ao
 cbuffer AOParams : register(b0, space2) {
     float radius;      // блюру отсюда нужен только он — порог билатерального веса
     float intensity;
