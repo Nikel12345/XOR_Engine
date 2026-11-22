@@ -39,6 +39,7 @@ set(ENGINECORE_SRC
     src/Utils.cpp
     src/EngineProfiler.cpp
     src/EnginePaths.cpp
+    src/Log.cpp
 )
 set(ENGINECORE_HDR
     include/core/Aliases.h
@@ -50,6 +51,7 @@ set(ENGINECORE_HDR
     include/core/config.h
     include/core/EngineProfiler.h
     include/core/EnginePaths.h
+    include/core/Log.h
     include/core/PCH.h
 )
 list(TRANSFORM ENGINECORE_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
