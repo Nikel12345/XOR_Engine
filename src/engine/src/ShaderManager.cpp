@@ -225,6 +225,13 @@ namespace {
             program.c_str(), declared, resource, bound);
         return false;
     }
+
+    bool BindsWithinLimit(const std::string& program, const char* resource, size_t bound, size_t limit)
+    {
+        if (bound <= limit) return true;
+        Log::Warn("Program '{}': binds {} {}, SDL allows at most {}.", program, bound, resource, limit);
+        return false;
+    }
 }
 
 bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderProgram& sp,
@@ -262,9 +269,13 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
     fits &= BindsDeclared(sp_name, "vertex samplers", v.resources.num_samplers, 0);
     fits &= BindsDeclared(sp_name, "vertex storage textures", v.resources.num_storage_textures, 0);
     fits &= BindsDeclared(sp_name, "fragment storage buffers", f.resources.num_storage_buffers, sp.fragment_shader_buffer_ids.size());
-    fits &= BindsDeclared(sp_name, "fragment samplers (pass global textures + texture slots)", f.resources.num_samplers,
-        pass->global_texture_bindings.size() + sp.required_slots.size());
+    const size_t fragment_samplers = pass->global_texture_bindings.size() + sp.required_slots.size();
+    fits &= BindsDeclared(sp_name, "fragment samplers (pass global textures + texture slots)", f.resources.num_samplers, fragment_samplers);
     fits &= BindsDeclared(sp_name, "fragment storage textures", f.resources.num_storage_textures, 0);
+
+    fits &= BindsWithinLimit(sp_name, "vertex storage buffers", sp.vertex_shader_buffer_ids.size(), SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
+    fits &= BindsWithinLimit(sp_name, "fragment storage buffers", sp.fragment_shader_buffer_ids.size(), SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
+    fits &= BindsWithinLimit(sp_name, "fragment samplers (pass global textures + texture slots)", fragment_samplers, SdlGpuLimits::SAMPLERS_PER_STAGE);
     return fits;
 }
 
@@ -276,6 +287,12 @@ bool ShaderManager::ComputeProgramFits(const std::string& csp_name, const Comput
     fits &= BindsDeclared(csp_name, "read-only storage buffers", cs.num_readonly_storage_buffers, csp.ro_storage_buffer_ids.size());
     fits &= BindsDeclared(csp_name, "read-write storage textures", cs.num_readwrite_storage_textures, csp.rw_storage_textures.size());
     fits &= BindsDeclared(csp_name, "read-write storage buffers", cs.num_readwrite_storage_buffers, csp.rw_storage_buffer_ids.size());
+
+    fits &= BindsWithinLimit(csp_name, "samplers", csp.texture_sampler_ids.size(), SdlGpuLimits::SAMPLERS_PER_STAGE);
+    fits &= BindsWithinLimit(csp_name, "read-only storage textures", csp.ro_storage_texture_ids.size(), SdlGpuLimits::STORAGE_TEXTURES_PER_STAGE);
+    fits &= BindsWithinLimit(csp_name, "read-only storage buffers", csp.ro_storage_buffer_ids.size(), SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
+    fits &= BindsWithinLimit(csp_name, "read-write storage textures", csp.rw_storage_textures.size(), SdlGpuLimits::COMPUTE_WRITE_TEXTURES);
+    fits &= BindsWithinLimit(csp_name, "read-write storage buffers", csp.rw_storage_buffer_ids.size(), SdlGpuLimits::COMPUTE_WRITE_BUFFERS);
     return fits;
 }
 
@@ -383,14 +400,6 @@ std::optional<PushInstructions> ShaderManager::CollectPushInstructions(const std
     if (fs && !AddKindInstructions(out, PushStage::Fragment, fs->push_kind_ids, program_pushes, program, pass_state_struct,
                                    sp_name, fragment_shaders.NameOf(sp->fs_id)))
         return std::nullopt;
-
-    if (fs && fs->push_kind_ids.size() != fs->shader_data.resources.num_uniform_buffers)
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "sp '%s': fragment-инструкций %zu, а шейдер '%s' объявил %u uniform-блоков "
-            "- проверь маркеры //@push (порядок и наличие)",
-            sp_name.c_str(), fs->push_kind_ids.size(), fragment_shaders.NameOf(sp->fs_id).c_str(),
-            fs->shader_data.resources.num_uniform_buffers);
-
     return out;
 }
 

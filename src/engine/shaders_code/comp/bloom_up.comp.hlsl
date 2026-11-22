@@ -13,15 +13,6 @@ SamplerState        u_sampler : register(s0, space0);
 [[vk::image_format("rgba16f")]]
 RWTexture2D<float4> u_dst : register(u0, space1);
 
-//@push bloom_up
-cbuffer BloomParams : register(b0, space2) {
-    uint  useKaris;
-    float intensity;
-    float threshold;
-    float knee;
-    float clampMax;   // потолок вклада сцены (prefilter); в down/up/composite не используется
-};
-
 [numthreads(16, 16, 1)]
 void main(uint3 tid : SV_DispatchThreadID)
 {

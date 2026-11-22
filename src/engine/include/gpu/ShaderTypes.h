@@ -157,6 +157,16 @@ inline constexpr uint32_t MAX_SLOTS = 12;
 inline constexpr uint32_t MAX_VARIATIVE_SLOTS = 4;
 inline constexpr uint32_t MAX_UVL_BLOCKS = 32;
 
+// Копия лимитов из SDL_sysgpu.h: этот заголовок собирается только внутри SDL (тянет SDL_internal.h).
+namespace SdlGpuLimits {
+    inline constexpr Uint32 SAMPLERS_PER_STAGE = 16;
+    inline constexpr Uint32 STORAGE_TEXTURES_PER_STAGE = 8;
+    inline constexpr Uint32 STORAGE_BUFFERS_PER_STAGE = 8;
+    inline constexpr Uint32 UNIFORM_BUFFERS_PER_STAGE = 4;
+    inline constexpr Uint32 COMPUTE_WRITE_TEXTURES = 8;
+    inline constexpr Uint32 COMPUTE_WRITE_BUFFERS = 8;
+}
+
 struct ComputeRWTextureBindingParametr {
     std::string texture_atlas = "";
     Uint32 mip_level = 0;

@@ -1825,6 +1825,24 @@ void SDL_ShaderCross_INTERNAL_GetIOVars(
     }
 }
 
+/* ENGINE-FORK: the count of reflected resources hides a gap in their bindings. A resource the
+ * shader never reads drops out of the count, but the resources above it keep their bindings, so
+ * a layout built for 0..count-1 does not cover them. One past the highest binding exposes that. */
+static Uint32 SDL_ShaderCross_INTERNAL_GetBindingEnd(
+    spvc_compiler compiler,
+    const spvc_reflected_resource *resources,
+    size_t num_resources)
+{
+    Uint32 binding_end = 0;
+    for (size_t i = 0; i < num_resources; i += 1) {
+        Uint32 binding = spvc_compiler_get_decoration(compiler, resources[i].id, SpvDecorationBinding);
+        if (binding + 1 > binding_end) {
+            binding_end = binding + 1;
+        }
+    }
+    return binding_end;
+}
+
 // Acquire metadata from SPIRV bytecode.
 // TODO: validate descriptor sets
 SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
@@ -1970,6 +1988,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
         spvc_context_destroy(context);
         return NULL;
     }
+    Uint32 uniform_buffer_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_uniform_buffers); /* ENGINE-FORK */
 
     // Inputs (stage 1: count number of inputs, and name lengths)
     result = spvc_resources_get_resource_list_for_type(
@@ -2047,6 +2066,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
     allocMetadata->resource_info.num_storage_textures = num_storage_textures;
     allocMetadata->resource_info.num_storage_buffers = num_storage_buffers;
     allocMetadata->resource_info.num_uniform_buffers = num_uniform_buffers;
+    allocMetadata->uniform_buffer_binding_end = uniform_buffer_binding_end; /* ENGINE-FORK */
     allocMetadata->num_inputs = num_inputs;
     allocMetadata->num_outputs = num_outputs;
 
@@ -2265,6 +2285,7 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
         spvc_context_destroy(context);
         return false;
     }
+    Uint32 uniform_buffer_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_uniform_buffers); /* ENGINE-FORK */
 
     // Threadcount
     SDL_ShaderCross_ComputePipelineMetadata *metadata = SDL_malloc(sizeof(SDL_ShaderCross_ComputePipelineMetadata));
@@ -2283,6 +2304,7 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
     metadata->num_readwrite_storage_textures = num_readwrite_storage_textures;
     metadata->num_readwrite_storage_buffers = num_readwrite_storage_buffers;
     metadata->num_uniform_buffers = num_uniform_buffers;
+    metadata->uniform_buffer_binding_end = uniform_buffer_binding_end; /* ENGINE-FORK */
     return metadata;
 }
 

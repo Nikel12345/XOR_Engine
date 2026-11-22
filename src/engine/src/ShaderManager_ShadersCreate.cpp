@@ -241,6 +241,42 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
     return (Uint8*)compiled;
 }
 
+namespace {
+    bool DeclaresWithinLimit(const std::string& shader, const char* resource, Uint32 declared, Uint32 limit)
+    {
+        if (declared <= limit) return true;
+        Log::Warn("Shader '{}': declares {} {}, SDL allows at most {} - shader NOT created.", shader, declared, resource, limit);
+        return false;
+    }
+
+    bool GraphicsDeclaresWithinLimits(const std::string& shader, const SDL_ShaderCross_GraphicsShaderResourceInfo& declared)
+    {
+        bool fits = true;
+        fits &= DeclaresWithinLimit(shader, "samplers", declared.num_samplers, SdlGpuLimits::SAMPLERS_PER_STAGE);
+        fits &= DeclaresWithinLimit(shader, "storage textures", declared.num_storage_textures, SdlGpuLimits::STORAGE_TEXTURES_PER_STAGE);
+        fits &= DeclaresWithinLimit(shader, "storage buffers", declared.num_storage_buffers, SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
+        fits &= DeclaresWithinLimit(shader, "uniform blocks", declared.num_uniform_buffers, SdlGpuLimits::UNIFORM_BUFFERS_PER_STAGE);
+        return fits;
+    }
+
+    bool UniformBlocksInRow(const std::string& shader, Uint32 blocks, Uint32 binding_end)
+    {
+        if (binding_end == blocks) return true;
+        Log::Warn("Shader '{}': reads {} uniform blocks, but the highest is b{} - an unread block sits below it - shader NOT created.",
+            shader, blocks, binding_end - 1);
+        return false;
+    }
+
+    // Рефлексия считает только блоки, которые шейдер читает: непрочитанный cbuffer с маркером тоже даёт расхождение.
+    bool MarkersMatchUniformBlocks(const std::string& shader, size_t markers, Uint32 blocks)
+    {
+        if (markers == blocks) return true;
+        Log::Warn("Shader '{}': {} '//@push' markers, but the shader reads {} uniform blocks - shader NOT created.",
+            shader, markers, blocks);
+        return false;
+    }
+}
+
 std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::string>& markers)
 {
     std::vector<PushKindId> ids;
@@ -301,6 +337,7 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
     if (!spv) return;
     std::optional<VertexShaderData> vs = DescribeVertexShader(spv.get(), n, hlsl_path, bindings);
     if (!vs) return;
+    if (!MarkersMatchUniformBlocks(name, markers.size(), vs->shader_data.resources.num_uniform_buffers)) return;
     vs->defines = std::move(norm);
     vs->push_kind_ids = InternPushKinds(markers);
     vs->vertex_buffer_ids = std::move(stream_buffers);
@@ -342,6 +379,7 @@ void ShaderManager::CreateFragmentShader(const std::string& name, const char* hl
     if (!spv) return;
     std::optional<FragmentShaderData> fs = DescribeFragmentShader(spv.get(), n, hlsl_path);
     if (!fs) return;
+    if (!MarkersMatchUniformBlocks(name, markers.size(), fs->shader_data.resources.num_uniform_buffers)) return;
     fs->defines = std::move(norm);
     fs->push_kind_ids = InternPushKinds(markers);
     fs->tags = tags;
@@ -375,6 +413,7 @@ void ShaderManager::CreateComputeShader(const std::string& name, const char* hls
     if (!spv) return;
     std::optional<ComputeShaderData> cs = DescribeComputeShader(spv.get(), n, hlsl_path);
     if (!cs) return;
+    if (!MarkersMatchUniformBlocks(name, markers.size(), cs->num_uniform_buffers)) return;
     cs->defines = std::move(norm);
     cs->push_kind_ids = InternPushKinds(markers);
     cs->tags = tags;
@@ -431,8 +470,10 @@ bool ShaderManager::ReflectGraphicsShader(const Uint8* spv, size_t spv_size, con
     out.resources = metadata->resource_info;
     out.inputs    = stage_vars(metadata->inputs, metadata->num_inputs);
     out.outputs   = stage_vars(metadata->outputs, metadata->num_outputs);
+    const bool blocks_in_row = UniformBlocksInRow(dbg_name ? dbg_name : "",
+        metadata->resource_info.num_uniform_buffers, metadata->uniform_buffer_binding_end);
     SDL_free(metadata);
-    return true;
+    return blocks_in_row;
 }
 
 std::shared_ptr<SDL_GPUShader> ShaderManager::CreateGpuShader(const Uint8* spv, size_t spv_size,
@@ -461,6 +502,7 @@ std::optional<VertexShaderData> ShaderManager::DescribeVertexShader(
     vs.source_path = dbg_name ? dbg_name : "";
     vs.bindings = bindings;
     if (!ReflectGraphicsShader(spv, spv_size, dbg_name, vs.shader_data)) return std::nullopt;
+    if (!GraphicsDeclaresWithinLimits(vs.source_path, vs.shader_data.resources)) return std::nullopt;
 
     for (const StageVar& in : vs.shader_data.inputs) {
         bool ok = false;
@@ -480,6 +522,7 @@ std::optional<FragmentShaderData> ShaderManager::DescribeFragmentShader(
     FragmentShaderData fs{};
     fs.source_path = dbg_name ? dbg_name : "";
     if (!ReflectGraphicsShader(spv, spv_size, dbg_name, fs.shader_data)) return std::nullopt;
+    if (!GraphicsDeclaresWithinLimits(fs.source_path, fs.shader_data.resources)) return std::nullopt;
     return fs;
 }
 
@@ -502,6 +545,16 @@ std::optional<ComputeShaderData> ShaderManager::DescribeComputeShader(const Uint
     cs.num_readwrite_storage_textures = metadata->num_readwrite_storage_textures;
     cs.num_readwrite_storage_buffers = metadata->num_readwrite_storage_buffers;
     cs.num_uniform_buffers = metadata->num_uniform_buffers;
+    const Uint32 uniform_binding_end = metadata->uniform_buffer_binding_end;
     SDL_free(metadata);
+
+    bool fits = UniformBlocksInRow(cs.source_path, cs.num_uniform_buffers, uniform_binding_end);
+    fits &= DeclaresWithinLimit(cs.source_path, "samplers", cs.num_samplers, SdlGpuLimits::SAMPLERS_PER_STAGE);
+    fits &= DeclaresWithinLimit(cs.source_path, "read-only storage textures", cs.num_readonly_storage_textures, SdlGpuLimits::STORAGE_TEXTURES_PER_STAGE);
+    fits &= DeclaresWithinLimit(cs.source_path, "read-only storage buffers", cs.num_readonly_storage_buffers, SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
+    fits &= DeclaresWithinLimit(cs.source_path, "read-write storage textures", cs.num_readwrite_storage_textures, SdlGpuLimits::COMPUTE_WRITE_TEXTURES);
+    fits &= DeclaresWithinLimit(cs.source_path, "read-write storage buffers", cs.num_readwrite_storage_buffers, SdlGpuLimits::COMPUTE_WRITE_BUFFERS);
+    fits &= DeclaresWithinLimit(cs.source_path, "uniform blocks", cs.num_uniform_buffers, SdlGpuLimits::UNIFORM_BUFFERS_PER_STAGE);
+    if (!fits) return std::nullopt;
     return cs;
 }

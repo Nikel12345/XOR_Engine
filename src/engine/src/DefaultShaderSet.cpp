@@ -473,9 +473,6 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
         });
     }
 
-    sm->RegisterPushKind<BloomPassState>("bloom_up", [](const PushConstantBinder& b, BloomPassState) {
-        b.Push(BloomParams{});
-    });
     for (int i = (int)BLOOM_LEVELS - 2; i >= 0; --i) {
         const std::string up_name = "bloom_up_" + std::to_string(i);
         ComputeShaderProgram* p = ctx->CreateComputeShaderProgram(

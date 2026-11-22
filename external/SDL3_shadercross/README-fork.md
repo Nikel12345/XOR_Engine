@@ -1,8 +1,8 @@
 # Fork changes
 
-This fork adds three small changes on top of upstream `1ff05bec`, one commit each. They exist so
-that an engine can build shadercross from source inside its own CMake tree and compile SPIR-V for
-a Vulkan version newer than 1.0.
+This fork adds four small changes on top of upstream `1ff05bec`, one commit each. They exist so
+that an engine can build shadercross from source inside its own CMake tree, compile SPIR-V for
+a Vulkan version newer than 1.0, and check the uniform buffer bindings of a shader.
 
 ## SPIRV-Cross added by the parent project
 
@@ -34,3 +34,16 @@ Returns the version of the `dxcompiler` library that is actually loaded, via `ID
 switching DXC invalidates the cache.
 
 The function is exported and listed in `SDL_shadercross.sym`.
+
+## `uniform_buffer_binding_end` in the reflection metadata
+
+`SDL_ShaderCross_ReflectGraphicsSPIRV` and `SDL_ShaderCross_ReflectComputeSPIRV` count only the
+resources the shader actually reads. A uniform buffer that is declared but never read keeps its
+binding in the SPIR-V (DXC gets `-fspv-preserve-bindings`) and drops out of the count, while the
+buffers above it keep their bindings. SDL builds the resource layout for bindings 0..count-1, so a
+read buffer above such a gap lies outside the layout.
+
+The new field `uniform_buffer_binding_end` of `SDL_ShaderCross_GraphicsShaderMetadata` and
+`SDL_ShaderCross_ComputePipelineMetadata` is one past the highest binding among the counted
+uniform buffers. It equals `num_uniform_buffers` exactly when they occupy bindings 0..N-1. The
+fields are appended at the end of the structs; nothing else changes.

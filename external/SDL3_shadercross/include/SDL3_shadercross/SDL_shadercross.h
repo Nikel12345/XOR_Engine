@@ -82,6 +82,7 @@ typedef struct SDL_ShaderCross_GraphicsShaderMetadata
     SDL_ShaderCross_IOVarMetadata *inputs;   /**< The inputs defined in the shader. */
     Uint32 num_outputs;                      /**< The number of outputs defined in the shader. */
     SDL_ShaderCross_IOVarMetadata *outputs;  /**< The outputs defined in the shader. */
+    Uint32 uniform_buffer_binding_end;       /**< ENGINE-FORK: one past the highest binding of the uniform buffers counted in resource_info. Equals num_uniform_buffers when they occupy bindings 0..N-1 without a gap. */
 } SDL_ShaderCross_GraphicsShaderMetadata;
 
 typedef struct SDL_ShaderCross_ComputePipelineMetadata
@@ -95,6 +96,7 @@ typedef struct SDL_ShaderCross_ComputePipelineMetadata
     Uint32 threadcount_x;                   /**< The number of threads in the X dimension. */
     Uint32 threadcount_y;                   /**< The number of threads in the Y dimension. */
     Uint32 threadcount_z;                   /**< The number of threads in the Z dimension. */
+    Uint32 uniform_buffer_binding_end;      /**< ENGINE-FORK: one past the highest binding of the uniform buffers counted in num_uniform_buffers. Equals num_uniform_buffers when they occupy bindings 0..N-1 without a gap. */
 } SDL_ShaderCross_ComputePipelineMetadata;
 
 typedef struct SDL_ShaderCross_SPIRV_Info
