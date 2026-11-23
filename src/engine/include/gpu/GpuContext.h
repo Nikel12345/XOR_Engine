@@ -34,7 +34,11 @@ public:
 
 	void CreateFragmentShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-		const std::vector<ShaderBase::VertexSemantic>& pull, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+		const std::vector<VertexFieldName>& fields, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+		const std::vector<VertexFieldName>& fields, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
+	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
+	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
 	ShaderProgram* CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
 		const std::string& vs_name, std::initializer_list<BufferDataName> vertex_shader_buffers,
 		const std::string& fs_name, std::initializer_list<BufferDataName> fragment_shader_buffers,

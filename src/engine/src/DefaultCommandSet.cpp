@@ -380,7 +380,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 				const VertexShaderData* prev = sm->GetVertexShader(sm->VertexShaders().Find(c.name));
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
 				sm->CreateVertexShader(c.name, c.path.c_str(), ctx->GetModelManager()->GetPool(c.pool),
-					c.pull, ctx->GetBufferManager(), ctx->GetPassManager(), c.defines, keep);
+					c.fields, ctx->GetBufferManager(), ctx->GetPassManager(), c.defines, keep);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}

@@ -12,29 +12,6 @@
 // Слепок группы draw'а — только по указателю в PushInput (полный тип у потребителя).
 namespace RenderSnap { struct TextureBatchSnap; }
 
-namespace ShaderBase {
-    enum VertexSemantic : Uint32 { POSITION = 0, UV = 1, NORMAL = 2, TANGENT = 3 };
-
-    struct VertexAttr {
-        VertexSemantic semantic;
-        Uint32 offset;
-        SDL_GPUVertexElementFormat format;
-    };
-
-    struct VertexFormat {
-        std::vector<VertexAttr> attrs;
-        Uint32 stride;
-        const VertexAttr* Find(VertexSemantic s) const {
-            for (auto& a : attrs) if (a.semantic == s) return &a;
-            return nullptr;
-        }
-    };
-    struct VertexBufferBinding {
-        const VertexFormat* format;
-        std::vector<VertexSemantic> pull;
-    };
-}
-
 struct ShaderDefine {
     std::string name;
     std::string value;

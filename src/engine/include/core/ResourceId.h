@@ -19,6 +19,7 @@ struct RenderPassIdTag;
 struct ComputePassIdTag;
 struct BlitPassIdTag;
 struct PushKindIdTag;
+struct VertexFieldIdTag;
 
 // -1, а не 0: нулевая ячейка реестра — обычный ресурс, заглушки под «ссылки нет» в нём нет.
 template <class Tag>
@@ -49,3 +50,5 @@ using RenderPassId     = ResourceId<RenderPassIdTag>;
 using ComputePassId    = ResourceId<ComputePassIdTag>;
 using BlitPassId       = ResourceId<BlitPassIdTag>;
 using PushKindId       = ResourceId<PushKindIdTag>;
+// Номер поля внутри своего пула геометрии: в чужом пуле тот же номер — другое поле.
+using VertexFieldId    = ResourceId<VertexFieldIdTag>;

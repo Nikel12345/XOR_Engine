@@ -277,10 +277,9 @@ FontData* EngineContext::CreateFont(const std::string& name, const char* path, f
 	return font_manager->CreateFont(texture_manager, name, path, px, sdf);
 }
 
-GeometryPool* EngineContext::CreateGeometryPool(const std::string& name, uint32_t vertex_size,
-	const std::vector<GeometryPool::StreamDesc>& streams)
+GeometryPool* EngineContext::CreateGeometryPool(const std::string& name, const GeometryPool::Layout& layout)
 {
-	return model_manager->CreateGeometryPool(gpu_ctx->GetBufferManager(), name, vertex_size, streams);
+	return model_manager->CreateGeometryPool(gpu_ctx->GetBufferManager(), name, layout);
 }
 
 ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_path, const char* index_path, AnchorShift anchor, const std::string& pool_name)
@@ -288,9 +287,10 @@ ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_p
 	return model_manager->CreateModel(name, model_path, index_path, anchor, model_manager->GetPool(pool_name));
 }
 
-ModelData* EngineContext::CreateModel(const ModelName& name, ModelGeneratorFn generator, AnchorShift anchor, ResourceTag tags, const std::string& pool_name)
+ModelData* EngineContext::CreateModel(const ModelName& name, std::type_index vertex_type, ModelGeneratorFn generator,
+	AnchorShift anchor, ResourceTag tags, const std::string& pool_name)
 {
-	return model_manager->CreateModel(name, std::move(generator), anchor, model_manager->GetPool(pool_name), tags);
+	return model_manager->CreateModel(name, vertex_type, std::move(generator), anchor, model_manager->GetPool(pool_name), tags);
 }
 
 void EngineContext::DeleteEntity(const SceneName& scene_name, Entity e)
@@ -429,9 +429,21 @@ void EngineContext::CreateFragmentShader(const std::string& name, const char* pa
 }
 
 void EngineContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
-	std::initializer_list<ShaderBase::VertexSemantic> pull, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateVertexShader(name, hlsl_path, model_manager->GetPool(pool_name),
-		std::vector<ShaderBase::VertexSemantic>(pull), defines, tags);
+	std::initializer_list<VertexFieldName> fields, ResourceTag tags, const ShaderDefines& defines) {
+	gpu_ctx->CreateVertexShader(name, hlsl_path, model_manager->GetPool(pool_name), fields, defines, tags);
+}
+
+void EngineContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
+	std::initializer_list<VertexFieldName> fields, std::initializer_list<std::string> pushes, ResourceTag tags) {
+	gpu_ctx->CreateVertexShaderFromSPV(name, spv_path, model_manager->GetPool(pool_name), fields, pushes, tags);
+}
+
+void EngineContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
+	gpu_ctx->CreateFragmentShaderFromSPV(name, spv_path, pushes, tags);
+}
+
+void EngineContext::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
+	gpu_ctx->CreateComputeShaderFromSPV(name, spv_path, pushes, tags);
 }
 
 ShaderProgram* EngineContext::CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,

@@ -41,9 +41,9 @@ struct VertexShaderData {
     std::vector<SDL_GPUVertexAttribute> attributes;
     std::vector<SDL_GPUVertexBufferDescription> vbs;
     std::string source_path;
-    std::vector<ShaderBase::VertexBufferBinding> bindings;
     std::vector<BufferId> vertex_buffer_ids;
     std::string    pool_name;
+    std::vector<VertexFieldId> vertex_field_ids;
     BufferId       index_buffer_id;
     std::vector<ShaderDefine> defines;
     std::vector<PushKindId> push_kind_ids;

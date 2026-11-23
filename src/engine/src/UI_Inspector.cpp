@@ -29,7 +29,6 @@
 #include <atomic>
 #include <filesystem>
 
-using namespace ShaderBase;
 #include <SDL3/SDL_dialog.h>
 
 using namespace ui;
@@ -1080,17 +1079,6 @@ namespace {
         ImGui::PopID();
     }
 
-    const char* SemName(VertexSemantic s)
-    {
-        switch (s) {
-        case POSITION: return "POSITION";
-        case UV:       return "UV";
-        case NORMAL:   return "NORMAL";
-        case TANGENT:  return "TANGENT";
-        default:       return "?";
-        }
-    }
-
     bool TakePickedPath(PickTarget want, char* dst, size_t n)
     {
         if (g_pick_target == want && g_picked_ready.exchange(false, std::memory_order_acquire)) {
@@ -1223,7 +1211,7 @@ namespace {
     void VsdEditor(EngineContext* ctx)
     {
         static char nameBuf[128] = "", pathBuf[512] = "", defsBuf[512] = "";
-        static std::vector<VertexSemantic> pull;
+        static std::vector<VertexFieldName> fields;
         static std::string poolSel;
         static std::string syncedFor = "\x01";
         if (g_sel.name != syncedFor) {
@@ -1233,10 +1221,9 @@ namespace {
             std::snprintf(pathBuf, sizeof pathBuf, "%s", d ? d->source_path.c_str() : "");
             std::snprintf(defsBuf, sizeof defsBuf, "%s", d ? DefinesToStr(d->defines).c_str() : "");
             poolSel = d ? d->pool_name : std::string();
-            pull.clear();
-            if (d) for (const auto& b : d->bindings)
-                for (VertexSemantic s : b.pull) pull.push_back(s);
-            if (pull.empty()) pull.push_back(POSITION);
+            fields.clear();
+            if (d) if (const GeometryPool* own = ctx->GetModelManager()->GetPool(d->pool_name))
+                for (VertexFieldId field : d->vertex_field_ids) fields.push_back(own->FieldNameOf(field));
         }
         TakePickedPath(PickTarget::ShaderVert, pathBuf, sizeof pathBuf);
 
@@ -1258,39 +1245,43 @@ namespace {
             ImGui::EndCombo();
         }
 
-        ImGui::SeparatorText("Vertex layout (pull)");
+        ImGui::SeparatorText("Vertex fields (row = shader input location)");
         int rm_at = -1;
-        for (int i = 0; i < static_cast<int>(pull.size()); ++i) {
+        for (int i = 0; i < static_cast<int>(fields.size()); ++i) {
             ImGui::PushID(i);
-            if (ImGui::SmallButton("x")) rm_at = i;
+            ImGui::Text("%d", i);
             ImGui::SameLine();
-            ImGui::TextUnformatted(SemName(pull[i]));
+            ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+            if (ImGui::BeginCombo("##field", fields[i].c_str())) {
+                if (pool) for (const GeometryPool::Field& field : pool->Fields()) {
+                    const bool is_cur = field.name == fields[i];
+                    if (ImGui::Selectable(field.name.c_str(), is_cur)) fields[i] = field.name;
+                    if (is_cur) ImGui::SetItemDefaultFocus();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) rm_at = i;
+            if (const VertexFieldId field = pool ? pool->FieldIdOf(fields[i]) : VertexFieldId{}) {
+                const BufferId buffer = pool->Streams()[pool->Fields()[safe_i_u32(field.v)].stream].buffer;
+                ImGui::TextDisabled("   <- %s", ctx->GetBufferManager()->BufferNameOf(buffer).c_str());
+            }
+            else ImGui::TextDisabled("   <- no such field in the pool");
             ImGui::PopID();
         }
-        if (rm_at >= 0) pull.erase(pull.begin() + rm_at);
+        if (rm_at >= 0) fields.erase(fields.begin() + rm_at);
 
         if (pool && ImGui::BeginCombo("+ field", "(add)")) {
-            for (VertexSemantic sem : pool->AvailableSemantics()) {
-                if (std::find(pull.begin(), pull.end(), sem) != pull.end()) continue;
-                if (ImGui::Selectable(SemName(sem))) pull.push_back(sem);
-            }
+            for (const GeometryPool::Field& field : pool->Fields())
+                if (ImGui::Selectable(field.name.c_str())) fields.push_back(field.name);
             ImGui::EndCombo();
         }
 
-        if (pool) {
-            std::string slots;
-            for (const GeometryPool::Stream* st : pool->StreamsForSemantics(pull)) {
-                if (!slots.empty()) slots += ", ";
-                slots += ctx->GetBufferManager()->BufferNameOf(st->buffer);
-            }
-            ImGui::TextDisabled("-> slots: %s", slots.empty() ? "(none)" : slots.c_str());
-        }
-
-        const bool ready = nameBuf[0] && pathBuf[0] && !pull.empty() && pool;
+        const bool ready = nameBuf[0] && pathBuf[0] && !fields.empty() && pool;
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::UpsertVertexShader>(ctx->GetInputManager(),
-                nameBuf, pathBuf, g_sel.name, poolSel, pull, DefinesFromStr(defsBuf));
+                nameBuf, pathBuf, g_sel.name, poolSel, fields, DefinesFromStr(defsBuf));
             g_sel = Selection{}; g_sel.kind = SelKind::Vsd; g_sel.name = nameBuf;
         }
         ImGui::EndDisabled();

@@ -101,50 +101,18 @@ std::string ShaderManager::BuildCachePath(const char* source_path, uint64_t hash
     return m_cacheBasePath + "/" + filename + "." + hash_str + ".spv";
 }
 
-void ShaderManager::ReadVertexAttributes(
-    const std::vector<VertexBufferBinding>& bindings,
-    VertexShaderData& vs)
+std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
+    SDL_ShaderCross_ShaderStage stage, const ShaderDefines& defines)
 {
-    vs.attributes.clear(); vs.vbs.clear();
+    ShaderSource source;
+    source.path = hlsl_path;
+    source.defines = NormalizeDefines(defines);
 
-    Uint32 slot = 0;
-    for (auto& g : bindings) {
-        for (VertexSemantic sem : g.pull) {
-            const VertexAttr* a = g.format->Find(sem);
-            if (!a) {
-                SDL_Log("Warning: vertex format (slot %u) does not contain semantic %u, skipping this attribute.",
-					slot, (Uint32)sem);
-                continue;
-			}
-
-            SDL_GPUVertexAttribute attr{};
-            attr.location = (Uint32)sem;
-            attr.buffer_slot = slot;
-            attr.format = a->format;
-            attr.offset = a->offset; 
-            vs.attributes.push_back(attr);
-        }
-        SDL_GPUVertexBufferDescription vb{};
-        vb.slot = slot;
-        vb.pitch = g.format->stride;
-        vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX; vb.instance_step_rate = 0;
-        vs.vbs.push_back(vb);
-        ++slot;
-    }
-}
-
-
-Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
-    SDL_ShaderCross_ShaderStage stage,
-    size_t& out_size,
-    const ShaderDefines& defines,
-    std::vector<std::string>* out_push_kinds)
-{
     size_t src_size = 0;
     char* src = (char*)SDL_LoadFile(hlsl_path, &src_size);
     if (!src) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to load HLSL: %s", hlsl_path);
-        return nullptr;
+        return std::nullopt;
     }
 
     const SDL_GPUShaderFormat supported = SDL_GetGPUShaderFormats(dev);
@@ -155,11 +123,11 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
         std::unordered_set<std::string> visited;
         // Маркеры снимаются ДО возможного выхода по кэш-хиту: типы должны быть известны и когда
         // .spv взят готовым.
-        HashIncludesRecursive(hash, hlsl_path, std::string(), include_dir, visited, out_push_kinds);
+        HashIncludesRecursive(hash, hlsl_path, std::string(), include_dir, visited, &source.pushes);
     }
 
     // Разделители обязательны: иначе {"AB",""} и {"A","B"} дают один поток байт.
-    for (const ShaderDefine& d : defines) {
+    for (const ShaderDefine& d : source.defines) {
         FnvMix(hash, (const uint8_t*)d.name.data(), d.name.size());
         FnvMix(hash, (const uint8_t*)"=", 1);
         FnvMix(hash, (const uint8_t*)d.value.data(), d.value.size());
@@ -195,11 +163,11 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
 
     std::string cache_path = BuildCachePath(hlsl_path, hash);
 
-    Uint8* spv = (Uint8*)SDL_LoadFile(cache_path.c_str(), &out_size);
-    if (spv) {
+    source.spv.reset((Uint8*)SDL_LoadFile(cache_path.c_str(), &source.spv_size));
+    if (source.spv) {
         SDL_Log("[Shader] Cache hit: %s", cache_path.c_str());
         SDL_free(src);
-        return spv;
+        return source;
     }
 
     SDL_ShaderCross_HLSL_Info hlsl_info{};
@@ -210,9 +178,9 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
     // API требует массив, ЗАВЕРШЁННЫЙ полностью нулевой записью. Пустое значение отдаётся как
     // NULL: -D NAME даёт 1, а -D NAME= даёт пустую подстановку.
     std::vector<SDL_ShaderCross_HLSL_Define> hlsl_defines;
-    if (!defines.empty()) {
-        hlsl_defines.reserve(defines.size() + 1);
-        for (const ShaderDefine& d : defines)
+    if (!source.defines.empty()) {
+        hlsl_defines.reserve(source.defines.size() + 1);
+        for (const ShaderDefine& d : source.defines)
             hlsl_defines.push_back({ const_cast<char*>(d.name.c_str()),
                                      d.value.empty() ? nullptr : const_cast<char*>(d.value.c_str()) });
         hlsl_defines.push_back({ nullptr, nullptr });
@@ -227,7 +195,7 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
     if (!compiled) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "ShaderCross compile failed: %s\n%s", hlsl_path, SDL_GetError());
-        return nullptr;
+        return std::nullopt;
     }
 
     SDL_IOStream* f = SDL_IOFromFile(cache_path.c_str(), "wb");
@@ -237,8 +205,9 @@ Uint8* ShaderManager::LoadOrCompileSPIRV(const char* hlsl_path,
         SDL_Log("[Shader] Compiled and cached: %s", cache_path.c_str());
     }
 
-    out_size = compiled_size;
-    return (Uint8*)compiled;
+    source.spv.reset((Uint8*)compiled);
+    source.spv_size = compiled_size;
+    return source;
 }
 
 namespace {
@@ -268,68 +237,84 @@ namespace {
     }
 
     // Рефлексия считает только блоки, которые шейдер читает: непрочитанный cbuffer с маркером тоже даёт расхождение.
-    bool MarkersMatchUniformBlocks(const std::string& shader, size_t markers, Uint32 blocks)
+    bool PushesMatchUniformBlocks(const std::string& shader, size_t pushes, Uint32 blocks)
     {
-        if (markers == blocks) return true;
-        Log::Warn("Shader '{}': {} '//@push' markers, but the shader reads {} uniform blocks - shader NOT created.",
-            shader, markers, blocks);
+        if (pushes == blocks) return true;
+        Log::Warn("Shader '{}': {} pushes ('//@push' markers in HLSL, the list in FromSPV), but the shader reads {} uniform blocks - shader NOT created.",
+            shader, pushes, blocks);
         return false;
     }
 }
 
-std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::string>& markers)
+std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::string>& names)
 {
     std::vector<PushKindId> ids;
-    ids.reserve(markers.size());
-    for (const std::string& marker : markers) ids.push_back(push_kinds.Intern(marker));
+    ids.reserve(names.size());
+    for (const std::string& name : names) ids.push_back(push_kinds.Intern(name));
     return ids;
 }
 
 void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
-    const GeometryPool* pool, const std::vector<VertexSemantic>& pull, BufferManager* bm, PassManager* pm,
+    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm,
     const ShaderDefines& defines, ResourceTag tags)
 {
+    RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, bm, pm, tags);
+}
+
+void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
+{
+    RegisterFragmentShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, defines), pm, tags);
+}
+
+void ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
+{
+    RegisterComputeShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, defines), tags);
+}
+
+void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
+    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm, ResourceTag tags)
+{
+    if (!source) return;
     if (!pool) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateVertexShader '%s': no geometry pool - shader NOT created.", name.c_str());
+        Log::Warn("Vertex shader '{}': no geometry pool - shader NOT created.", name);
+        return;
+    }
+    if (fields.empty()) {
+        Log::Warn("Vertex shader '{}': no fields of pool '{}' requested - shader NOT created.", name, pool->Name());
         return;
     }
 
-    const std::vector<const GeometryPool::Stream*> streams = pool->StreamsForSemantics(pull);
-    if (streams.empty()) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateVertexShader '%s': pull resolves to no streams of pool '%s' - shader NOT created.",
-            name.c_str(), pool->Name().c_str());
-        return;
+    std::vector<VertexFieldId> field_ids;
+    field_ids.reserve(fields.size());
+    for (const VertexFieldName& field : fields) {
+        field_ids.push_back(pool->FieldIdOf(field));
+        if (!field_ids.back())
+            Log::Warn("Vertex shader '{}': pool '{}' has no field '{}' - shader NOT created.", name, pool->Name(), field);
     }
+    if (std::ranges::find(field_ids, VertexFieldId{}) != field_ids.end()) return;
 
-    std::vector<VertexBufferBinding> bindings;
-    std::vector<BufferId> stream_buffers;
-    bindings.reserve(streams.size());
-    stream_buffers.reserve(streams.size());
-    for (const GeometryPool::Stream* stream : streams) {
-        std::vector<VertexSemantic> slot_pull;
-        slot_pull.reserve(stream->format->attrs.size());
-        for (const auto& a : stream->format->attrs) slot_pull.push_back(a.semantic);
-        bindings.push_back({ stream->format, std::move(slot_pull) });
-        stream_buffers.push_back(stream->buffer);
-    }
-
-    std::vector<ShaderDefine> norm = NormalizeDefines(defines);
-
-    size_t n = 0;
-    std::vector<std::string> markers;
-    const std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, n, norm, &markers), SDL_free);
-    if (!spv) return;
-    std::optional<VertexShaderData> vs = DescribeVertexShader(spv.get(), n, hlsl_path, bindings);
+    std::optional<VertexShaderData> vs = DescribeVertexShader(source->spv.get(), source->spv_size, source->path.c_str());
     if (!vs) return;
-    if (!MarkersMatchUniformBlocks(name, markers.size(), vs->shader_data.resources.num_uniform_buffers)) return;
-    vs->defines = std::move(norm);
-    vs->push_kind_ids = InternPushKinds(markers);
-    vs->vertex_buffer_ids = std::move(stream_buffers);
-    vs->pool_name = pool->Name();
+    // Рефлексия видит только прочитанные входы: поле под непрочитанный лишним не считается.
+    bool inputs_covered = true;
+    for (const StageVar& in : vs->shader_data.inputs) {
+        if (in.location < field_ids.size()) continue;
+        Log::Warn("Vertex shader '{}': reads input at location {}, but {} fields of pool '{}' are requested - shader NOT created.",
+            name, in.location, field_ids.size(), pool->Name());
+        inputs_covered = false;
+    }
+    if (!inputs_covered) return;
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), vs->shader_data.resources.num_uniform_buffers)) return;
+
+    GeometryPool::VertexInput input = pool->InputFor(field_ids);
+    vs->attributes = std::move(input.attributes);
+    vs->vbs = std::move(input.vbs);
+    vs->vertex_buffer_ids = std::move(input.buffers);
     vs->index_buffer_id = pool->IndexBuffer();
+    vs->pool_name = pool->Name();
+    vs->vertex_field_ids = std::move(field_ids);
+    vs->defines = std::move(source->defines);
+    vs->push_kind_ids = InternPushKinds(source->pushes);
     vs->tags = tags;
 
     const VertexShaderId id = vertex_shaders.Intern(name);
@@ -346,7 +331,7 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
         return;
     }
 
-    vs->shader_data.shader = CreateGpuShader(spv.get(), n, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, hlsl_path);
+    vs->shader_data.shader = CreateGpuShader(source->spv.get(), source->spv_size, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, source->path.c_str());
     if (!vs->shader_data.shader) return;
 
     for (BufferId buffer : vs->vertex_buffer_ids)
@@ -356,19 +341,14 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
     vertex_shaders.Put(id, std::make_unique<VertexShaderData>(std::move(*vs)));
 }
 
-void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
+void ShaderManager::RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags)
 {
-    std::vector<ShaderDefine> norm = NormalizeDefines(defines);
-    size_t n = 0;
-    std::vector<std::string> markers;
-    const std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, n, norm, &markers), SDL_free);
-    if (!spv) return;
-    std::optional<FragmentShaderData> fs = DescribeFragmentShader(spv.get(), n, hlsl_path);
+    if (!source) return;
+    std::optional<FragmentShaderData> fs = DescribeFragmentShader(source->spv.get(), source->spv_size, source->path.c_str());
     if (!fs) return;
-    if (!MarkersMatchUniformBlocks(name, markers.size(), fs->shader_data.resources.num_uniform_buffers)) return;
-    fs->defines = std::move(norm);
-    fs->push_kind_ids = InternPushKinds(markers);
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), fs->shader_data.resources.num_uniform_buffers)) return;
+    fs->defines = std::move(source->defines);
+    fs->push_kind_ids = InternPushKinds(source->pushes);
     fs->tags = tags;
 
     const FragmentShaderId id = fragment_shaders.Intern(name);
@@ -385,24 +365,19 @@ void ShaderManager::CreateFragmentShader(const std::string& name, const char* hl
         return;
     }
 
-    fs->shader_data.shader = CreateGpuShader(spv.get(), n, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, fs->shader_data, hlsl_path);
+    fs->shader_data.shader = CreateGpuShader(source->spv.get(), source->spv_size, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, fs->shader_data, source->path.c_str());
     if (!fs->shader_data.shader) return;
     fragment_shaders.Put(id, std::make_unique<FragmentShaderData>(std::move(*fs)));
 }
 
-void ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
+void ShaderManager::RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags)
 {
-    std::vector<ShaderDefine> norm = NormalizeDefines(defines);
-    size_t n = 0;
-    std::vector<std::string> markers;
-    std::unique_ptr<Uint8, void(*)(void*)> spv(
-        LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, n, norm, &markers), SDL_free);
-    if (!spv) return;
-    std::optional<ComputeShaderData> cs = DescribeComputeShader(spv.get(), n, hlsl_path);
+    if (!source) return;
+    std::optional<ComputeShaderData> cs = DescribeComputeShader(source->spv.get(), source->spv_size, source->path.c_str());
     if (!cs) return;
-    if (!MarkersMatchUniformBlocks(name, markers.size(), cs->num_uniform_buffers)) return;
-    cs->defines = std::move(norm);
-    cs->push_kind_ids = InternPushKinds(markers);
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), cs->num_uniform_buffers)) return;
+    cs->defines = std::move(source->defines);
+    cs->push_kind_ids = InternPushKinds(source->pushes);
     cs->tags = tags;
 
     const ComputeShaderId id = compute_shaders.Intern(name);
@@ -419,7 +394,7 @@ void ShaderManager::CreateComputeShader(const std::string& name, const char* hls
 
     // Реестр владеет сырым spv_code — при перезаписи имени старый освобождаем (иначе течёт).
     if (ComputeShaderData* old = compute_shaders.Get(id); old && old->spv_code) SDL_free(old->spv_code);
-    cs->spv_code = spv.release();
+    cs->spv_code = source->spv.release();
     compute_shaders.Put(id, std::make_unique<ComputeShaderData>(std::move(*cs)));
 }
 
@@ -481,25 +456,12 @@ std::shared_ptr<SDL_GPUShader> ShaderManager::CreateGpuShader(const Uint8* spv, 
 }
 
 std::optional<VertexShaderData> ShaderManager::DescribeVertexShader(
-    const Uint8* spv, size_t spv_size, const char* dbg_name,
-    const std::vector<VertexBufferBinding>& bindings)
+    const Uint8* spv, size_t spv_size, const char* dbg_name)
 {
     VertexShaderData vs{};
-    ReadVertexAttributes(bindings, vs);
     vs.source_path = dbg_name ? dbg_name : "";
-    vs.bindings = bindings;
     if (!ReflectGraphicsShader(spv, spv_size, dbg_name, vs.shader_data)) return std::nullopt;
     if (!GraphicsDeclaresWithinLimits(vs.source_path, vs.shader_data.resources)) return std::nullopt;
-
-    for (const StageVar& in : vs.shader_data.inputs) {
-        bool ok = false;
-        for (const auto& a : vs.attributes) if (a.location == in.location) { ok = true; break; }
-        if (!ok) {
-            SDL_Log("Warning: VS '%s': input location %u not provided by vertex buffer bindings (pull / [[vk::location]]), this attribute will be missing in the shader.",
-				dbg_name, in.location);
-            SDL_assert(false);
-        }
-    }
     return vs;
 }
 

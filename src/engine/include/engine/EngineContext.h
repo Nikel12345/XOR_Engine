@@ -9,6 +9,7 @@ struct RenderableProxy;
 #include <string>
 #include <utility>
 #include <initializer_list>
+#include <typeindex>
 #include "Aliases.h"
 #include "ResourceTags.h"
 #include "ObjectManager.h"
@@ -78,20 +79,20 @@ public:
 
 	FontData* CreateFont(const std::string& name, const char* path, float px, bool sdf = false);
 
-	GeometryPool* CreateGeometryPool(const std::string& name, uint32_t vertex_size,
-		const std::vector<GeometryPool::StreamDesc>& streams);
+	GeometryPool* CreateGeometryPool(const std::string& name, const GeometryPool::Layout& layout);
+	template<typename V>
+	GeometryPool* CreateGeometryPool(const std::string& name) { return CreateGeometryPool(name, GeometryPool::LayoutOf<V>()); }
 
 	ModelData* CreateModel(const ModelName& name, const char* model_path, const char* index_path,
 		AnchorShift anchor = AnchorShift::Keep, const std::string& pool_name = {});
-	ModelData* CreateModel(const ModelName& name, ModelGeneratorFn generator, AnchorShift anchor = AnchorShift::Keep,
-		ResourceTag tags = ResourceTag::None, const std::string& pool_name = {});
+	ModelData* CreateModel(const ModelName& name, std::type_index vertex_type, ModelGeneratorFn generator,
+		AnchorShift anchor = AnchorShift::Keep, ResourceTag tags = ResourceTag::None, const std::string& pool_name = {});
 
-	// V обязан соответствовать раскладке пула: грубое несовпадение ловит проверка кратности.
 	template<typename V, typename Fn>
 	ModelData* CreateModel(const ModelName& name, Fn&& generator, AnchorShift anchor = AnchorShift::Keep,
 		ResourceTag tags = ResourceTag::None, const std::string& pool_name = {})
 	{
-		return CreateModel(name, ModelGeneratorFn(
+		return CreateModel(name, std::type_index(typeid(V)), ModelGeneratorFn(
 			[gen = std::forward<Fn>(generator)](std::vector<std::byte>& out, std::vector<Uint32>& indices) {
 				std::vector<V> verts;
 				gen(verts, indices);
@@ -128,7 +129,11 @@ public:
 
 	void CreateFragmentShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
-		std::initializer_list<ShaderBase::VertexSemantic> pull, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
+		std::initializer_list<VertexFieldName> fields, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
+	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
+		std::initializer_list<VertexFieldName> fields, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
+	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
+	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
 	ShaderProgram* CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
 		const std::string& vs_name, std::initializer_list<BufferDataName> vertex_shader_buffers,
 		const std::string& fs_name, std::initializer_list<BufferDataName> fragment_shader_buffers,

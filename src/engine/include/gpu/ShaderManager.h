@@ -39,9 +39,19 @@ public:
 	ShaderManager(SDL_GPUDevice* device, std::string spirv_target_env);
 	// Повтор с тем же именем заменяет шейдер в ячейке, если новый подходит всем программам на ней.
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-	                        const std::vector<ShaderBase::VertexSemantic>& pull, BufferManager* bm, PassManager* pm,
+	                        const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm,
 	                        const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 	void CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+
+	// pushes — имена пушей по порядку uniform-блоков с b0: маркеров «//@push» в .spv нет.
+	// Шейдер всегда CodeOwned: сцена хранит только путь, и на загрузке .spv ушёл бы в компилятор HLSL.
+	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+	                               const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
+	                               BufferManager* bm, PassManager* pm, ResourceTag tags = ResourceTag::None);
+	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+	                                 PassManager* pm, ResourceTag tags = ResourceTag::None);
+	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+	                                ResourceTag tags = ResourceTag::None);
 
 	ShaderProgram* CreateShaderProgram(
 		const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& render_pass_name,
@@ -106,10 +116,6 @@ public:
 	bool RenameVertexShader(VertexShaderId id, const std::string& new_name)   { return Rename(vertex_shaders, id, new_name); }
 	bool RenameFragmentShader(FragmentShaderId id, const std::string& new_name) { return Rename(fragment_shaders, id, new_name); }
 	bool RenameComputeShader(ComputeShaderId id, const std::string& new_name)  { return Rename(compute_shaders, id, new_name); }
-
-	VertexShaderData CreateVertexShaderFromSPV(const char* path, std::initializer_list<ShaderBase::VertexBufferBinding> bindings);
-	FragmentShaderData CreateFragmentShaderFromSPV(const char* spv_path);
-	ComputeShaderData CreateComputeShaderFromSPV(const char* spv_path);
 
 	ShaderProgram* GetShaderProgram(const ShaderName& name);
 	ShaderProgram* GetShaderProgram(ShaderProgramId id) const { return shader_programs.Get(id); }
@@ -178,7 +184,22 @@ public:
 	~ShaderManager();
 
 private:
-	std::optional<VertexShaderData> DescribeVertexShader(const Uint8* spv, size_t spv_size, const char* dbg_name, const std::vector<ShaderBase::VertexBufferBinding>& bindings);
+	struct ShaderSource {
+		std::string path;
+		std::unique_ptr<Uint8, void(*)(void*)> spv{ nullptr, SDL_free };
+		size_t spv_size = 0;
+		std::vector<std::string> pushes;
+		std::vector<ShaderDefine> defines;
+	};
+	std::optional<ShaderSource> LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, const ShaderDefines& defines);
+	std::optional<ShaderSource> ReadSPIRV(const char* spv_path, std::vector<std::string>&& pushes);
+
+	void RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source, const GeometryPool* pool,
+	                          const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm, ResourceTag tags);
+	void RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags);
+	void RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags);
+
+	std::optional<VertexShaderData> DescribeVertexShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
 	std::optional<FragmentShaderData> DescribeFragmentShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
 	std::optional<ComputeShaderData> DescribeComputeShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
 	bool ReflectGraphicsShader(const Uint8* spv, size_t spv_size, const char* dbg_name, ShaderBase::ShaderData& out);
@@ -190,17 +211,12 @@ private:
 	bool ComputeProgramFits(const std::string& csp_name, const ComputeShaderProgram& csp, const ComputeShaderData& cs) const;
 
 	std::string BuildCachePath(const char* source_path, uint64_t hash) const;
-	void ReadVertexAttributes(const std::vector<ShaderBase::VertexBufferBinding>& bindings, VertexShaderData& vs);
 
-	std::vector<PushKindId> InternPushKinds(const std::vector<std::string>& markers);
+	std::vector<PushKindId> InternPushKinds(const std::vector<std::string>& names);
 	template <class ProgramId>
 	bool AddKindInstructions(PushInstructions& out, PushStage stage, const std::vector<PushKindId>& kinds,
 		const std::vector<ProgramPush<ProgramId>>& overrides, ProgramId program, std::type_index pass_state_struct,
 		const std::string& program_name, const std::string& shader_name) const;
-
-	Uint8* LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, size_t& out_size,
-	                          const ShaderDefines& defines,
-	                          std::vector<std::string>* out_push_kinds = nullptr);
 
 	std::shared_ptr<SDL_GPUShader> LookupGpuShader(uint64_t key) const;
 	std::shared_ptr<SDL_GPUShader> RegisterGpuShader(uint64_t key, SDL_GPUShader* raw);

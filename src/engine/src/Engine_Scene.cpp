@@ -19,8 +19,6 @@
 #include <filesystem>
 #include "yyjson.h"
 
-using namespace ShaderBase;
-
 static const char* ConvToStr(ChannelConvention c)
 {
 	switch (c) {
@@ -51,21 +49,6 @@ static int JsonInt(yyjson_val* obj, const char* key, int dflt) {
 static double JsonReal(yyjson_val* obj, const char* key, double dflt) {
 	yyjson_val* v = yyjson_obj_get(obj, key);
 	return v ? yyjson_get_real(v) : dflt;
-}
-
-static const char* SemToStr(VertexSemantic s) {
-	switch (s) {
-	case UV:      return "UV";
-	case NORMAL:  return "NORMAL";
-	case TANGENT: return "TANGENT";
-	default:      return "POSITION";
-	}
-}
-static VertexSemantic SemFromStr(const char* s) {
-	if (s && std::strcmp(s, "UV") == 0)      return UV;
-	if (s && std::strcmp(s, "NORMAL") == 0)  return NORMAL;
-	if (s && std::strcmp(s, "TANGENT") == 0) return TANGENT;
-	return POSITION;
 }
 
 static const char* RoleToStr(TextureSlotRole r) {
@@ -360,7 +343,7 @@ static void SaveModels(const std::string& dir, ModelManager* mm)
 	d.Write(dir, "models.json", "models", saved);
 }
 
-static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManager* tm, BufferManager* bm, PassManager* pm)
+static void SaveShaders(const std::string& dir, ShaderManager* sm, ModelManager* mm, TextureManager* tm, BufferManager* bm, PassManager* pm)
 {
 	MutDoc d;
 
@@ -376,9 +359,9 @@ static void SaveShaders(const std::string& dir, ShaderManager* sm, TextureManage
 		yyjson_mut_obj_add_strcpy(d.doc, e, "path", vs.source_path.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "pool", vs.pool_name.c_str());
 		yyjson_mut_val* pull = yyjson_mut_obj_add_arr(d.doc, e, "pull");
-		for (const auto& b : vs.bindings)
-			for (VertexSemantic s : b.pull)
-				yyjson_mut_arr_add_str(d.doc, pull, SemToStr(s));
+		if (const GeometryPool* pool = mm->GetPool(vs.pool_name))
+			for (VertexFieldId field : vs.vertex_field_ids)
+				yyjson_mut_arr_add_strcpy(d.doc, pull, pool->FieldNameOf(field).c_str());
 		WriteDefines(d.doc, e, vs.defines);
 	}
 
@@ -513,7 +496,7 @@ void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_ro
 
 	SaveTextures (dir, texture_manager);
 	SaveModels   (dir, model_manager);
-	SaveShaders  (dir, shader_manager, texture_manager, buffer_manager, pass_manager);
+	SaveShaders  (dir, shader_manager, model_manager, texture_manager, buffer_manager, pass_manager);
 	SaveMaterials(dir, material_manager, texture_manager, shader_manager);
 
 	SDL_Log("SaveScene: wrote scene '%s' to '%s'", scene_name.c_str(), dir.c_str());
@@ -571,9 +554,10 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
 		if (name.empty() || path.empty()) return;
 		if (CodeOwnedLive(sm->GetVertexShader(sm->VertexShaders().Find(name)), "vertex shader", name)) return;
-		std::vector<VertexSemantic> pull;
-		ForEachIn(e, "pull", [&](yyjson_val* s) { pull.push_back(SemFromStr(yyjson_get_str(s))); });
-		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), pull, bm, pm, ReadDefines(e));
+		std::vector<VertexFieldName> fields;
+		// Не-строка остаётся пустым именем, а не пропускается: пропуск сдвинул бы location следующих полей.
+		ForEachIn(e, "pull", [&](yyjson_val* s) { const char* field = yyjson_get_str(s); fields.emplace_back(field ? field : ""); });
+		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, bm, pm, ReadDefines(e));
 	});
 
 	ForEachIn(root, "fragment_shaders", [&](yyjson_val* e) {

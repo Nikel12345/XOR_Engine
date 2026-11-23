@@ -15,6 +15,7 @@ using ShaderName = std::string;
 using UIVarKey = std::vector<uint32_t>;
 
 using BufferDataName = std::string;
+using VertexFieldName = std::string;
 
 namespace BatchKeys {
 	using CommandBatchKey = uint64_t;

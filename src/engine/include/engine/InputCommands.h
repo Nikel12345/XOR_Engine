@@ -85,7 +85,7 @@ struct RecreateShaderCmd {
 };
 template<> struct CommandPayload<CommandId::RecreateShader> { using type = RecreateShaderCmd; };
 
-struct UpsertVertexShaderCmd   { std::string name, path, oldName, pool; std::vector<ShaderBase::VertexSemantic> pull; ShaderDefines defines; };
+struct UpsertVertexShaderCmd   { std::string name, path, oldName, pool; std::vector<VertexFieldName> fields; ShaderDefines defines; };
 template<> struct CommandPayload<CommandId::UpsertVertexShader> { using type = UpsertVertexShaderCmd; };
 struct UpsertFragmentShaderCmd { std::string name, path, oldName; ShaderDefines defines; };
 template<> struct CommandPayload<CommandId::UpsertFragmentShader> { using type = UpsertFragmentShaderCmd; };

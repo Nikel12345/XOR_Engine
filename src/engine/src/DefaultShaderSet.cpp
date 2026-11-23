@@ -5,8 +5,6 @@
 #include "TransformDataModule.h"
 #include "DefaultRenderPassSet.h"
 #include "PositionStructure.h"
-
-using namespace ShaderBase;
 #include "EngineContext.h"
 #include "BufferManager.h"
 #include "ShaderData.h"
@@ -94,7 +92,6 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
 void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataModule* ldm)
 {
 	using namespace DefaultBuffersNames;
-	using namespace ShaderBase;
 	namespace RP = DefaultRenderPassNamespace;
 
 	SetDefaultPushes(ctx, ldm);
@@ -103,7 +100,7 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 	// любого шейдера из редактора. Одинаковый байткод дедуплицируется по хэшу SPIR-V.
 	ctx->CreateVertexShader("fallback_vs",
 		EnginePath("shaders_code/main_pass/main_pass.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION, UV, NORMAL, TANGENT }, ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
+		POS_UV_NORM_POOL, { "POSITION", "UV", "NORMAL", "TANGENT" }, ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
 	ctx->CreateFragmentShader("fallback_fs",
 		EnginePath("shaders_code/main_pass/fallback.frag.hlsl").c_str(), ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
 	{
@@ -117,19 +114,19 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 	}
 
 	ctx->CreateVertexShader("main_pass_vs", EnginePath("shaders_code/main_pass/main_pass.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION, UV, NORMAL, TANGENT }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION", "UV", "NORMAL", "TANGENT" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("shadow_vs", EnginePath("shaders_code/shadow_pass/shadow_pass.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("lod_quad_vs", EnginePath("shaders_code/main_pass/lod_quad.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION, UV, NORMAL, TANGENT }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION", "UV", "NORMAL", "TANGENT" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("lod_quad_shadow_vs", EnginePath("shaders_code/shadow_pass/lod_quad_shadow.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("lod_splat_vs", EnginePath("shaders_code/main_pass/lod_splat.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION, UV, NORMAL, TANGENT }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION", "UV", "NORMAL", "TANGENT" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("skybox_vs", EnginePath("shaders_code/skybox/skybox.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION" }, ResourceTag::CodeOwned | ResourceTag::Default);
 	ctx->CreateVertexShader("debug_collider_vs", EnginePath("shaders_code/debug/debug_collider.vert.hlsl").c_str(),
-		POS_UV_NORM_POOL, { POSITION }, ResourceTag::CodeOwned | ResourceTag::Default);
+		POS_UV_NORM_POOL, { "POSITION" }, ResourceTag::CodeOwned | ResourceTag::Default);
 
 	const ShaderDefines kVariantDefines = {
 		{ "TEXTURE_VARIANTS",    "1" },
@@ -226,7 +223,7 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 
 	{
 		ctx->CreateVertexShader("ui_vs", EnginePath("shaders_code/ui/ui.vert.hlsl").c_str(),
-			POS_UV_NORM_POOL, { POSITION, UV }, ResourceTag::CodeOwned | ResourceTag::Default);
+			POS_UV_NORM_POOL, { "POSITION", "UV" }, ResourceTag::CodeOwned | ResourceTag::Default);
 		ShaderDefines ui_defines = kVariantDefines;
 		ui_defines.push_back({ "UI_LINE_BREAK_CODE", std::to_string(UI_LINE_BREAK_CODE) + "u" });
 		ctx->CreateFragmentShader("ui_fs", EnginePath("shaders_code/ui/ui.frag.hlsl").c_str(), ResourceTag::CodeOwned | ResourceTag::Default, ui_defines);

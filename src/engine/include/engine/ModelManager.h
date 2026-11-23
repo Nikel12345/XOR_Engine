@@ -5,6 +5,7 @@
 #include <memory>
 #include <cstddef>
 #include <functional>
+#include <typeindex>
 #include "PositionStructure.h"
 #include "ModelData.h"
 #include "ResourceRegistry.h"
@@ -36,8 +37,7 @@ class ModelManager
 public:
 	ModelManager();
 
-	GeometryPool* CreateGeometryPool(BufferManager* bm, const std::string& name, uint32_t vertex_size,
-	                                 const std::vector<GeometryPool::StreamDesc>& streams);
+	GeometryPool* CreateGeometryPool(BufferManager* bm, const std::string& name, const GeometryPool::Layout& layout);
 	GeometryPool* GetPool(const std::string& name);
 	GeometryPool* DefaultPool() const { return default_pool; }
 	const std::unordered_map<std::string, std::unique_ptr<GeometryPool>>& GetPools() const { return pools; }
@@ -45,9 +45,8 @@ public:
 	ModelData* CreateModel(const std::string& name, const std::string& path, const std::string& path_ind,
 	                       AnchorShift anchor = AnchorShift::Keep, GeometryPool* pool = nullptr, ResourceTag tags = ResourceTag::None);
 
-	// Генератор типизирован PosUVNormal, поэтому годится только пулу с такой же раскладкой —
-	// проверяется по VertexSize().
-	ModelData* CreateModel(const std::string& name, ModelGeneratorFn generator,
+	// vertex_type — тип, байты которого пишет генератор.
+	ModelData* CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
 	                       AnchorShift anchor = AnchorShift::Keep, GeometryPool* pool = nullptr, ResourceTag tags = ResourceTag::None);
 
 	ModelData* LoadModelFromFile(const std::string& name, const std::string& path, const std::string& path_ind,

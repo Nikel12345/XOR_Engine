@@ -319,7 +319,7 @@ Engine::Engine(const EngineConfig& cfg)
 	engine_context->SetFontManager(font_manager);
 	engine_context->SetUIManager(ui_manager);
 	engine_context->SetEngine(this);
-	engine_context->CreateGeometryPool(POS_UV_NORM_POOL, sizeof(PosUVNormal), PosUVNormLayout());
+	engine_context->CreateGeometryPool<PosUVNormal>(POS_UV_NORM_POOL);
 	InitDefaultBufferUpdaters();
 	InitPasses();
 	DefaultCommandSet::SetAll(*input_manager);

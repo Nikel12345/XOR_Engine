@@ -86,28 +86,12 @@ struct SubMeshFileEntry {
     uint32_t material_index;
 };
 
-// memcpy, а не разыменование: раскладка приходит извне, и выравнивание позиции в её вершине
-// ничем не гарантировано.
-static inline glm::vec3 ReadPos(const std::byte* base, uint32_t vsize, uint32_t pos_off, size_t i)
-{
-    glm::vec3 p;
-    std::memcpy(&p, base + i * vsize + pos_off, sizeof(glm::vec3));
-    return p;
-}
-
-static inline void WritePos(std::byte* base, uint32_t vsize, uint32_t pos_off, size_t i, const glm::vec3& p)
-{
-    std::memcpy(base + i * vsize + pos_off, &p, sizeof(glm::vec3));
-}
-
-// Раскладка без читаемой позиции законна: сабмеши получают вырожденную сферу w = -1, и отсев
+// Вершина без позиции законна: сабмеши получают вырожденную сферу w = -1, и отсев
 // трактует такую модель как видимую всегда.
 static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, ModelData* model,
     const std::vector<SubMeshFileEntry>& entries, uint32_t vbase, uint32_t ibase)
 {
-    const bool     has_pos = pool->HasFloat3Position();
     const uint32_t vsize = pool->VertexSize();
-    const uint32_t pos_off = has_pos ? pool->PositionOffset() : 0;
 
     model->submeshes.clear();
     model->submeshes.reserve(entries.size());
@@ -120,13 +104,13 @@ static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, M
         sub.material_index = e.material_index;
         sub.sphere = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
 
-        if (e.vertexCount > 0 && has_pos) {
-            const size_t first = size_t(vbase) + e.vertexOffset;
-            const glm::vec3 p0 = ReadPos(staging, vsize, pos_off, first);
+        if (e.vertexCount > 0 && pool->HasPosition()) {
+            const std::byte* first = staging + (size_t(vbase) + e.vertexOffset) * vsize;
+            const glm::vec3 p0 = pool->ReadPosition(first);
             glm::vec3 center(0.0f);
             glm::vec3 mn = p0, mx = p0;
             for (uint32_t k = 0; k < e.vertexCount; ++k) {
-                const glm::vec3 p = ReadPos(staging, vsize, pos_off, first + k);
+                const glm::vec3 p = pool->ReadPosition(first + size_t(k) * vsize);
                 center += p;
                 mn = glm::min(mn, p);
                 mx = glm::max(mx, p);
@@ -135,7 +119,7 @@ static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, M
 
             float radius = 0.0f;
             for (uint32_t k = 0; k < e.vertexCount; ++k) {
-                float d = glm::distance(center, ReadPos(staging, vsize, pos_off, first + k));
+                float d = glm::distance(center, pool->ReadPosition(first + size_t(k) * vsize));
                 if (d > radius) radius = d;
             }
             sub.sphere = glm::vec4(center, radius);
@@ -147,17 +131,22 @@ static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, M
 }
 
 // Вызывается ДО BuildSubmeshes: тогда сфера и AABB сабмешей считаются уже от нового origin.
-// Раскладку без записываемой FLOAT3-позиции вызывающий обязан отсеять раньше.
-static void ApplyAnchorShift(std::byte* staging, const GeometryPool* pool, size_t vbase, uint32_t vcount, AnchorShift anchor)
+// Возвращает применённый сдвиг.
+static AnchorShift ApplyAnchorShift(std::byte* staging, const GeometryPool* pool, size_t vbase, uint32_t vcount,
+    AnchorShift anchor, const std::string& model)
 {
-    if (anchor == AnchorShift::Keep || vcount == 0 || !pool->HasFloat3Position()) return;
+    if (anchor == AnchorShift::Keep || vcount == 0) return AnchorShift::Keep;
+    if (!pool->HasPosition()) {
+        Log::Warn("Model '{}': vertices of pool '{}' have no position - anchor shift ignored.", model, pool->Name());
+        return AnchorShift::Keep;
+    }
 
     const uint32_t vsize = pool->VertexSize();
-    const uint32_t pos_off = pool->PositionOffset();
+    std::byte* first = staging + vbase * vsize;
 
-    glm::vec3 mn = ReadPos(staging, vsize, pos_off, vbase), mx = mn;
+    glm::vec3 mn = pool->ReadPosition(first), mx = mn;
     for (uint32_t k = 1; k < vcount; ++k) {
-        const glm::vec3 p = ReadPos(staging, vsize, pos_off, vbase + k);
+        const glm::vec3 p = pool->ReadPosition(first + size_t(k) * vsize);
         mn = glm::min(mn, p);
         mx = glm::max(mx, p);
     }
@@ -176,14 +165,15 @@ static void ApplyAnchorShift(std::byte* staging, const GeometryPool* pool, size_
     default: q = glm::vec3(0.0f);                     break;
     }
 
-    for (uint32_t k = 0; k < vcount; ++k)
-        WritePos(staging, vsize, pos_off, vbase + k,
-                 ReadPos(staging, vsize, pos_off, vbase + k) - q);
+    for (uint32_t k = 0; k < vcount; ++k) {
+        std::byte* vertex = first + size_t(k) * vsize;
+        pool->WritePosition(vertex, pool->ReadPosition(vertex) - q);
+    }
+    return anchor;
 }
 
 
-GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::string& name, uint32_t vertex_size,
-    const std::vector<GeometryPool::StreamDesc>& streams)
+GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::string& name, const GeometryPool::Layout& layout)
 {
     if (auto it = pools.find(name); it != pools.end()) {
         SDL_Log("Geometry pool '%s' already exists, returning existing pool.", name.c_str());
@@ -194,11 +184,10 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
         return nullptr;
     }
 
-    auto owned = std::make_unique<GeometryPool>(*bm, name, vertex_size, streams);
+    if (!GeometryPool::Accepts(name, layout)) return nullptr;
+
+    auto owned = std::make_unique<GeometryPool>(*bm, name, layout);
     GeometryPool* pool = owned.get();
-    if (pool->Streams().empty()) {
-        return nullptr;
-    }
     pools[name] = std::move(owned);
     _Residency(pool);
     if (!default_pool) default_pool = pool;
@@ -208,7 +197,7 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
     ModelManager* mm = this;
     for (const GeometryPool::Stream& s : pool->Streams()) {
         const uint32_t src_offset = s.src_offset;
-        const uint32_t stride = s.format->stride;
+        const uint32_t stride = s.stride;
         bm->CreateUpdateInstruction(*bm->GetBufferData(s.buffer),
             [mm, pool, src_offset, stride](SDL_GPUCopyPass*, BufferManager* b, UploadTask& task)
         {
@@ -226,7 +215,7 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
         [mm, pool]() -> uint32_t { return mm->GetIndexBaseOffset(pool); });
 
     SDL_Log("Geometry pool '%s' created: %zu streams, %u-byte layout vertex.",
-        name.c_str(), pool->Streams().size(), vertex_size);
+        name.c_str(), pool->Streams().size(), pool->VertexSize());
     return pool;
 }
 
@@ -450,14 +439,6 @@ ModelData* ModelManager::_LoadModelFile(ModelData* ptr, GeometryPool* pool, cons
     }
     uint32_t icount = safe_u32(isize / sizeof(uint32_t));
 
-    // Пивот переписывает позиции, поэтому раскладке без записываемой FLOAT3-позиции он
-    // недоступен: сообщаем и грузим как Keep.
-    if (anchor != AnchorShift::Keep && !pool->HasFloat3Position()) {
-        SDL_Log("CreateModel: pool '%s' has no float3 POSITION - anchor shift ignored for '%s'",
-            pool->Name().c_str(), path_vert.c_str());
-        anchor = AnchorShift::Keep;
-    }
-
     vf.seekg(static_cast<std::streamoff>(header_size), std::ios::beg);
     res.staging_vertices.resize((size_t(vbase) + vcount) * size_t(vsize));
     vf.read(reinterpret_cast<char*>(res.staging_vertices.data() + size_t(vbase) * vsize), vdata_size);
@@ -475,8 +456,7 @@ ModelData* ModelManager::_LoadModelFile(ModelData* ptr, GeometryPool* pool, cons
         assert(false && "CreateModel: incomplete index read");
     }
 
-    ptr->anchor = anchor;
-    ApplyAnchorShift(res.staging_vertices.data(), pool, vbase, vcount, anchor);
+    ptr->anchor = ApplyAnchorShift(res.staging_vertices.data(), pool, vbase, vcount, anchor, path_vert);
 
     BuildSubmeshes(res.staging_vertices.data(), pool, ptr, entries, vbase, ibase);
 
@@ -486,7 +466,8 @@ ModelData* ModelManager::_LoadModelFile(ModelData* ptr, GeometryPool* pool, cons
     return ptr;
 }
 
-ModelData* ModelManager::CreateModel(const std::string& name, ModelGeneratorFn generator, AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
+ModelData* ModelManager::CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
+    AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
 {
     const ModelId id = models_data.Intern(name);
     if (ModelData* existing = models_data.Get(id)) {
@@ -496,6 +477,11 @@ ModelData* ModelManager::CreateModel(const std::string& name, ModelGeneratorFn g
 
     GeometryPool* p = _ResolvePool(pool);
     if (!p) return nullptr;
+    if (vertex_type != p->VertexType()) {
+        Log::Warn("Model '{}': generator makes '{}', pool '{}' stores '{}' - model NOT created.",
+            name, vertex_type.name(), p->Name(), p->VertexType().name());
+        return nullptr;
+    }
 
     auto model_data = std::make_unique<ModelData>();
     ModelData* ptr = model_data.get();
@@ -517,8 +503,6 @@ ModelData* ModelManager::CreateModel(const std::string& name, ModelGeneratorFn g
         assert(false && "CreateModel: empty procedural mesh");
         return ptr;
     }
-    // Единственная автоматическая сверка генератора с пулом: порядок ПОЛЕЙ так не проверить,
-    // привязка «структура — пул» остаётся за автором.
     if (verts.size() % vsize != 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "CreateModel('%s'): generator produced %zu bytes, not a multiple of pool '%s' vertex (%u B).",
@@ -533,8 +517,7 @@ ModelData* ModelManager::CreateModel(const std::string& name, ModelGeneratorFn g
     std::memcpy(res.staging_vertices.data() + size_t(vbase) * vsize, verts.data(), verts.size());
     res.staging_indices.insert(res.staging_indices.end(), inds.begin(), inds.end());
 
-    ptr->anchor = anchor;
-    ApplyAnchorShift(res.staging_vertices.data(), p, vbase, vcount, anchor);
+    ptr->anchor = ApplyAnchorShift(res.staging_vertices.data(), p, vbase, vcount, anchor, name);
 
     std::vector<SubMeshFileEntry> entries{ SubMeshFileEntry{ 0, 0, vcount, icount, 0 } };
     BuildSubmeshes(res.staging_vertices.data(), p, ptr, entries, vbase, ibase);

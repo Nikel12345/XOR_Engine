@@ -2,130 +2,124 @@
 #include "GeometryPool.h"
 #include "BufferManager.h"
 
-using namespace ShaderBase;
-
 static constexpr uint32_t BASE_VERTEX_COUNT = 1024;   // вершин на стрим, байты = count * stride
 static constexpr uint32_t BASE_INDEX_COUNT = 4096;    // индексов uint32
 
-static const char* SemSuffix(VertexSemantic s)
+// «_Vertex» не даёт полю по имени Index занять буфер индексов.
+static BufferDataName StreamBufferName(const std::string& pool_name, const GeometryPool::StreamDesc& stream)
 {
-    switch (s) {
-    case POSITION: return "Pos";
-    case UV:       return "UV";
-    case NORMAL:   return "Norm";
-    case TANGENT:  return "Tan";
-    }
-    return "Attr";
+    BufferDataName name = pool_name + "_Vertex";
+    for (const GeometryPool::FieldDesc& field : stream.fields) name += "_" + field.name;
+    return name;
 }
 
-GeometryPool::GeometryPool(BufferManager& bm, const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs)
+bool GeometryPool::Accepts(const std::string& pool_name, const Layout& layout)
 {
-    debug_name_ = name;
-    vertex_size_ = vertex_size;
-
-    if (descs.empty() || vertex_size == 0) {
-        SDL_Log("GeometryPool::GeometryPool: '%s' has an empty stream list or zero vertex size.",
-            name.c_str());
-        assert(false && "GeometryPool: empty layout");
-        return;
+    bool accepted = true;
+    if (layout.streams.empty()) {
+        Log::Warn("Pool '{}': layout has no streams - pool NOT created.", pool_name);
+        accepted = false;
     }
 
-    // Форматы заполняются ПОЛНОСТЬЮ до сборки streams_: те держат на них указатели.
-    formats_.reserve(descs.size());
-    streams_.reserve(descs.size());
-
-    // Индексы descs и formats_ после первого же skip разъезжаются, поэтому src_offset'ы
-    // принятых копим отдельно.
-    std::vector<uint32_t> accepted_src;
-    std::vector<BufferDataName> accepted_names;
-    accepted_src.reserve(descs.size());
-    accepted_names.reserve(descs.size());
-
-    for (const StreamDesc& d : descs) {
-        if (d.attrs.empty() || d.stride == 0) {
-            SDL_Log("GeometryPool::GeometryPool: '%s' declares a stream without attributes or with "
-                "zero stride.", name.c_str());
-            assert(false && "GeometryPool: empty stream");
-            continue;
+    std::unordered_set<std::string_view> names;
+    std::unordered_set<BufferDataName> buffer_names;
+    for (size_t i = 0; i < layout.streams.size(); ++i) {
+        const StreamDesc& stream = layout.streams[i];
+        if (stream.fields.empty()) {
+            Log::Warn("Pool '{}': stream {} has no fields - pool NOT created.", pool_name, i);
+            accepted = false;
         }
-        if (d.src_offset + d.stride > vertex_size) {
-            SDL_Log("GeometryPool::GeometryPool: '%s' stream [%u, +%u) does not fit into a %u-byte "
-                "layout vertex.", name.c_str(), d.src_offset, d.stride, vertex_size);
-            assert(false && "GeometryPool: stream outside the layout vertex");
-            continue;
+        if (stream.stride == 0) {
+            Log::Warn("Pool '{}': stream {} has zero stride - pool NOT created.", pool_name, i);
+            accepted = false;
         }
-        for (const VertexAttr& a : d.attrs)
-            if (a.offset >= d.stride) {
-                SDL_Log("GeometryPool::GeometryPool: '%s' attribute offset %u is outside its own "
-                    "%u-byte stream vertex.", name.c_str(), a.offset, d.stride);
-                assert(false && "GeometryPool: attribute outside its stream");
+        const uint32_t begin = stream.src_offset, end = stream.src_offset + stream.stride;
+        if (end > layout.vertex_size) {
+            Log::Warn("Pool '{}': stream {} takes bytes [{}, {}) of a {}-byte vertex - pool NOT created.",
+                pool_name, i, begin, end, layout.vertex_size);
+            accepted = false;
+        }
+        for (const FieldDesc& field : stream.fields) {
+            if (field.name.empty()) {
+                Log::Warn("Pool '{}': stream {} has a field without a name - pool NOT created.", pool_name, i);
+                accepted = false;
             }
-
-        accepted_names.push_back(name + "_" + SemSuffix(d.attrs.front().semantic));
-        VertexFormat fmt;
-        fmt.attrs = d.attrs;
-        fmt.stride = d.stride;
-        formats_.push_back(std::move(fmt));
-        accepted_src.push_back(d.src_offset);
+            else if (!names.insert(field.name).second) {
+                Log::Warn("Pool '{}': field '{}' is declared twice - pool NOT created.", pool_name, field.name);
+                accepted = false;
+            }
+            if (field.offset >= stream.stride) {
+                Log::Warn("Pool '{}': field '{}' starts at byte {} of a {}-byte stream vertex - pool NOT created.",
+                    pool_name, field.name, field.offset, stream.stride);
+                accepted = false;
+            }
+        }
+        // Потоки {A, B} и {A_B} сложились бы в одно имя и получили бы один буфер на двоих.
+        if (const BufferDataName buffer_name = StreamBufferName(pool_name, stream); !buffer_names.insert(buffer_name).second) {
+            Log::Warn("Pool '{}': two streams get the same buffer name '{}' - pool NOT created.", pool_name, buffer_name);
+            accepted = false;
+        }
+        for (size_t j = 0; j < i; ++j) {
+            const StreamDesc& other = layout.streams[j];
+            const uint32_t other_begin = other.src_offset, other_end = other.src_offset + other.stride;
+            if (end <= other_begin || other_end <= begin) continue;
+            Log::Warn("Pool '{}': streams {} [{}, {}) and {} [{}, {}) overlap in the vertex - pool NOT created.",
+                pool_name, j, other_begin, other_end, i, begin, end);
+            accepted = false;
+        }
     }
+    return accepted;
+}
 
-    for (size_t i = 0; i < formats_.size(); ++i) {
-        bm.CreateBufferData(accepted_names[i], BASE_VERTEX_COUNT * formats_[i].stride,
+GeometryPool::GeometryPool(BufferManager& bm, const std::string& name, const Layout& layout)
+    : debug_name(name), vertex_type(layout.vertex_type), vertex_size(layout.vertex_size),
+      read_position(layout.read_position), write_position(layout.write_position)
+{
+    for (const StreamDesc& desc : layout.streams) {
+        const uint32_t stream = safe_u32(streams.size());
+        for (const FieldDesc& field : desc.fields) fields.push_back({ field, stream });
+
+        const BufferDataName buffer_name = StreamBufferName(name, desc);
+        bm.CreateBufferData(buffer_name, BASE_VERTEX_COUNT * desc.stride,
                             BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
-        Stream s{};
-        s.buffer = bm.BufferIdOf(accepted_names[i]);
-        s.format = &formats_[i];
-        s.src_offset = accepted_src[i];
-        streams_.push_back(s);
+        streams.push_back({ bm.BufferIdOf(buffer_name), desc.stride, desc.src_offset });
     }
-    if (streams_.empty()) return;
 
     const BufferDataName index_name = name + "_Index";
     bm.CreateBufferData(index_name, BASE_INDEX_COUNT * safe_u32(sizeof(Uint32)),
                         BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
-    index_buffer_ = bm.BufferIdOf(index_name);
-
-    for (size_t i = 0; i < streams_.size(); ++i)
-        for (size_t j = i + 1; j < streams_.size(); ++j) {
-            // Семантика в двух стримах сделала бы неоднозначным резолв pull в слоты.
-            for (const VertexAttr& a : streams_[i].format->attrs)
-                if (streams_[j].format->Find(a.semantic)) {
-                    SDL_Log("GeometryPool::GeometryPool: '%s' declares semantic %u in two streams.",
-                        name.c_str(), (unsigned)a.semantic);
-                    assert(false && "GeometryPool: semantic in two streams");
-                }
-            const uint32_t a0 = streams_[i].src_offset, a1 = a0 + streams_[i].format->stride;
-            const uint32_t b0 = streams_[j].src_offset, b1 = b0 + streams_[j].format->stride;
-            if (a1 > b0 && b1 > a0) {
-                SDL_Log("GeometryPool::GeometryPool: '%s' streams [%u,%u) and [%u,%u) overlap in the "
-                    "layout vertex.", name.c_str(), a0, a1, b0, b1);
-                assert(false && "GeometryPool: streams overlap");
-            }
-        }
-
-    for (const Stream& s : streams_)
-        if (const VertexAttr* a = s.format->Find(POSITION)) {
-            if (a->format == SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3)
-                position_offset_ = s.src_offset + a->offset;
-            break;
-        }
+    index_buffer = bm.BufferIdOf(index_name);
 }
 
-std::vector<const GeometryPool::Stream*> GeometryPool::StreamsForSemantics(const std::vector<VertexSemantic>& pull) const
+VertexFieldId GeometryPool::FieldIdOf(std::string_view name) const
 {
-    std::vector<const Stream*> out;
-    out.reserve(streams_.size());
-    for (const Stream& s : streams_)
-        for (VertexSemantic sem : pull)
-            if (s.format->Find(sem)) { out.push_back(&s); break; }
-    return out;
+    for (size_t i = 0; i < fields.size(); ++i)
+        if (fields[i].name == name) return VertexFieldId{ safe_size_i(i) };
+    return {};
 }
 
-std::vector<VertexSemantic> GeometryPool::AvailableSemantics() const
+const VertexFieldName& GeometryPool::FieldNameOf(VertexFieldId id) const
 {
-    std::vector<VertexSemantic> out;
-    for (const Stream& s : streams_)
-        for (const VertexAttr& a : s.format->attrs)
-            out.push_back(a.semantic);   // дублей быть не может — проверено в конструкторе
-    return out;
+    return fields[safe_i_u32(id.v)].name;
+}
+
+GeometryPool::VertexInput GeometryPool::InputFor(const std::vector<VertexFieldId>& field_ids) const
+{
+    VertexInput input;
+    std::vector<uint32_t> slot_streams;
+    for (size_t location = 0; location < field_ids.size(); ++location) {
+        const Field& field = fields[safe_i_u32(field_ids[location].v)];
+        const Stream& stream = streams[field.stream];
+
+        const auto found = std::ranges::find(slot_streams, field.stream);
+        const Uint32 slot = safe_u32(static_cast<size_t>(found - slot_streams.begin()));
+        if (found == slot_streams.end()) {
+            slot_streams.push_back(field.stream);
+            input.vbs.push_back({ .slot = slot, .pitch = stream.stride, .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX });
+            input.buffers.push_back(stream.buffer);
+        }
+        input.attributes.push_back({ .location = safe_u32(location), .buffer_slot = slot,
+                                     .format = field.format, .offset = field.offset });
+    }
+    return input;
 }

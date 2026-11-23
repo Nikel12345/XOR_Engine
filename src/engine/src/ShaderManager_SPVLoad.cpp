@@ -1,38 +1,34 @@
 #include "PCH.h"
 #include "ShaderManager.h"
 
-using namespace ShaderBase;
-
-
-VertexShaderData ShaderManager::CreateVertexShaderFromSPV(const char* path, std::initializer_list<VertexBufferBinding> bindings)
+std::optional<ShaderManager::ShaderSource> ShaderManager::ReadSPIRV(const char* spv_path, std::vector<std::string>&& pushes)
 {
-    size_t n = 0;
-    Uint8* spv = (Uint8*)SDL_LoadFile(path, &n);
-    if (!spv) { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to load SPV: %s", path); return {}; }
-    std::optional<VertexShaderData> vs = DescribeVertexShader(spv, n, path, std::vector<VertexBufferBinding>(bindings));
-    if (vs) vs->shader_data.shader = CreateGpuShader(spv, n, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, path);
-    SDL_free(spv);
-    return vs ? std::move(*vs) : VertexShaderData{};
+    ShaderSource source;
+    source.path = spv_path;
+    source.pushes = std::move(pushes);
+    source.spv.reset((Uint8*)SDL_LoadFile(spv_path, &source.spv_size));
+    if (!source.spv) {
+        Log::Warn("SPIR-V file '{}' not loaded: {}", spv_path, SDL_GetError());
+        return std::nullopt;
+    }
+    return source;
 }
 
-FragmentShaderData ShaderManager::CreateFragmentShaderFromSPV(const char* path)
+void ShaderManager::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+    const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
+    BufferManager* bm, PassManager* pm, ResourceTag tags)
 {
-    size_t n = 0;
-    Uint8* spv = (Uint8*)SDL_LoadFile(path, &n);
-    if (!spv) { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to load SPV: %s", path); return {}; }
-    std::optional<FragmentShaderData> fs = DescribeFragmentShader(spv, n, path);
-    if (fs) fs->shader_data.shader = CreateGpuShader(spv, n, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, fs->shader_data, path);
-    SDL_free(spv);
-    return fs ? std::move(*fs) : FragmentShaderData{};
+    RegisterVertexShader(name, ReadSPIRV(spv_path, std::move(pushes)), pool, fields, bm, pm, tags | ResourceTag::CodeOwned);
 }
 
-ComputeShaderData ShaderManager::CreateComputeShaderFromSPV(const char* path)
+void ShaderManager::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+    PassManager* pm, ResourceTag tags)
 {
-    size_t n = 0;
-    Uint8* spv = (Uint8*)SDL_LoadFile(path, &n);
-    if (!spv) { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to load SPV: %s", path); return {}; }
-    std::optional<ComputeShaderData> cs = DescribeComputeShader(spv, n, path);
-    if (!cs) { SDL_free(spv); return {}; }
-    cs->spv_code = spv;
-    return std::move(*cs);
+    RegisterFragmentShader(name, ReadSPIRV(spv_path, std::move(pushes)), pm, tags | ResourceTag::CodeOwned);
+}
+
+void ShaderManager::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+    ResourceTag tags)
+{
+    RegisterComputeShader(name, ReadSPIRV(spv_path, std::move(pushes)), tags | ResourceTag::CodeOwned);
 }
