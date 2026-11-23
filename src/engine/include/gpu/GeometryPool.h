@@ -3,7 +3,10 @@
 #include <vector>
 #include <cstdint>
 #include "Aliases.h"
+#include "ResourceId.h"
 #include "ShaderTypes.h"
+
+class BufferManager;
 
 class GeometryPool
 {
@@ -17,15 +20,15 @@ public:
     };
 
     struct Stream {
-        BufferDataName                  buffer_name;
+        BufferId                        buffer;
         const ShaderBase::VertexFormat* format = nullptr;
         uint32_t                        src_offset = 0;
     };
 
-    GeometryPool(const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs);
+    GeometryPool(BufferManager& bm, const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs);
 
     uint32_t                   VertexSize()  const { return vertex_size_; }
-    const BufferDataName&      IndexBuffer() const { return index_buffer_; }
+    BufferId                   IndexBuffer() const { return index_buffer_; }
     const std::vector<Stream>& Streams()     const { return streams_; }
     const std::string&         Name()        const { return debug_name_; }
 
@@ -46,7 +49,7 @@ private:
     std::vector<ShaderBase::VertexFormat> formats_;
     std::vector<Stream>                   streams_;
 
-    uint32_t       vertex_size_ = 0;
-    BufferDataName index_buffer_;
-    uint32_t       position_offset_ = kNoPosition;
+    uint32_t vertex_size_ = 0;
+    BufferId index_buffer_;
+    uint32_t position_offset_ = kNoPosition;
 };

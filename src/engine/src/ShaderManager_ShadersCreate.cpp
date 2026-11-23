@@ -303,30 +303,17 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
         return;
     }
 
-    auto buffer_id = [&](const BufferDataName& buffer_name) {
-        const BufferId buffer = bm ? bm->BufferIdOf(buffer_name) : BufferId{};
-        if (!buffer)
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "CreateVertexShader '%s': buffer '%s' of pool '%s' not found - shader NOT created.",
-                name.c_str(), buffer_name.c_str(), pool->Name().c_str());
-        return buffer;
-    };
-
     std::vector<VertexBufferBinding> bindings;
     std::vector<BufferId> stream_buffers;
     bindings.reserve(streams.size());
     stream_buffers.reserve(streams.size());
     for (const GeometryPool::Stream* stream : streams) {
-        const BufferId buffer = buffer_id(stream->buffer_name);
-        if (!buffer) return;
         std::vector<VertexSemantic> slot_pull;
         slot_pull.reserve(stream->format->attrs.size());
         for (const auto& a : stream->format->attrs) slot_pull.push_back(a.semantic);
         bindings.push_back({ stream->format, std::move(slot_pull) });
-        stream_buffers.push_back(buffer);
+        stream_buffers.push_back(stream->buffer);
     }
-    const BufferId index_buffer = buffer_id(pool->IndexBuffer());
-    if (!index_buffer) return;
 
     std::vector<ShaderDefine> norm = NormalizeDefines(defines);
 
@@ -342,7 +329,7 @@ void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl
     vs->push_kind_ids = InternPushKinds(markers);
     vs->vertex_buffer_ids = std::move(stream_buffers);
     vs->pool_name = pool->Name();
-    vs->index_buffer_id = index_buffer;
+    vs->index_buffer_id = pool->IndexBuffer();
     vs->tags = tags;
 
     const VertexShaderId id = vertex_shaders.Intern(name);

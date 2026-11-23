@@ -1,7 +1,11 @@
 ﻿#include "PCH.h"
 #include "GeometryPool.h"
+#include "BufferManager.h"
 
 using namespace ShaderBase;
+
+static constexpr uint32_t BASE_VERTEX_COUNT = 1024;   // вершин на стрим, байты = count * stride
+static constexpr uint32_t BASE_INDEX_COUNT = 4096;    // индексов uint32
 
 static const char* SemSuffix(VertexSemantic s)
 {
@@ -14,7 +18,7 @@ static const char* SemSuffix(VertexSemantic s)
     return "Attr";
 }
 
-GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs)
+GeometryPool::GeometryPool(BufferManager& bm, const std::string& name, uint32_t vertex_size, const std::vector<StreamDesc>& descs)
 {
     debug_name_ = name;
     vertex_size_ = vertex_size;
@@ -29,7 +33,6 @@ GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const 
     // Форматы заполняются ПОЛНОСТЬЮ до сборки streams_: те держат на них указатели.
     formats_.reserve(descs.size());
     streams_.reserve(descs.size());
-    index_buffer_ = name + "_Index";
 
     // Индексы descs и formats_ после первого же skip разъезжаются, поэтому src_offset'ы
     // принятых копим отдельно.
@@ -67,12 +70,20 @@ GeometryPool::GeometryPool(const std::string& name, uint32_t vertex_size, const 
     }
 
     for (size_t i = 0; i < formats_.size(); ++i) {
+        bm.CreateBufferData(accepted_names[i], BASE_VERTEX_COUNT * formats_[i].stride,
+                            BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
         Stream s{};
-        s.buffer_name = std::move(accepted_names[i]);
+        s.buffer = bm.BufferIdOf(accepted_names[i]);
         s.format = &formats_[i];
         s.src_offset = accepted_src[i];
         streams_.push_back(s);
     }
+    if (streams_.empty()) return;
+
+    const BufferDataName index_name = name + "_Index";
+    bm.CreateBufferData(index_name, BASE_INDEX_COUNT * safe_u32(sizeof(Uint32)),
+                        BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
+    index_buffer_ = bm.BufferIdOf(index_name);
 
     for (size_t i = 0; i < streams_.size(); ++i)
         for (size_t j = i + 1; j < streams_.size(); ++j) {

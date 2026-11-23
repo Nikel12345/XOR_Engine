@@ -78,9 +78,6 @@ struct PoolResidency {
     std::vector<std::pair<GeometryRange, GeometryRange>> pending_free;
 };
 
-static constexpr uint32_t BASE_VERTEX_COUNT = 1024;   // вершин на стрим, байты = count * stride
-static constexpr uint32_t BASE_INDEX_COUNT = 4096;    // индексов uint32
-
 struct SubMeshFileEntry {
     uint32_t vertexOffset;
     uint32_t indexOffset;
@@ -197,7 +194,7 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
         return nullptr;
     }
 
-    auto owned = std::make_unique<GeometryPool>(name, vertex_size, streams);
+    auto owned = std::make_unique<GeometryPool>(*bm, name, vertex_size, streams);
     GeometryPool* pool = owned.get();
     if (pool->Streams().empty()) {
         return nullptr;
@@ -206,19 +203,13 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
     _Residency(pool);
     if (!default_pool) default_pool = pool;
 
-    for (const GeometryPool::Stream& s : pool->Streams())
-        bm->CreateBufferData(s.buffer_name, BASE_VERTEX_COUNT * s.format->stride,
-                             BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
-    bm->CreateBufferData(pool->IndexBuffer(), BASE_INDEX_COUNT * safe_u32(sizeof(Uint32)),
-                         BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
-
     // Порядок регистрации = порядок исполнения, поэтому индексная инструкция идёт последней и
     // закрывает цикл дозагрузки.
     ModelManager* mm = this;
     for (const GeometryPool::Stream& s : pool->Streams()) {
         const uint32_t src_offset = s.src_offset;
         const uint32_t stride = s.format->stride;
-        bm->CreateUpdateInstruction(s.buffer_name,
+        bm->CreateUpdateInstruction(*bm->GetBufferData(s.buffer),
             [mm, pool, src_offset, stride](SDL_GPUCopyPass*, BufferManager* b, UploadTask& task)
         {
             mm->UploadModelVertexStream(b, &task, pool, src_offset, stride);
@@ -226,7 +217,7 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
             [mm, pool, stride]() -> uint32_t { return mm->CalculateModelsVerticesSize(pool, stride); },
             [mm, pool, stride]() -> uint32_t { return mm->GetVertexBaseOffset(pool, stride); });
     }
-    bm->CreateUpdateInstruction(pool->IndexBuffer(),
+    bm->CreateUpdateInstruction(*bm->GetBufferData(pool->IndexBuffer()),
         [mm, pool](SDL_GPUCopyPass*, BufferManager* b, UploadTask& task)
     {
         mm->UploadModelIndexBuffer(b, &task, pool);

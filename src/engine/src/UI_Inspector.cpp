@@ -1281,7 +1281,7 @@ namespace {
             std::string slots;
             for (const GeometryPool::Stream* st : pool->StreamsForSemantics(pull)) {
                 if (!slots.empty()) slots += ", ";
-                slots += st->buffer_name;
+                slots += ctx->GetBufferManager()->BufferNameOf(st->buffer);
             }
             ImGui::TextDisabled("-> slots: %s", slots.empty() ? "(none)" : slots.c_str());
         }
