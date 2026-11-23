@@ -125,6 +125,7 @@ private:
 	};
 	std::vector<ResolvedGroup> group_scratch;
 	std::vector<MaterialId> seen_materials;
+	std::vector<std::pair<ModelId, ShaderProgramId>> seen_pool_mismatches;
 
 	void BuildRenderBatches(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
 		ShaderManager* sm, BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const DrawPopulation& population);

@@ -81,13 +81,15 @@ GeometryPool::GeometryPool(BufferManager& bm, const std::string& name, const Lay
 
         const BufferDataName buffer_name = StreamBufferName(name, desc);
         bm.CreateBufferData(buffer_name, BASE_VERTEX_COUNT * desc.stride,
-                            BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
+                            BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY)
+            ->usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
         streams.push_back({ bm.BufferIdOf(buffer_name), desc.stride, desc.src_offset });
     }
 
     const BufferDataName index_name = name + "_Index";
     bm.CreateBufferData(index_name, BASE_INDEX_COUNT * safe_u32(sizeof(Uint32)),
-                        BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY);
+                        BufferDataType::Static, ResizeBehaviour::RESIZE_AND_COPY)
+        ->usage |= SDL_GPU_BUFFERUSAGE_INDEX;
     index_buffer = bm.BufferIdOf(index_name);
 }
 

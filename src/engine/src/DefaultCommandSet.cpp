@@ -290,8 +290,13 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 	cmd::Register<CommandId::UpsertModel>(im,
 		[](EngineContext* ctx, const UpsertModelCmd& c)
 		{
-			if (!c.name.empty() && !c.model_path.empty() && !c.index_path.empty()) {
+			if (!c.name.empty() && !c.model_path.empty() && !c.index_path.empty() && !c.pool.empty()) {
 				ModelManager* mm = ctx->GetModelManager();
+				GeometryPool* pool = mm->GetPool(c.pool);
+				if (!pool) {
+					Log::Warn("UpsertModel '{}': no geometry pool '{}' - refused.", c.name, c.pool);
+					return;
+				}
 				const ModelId edited = mm->ModelIdOf(c.old_name);
 				if (const ModelId taken = mm->ModelIdOf(c.name); taken && taken != edited) {
 					SDL_Log("UpsertModel: '%s' is taken by another model - refused", c.name.c_str());
@@ -299,7 +304,7 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 				}
 				mm->RenameModel(edited, c.name);
 				mm->LoadModelFromFile(c.name, c.model_path, c.index_path,
-					static_cast<AnchorShift>(c.anchor));
+					static_cast<AnchorShift>(c.anchor), pool);
 				const ModelId id = mm->ModelIdOf(c.name);
 				std::vector<ModelLodSource> lods;
 				for (const ModelLodPaths& l : c.lods) lods.push_back({ l.vertex_path, l.index_path, l.switch_px });
@@ -380,7 +385,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 				const VertexShaderData* prev = sm->GetVertexShader(sm->VertexShaders().Find(c.name));
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
 				sm->CreateVertexShader(c.name, c.path.c_str(), ctx->GetModelManager()->GetPool(c.pool),
-					c.fields, ctx->GetBufferManager(), ctx->GetPassManager(), c.defines, keep);
+					c.fields, ctx->GetPassManager(), c.defines, keep);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}

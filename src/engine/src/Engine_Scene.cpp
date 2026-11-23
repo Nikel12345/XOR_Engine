@@ -548,7 +548,7 @@ static bool CodeOwnedLive(const T* res, const char* what, const std::string& nam
 	return true;
 }
 
-static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm, BufferManager* bm, PassManager* pm)
+static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm, PassManager* pm)
 {
 	ForEachIn(root, "vertex_shaders", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
@@ -557,7 +557,7 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 		std::vector<VertexFieldName> fields;
 		// Не-строка остаётся пустым именем, а не пропускается: пропуск сдвинул бы location следующих полей.
 		ForEachIn(e, "pull", [&](yyjson_val* s) { const char* field = yyjson_get_str(s); fields.emplace_back(field ? field : ""); });
-		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, bm, pm, ReadDefines(e));
+		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, pm, ReadDefines(e));
 	});
 
 	ForEachIn(root, "fragment_shaders", [&](yyjson_val* e) {
@@ -625,7 +625,7 @@ static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager*
 	ReadDoc d(dir, "shaders.json");
 	if (!d) return;
 
-	LoadShaderData     (d.root(), sm, mm, bm, pm);
+	LoadShaderData     (d.root(), sm, mm, pm);
 	LoadRenderPrograms (d.root(), sm, bm, pm);
 	LoadComputePrograms(d.root(), sm, bm, tm, pm);
 

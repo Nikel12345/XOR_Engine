@@ -17,7 +17,7 @@
 
 **Механика.** `BufferData::usage` и `TextureAtlas::tci.usage` наполняют **декларации**:
 `CreateShaderProgram` (GRAPHICS_STORAGE_READ), `CreateComputeShaderProgram` (COMPUTE_STORAGE_READ/
-WRITE/SIMULTANEOUS), `CreateVertexShader` (VERTEX/INDEX). Сам GPU-объект создаётся отложенно —
+WRITE/SIMULTANEOUS), конструктор `GeometryPool` (VERTEX/INDEX). Сам GPU-объект создаётся отложенно —
 `BakePending` в начале `PrepareFunc` (`Engine_Frame.cpp:47`). Дальше важна асимметрия:
 
 - ресурс **ещё не создан** (`usage == 0`) — остаётся в `pending_bakes`, и поздняя декларация его

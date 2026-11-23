@@ -102,6 +102,7 @@ struct UpsertModelCmd {
     std::string index_path;
     uint32_t    anchor = 0;
     std::string old_name;   // != name → переименование ячейки реестра
+    std::string pool;
     std::vector<ModelLodPaths> lods;
 };
 template<> struct CommandPayload<CommandId::UpsertModel> { using type = UpsertModelCmd; };

@@ -300,6 +300,17 @@ void BatchBuilder::ResolveRecipe(PipeManager* pm, PassManager* pass_manager, Tex
                 if (!rp || rp->ordinal >= passes.size() || passes[rp->ordinal] != rp) return;
                 const uint32_t pass_index = rp->ordinal;
 
+                const VertexShaderData* vsd = sm->GetVertexShader(sp.vs_id);
+                if (vsd && vsd->pool_name != model->pool_name) {
+                    const std::pair mismatch{ model_id, sp_id };
+                    if (std::ranges::find(seen_pool_mismatches, mismatch) == seen_pool_mismatches.end()) {
+                        seen_pool_mismatches.push_back(mismatch);
+                        Log::Warn("Model '{}' is in pool '{}', shader program '{}' reads pool '{}' - not drawn by this program.",
+                            mdm->ModelNameOf(model_id), model->pool_name, sm->ShaderProgramNameOf(sp_id), vsd->pool_name);
+                    }
+                    return;
+                }
+
                 const MatSpLayout lay = BuildMatSpLayout(pm, pass_manager, tm, sm, *material, sp, sp_id, sp_params);
                 if (!lay.bindable) return;
 
@@ -427,6 +438,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
     group_table.group_of.assign(size_t(recipes.Count()) * group_table.pass_count, kNoGroup);
     group_index_by_key.assign(passes.size(), {});
     seen_materials.clear();
+    seen_pool_mismatches.clear();
 
     for (uint32_t r = 0; r < recipes.Count(); ++r) {
         if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;

@@ -1,6 +1,5 @@
 ﻿#include "PCH.h"
 #include "ShaderManager.h"
-#include "BufferManager.h"
 #include "GeometryPool.h"
 #include <string_view>
 #include <filesystem>
@@ -255,10 +254,10 @@ std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::st
 }
 
 void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
-    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm,
+    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm,
     const ShaderDefines& defines, ResourceTag tags)
 {
-    RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, bm, pm, tags);
+    RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, pm, tags);
 }
 
 void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
@@ -272,7 +271,7 @@ void ShaderManager::CreateComputeShader(const std::string& name, const char* hls
 }
 
 void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
-    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm, ResourceTag tags)
+    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags)
 {
     if (!source) return;
     if (!pool) {
@@ -333,11 +332,6 @@ void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<
 
     vs->shader_data.shader = CreateGpuShader(source->spv.get(), source->spv_size, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, source->path.c_str());
     if (!vs->shader_data.shader) return;
-
-    for (BufferId buffer : vs->vertex_buffer_ids)
-        bm->GetBufferData(buffer)->usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
-    bm->GetBufferData(vs->index_buffer_id)->usage |= SDL_GPU_BUFFERUSAGE_INDEX;
-
     vertex_shaders.Put(id, std::make_unique<VertexShaderData>(std::move(*vs)));
 }
 

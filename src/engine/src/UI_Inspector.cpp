@@ -726,6 +726,7 @@ namespace {
         static uint32_t    level_count = 1;
         static uint32_t    page = 0;
         static AnchorShift anchorSel = AnchorShift::Keep;
+        static std::string poolSel;
         static std::string syncedFor = "\x01";
 
         if (g_sel.name != syncedFor) {
@@ -734,11 +735,13 @@ namespace {
             for (LevelBuf& l : levels) l = LevelBuf{};
             level_count = 1;
             page = 0;
+            poolSel.clear();
             ModelManager* mm = ctx->GetModelManager();
             if (const ModelData* m = g_sel.name.empty() ? nullptr : mm->FindModel(g_sel.name)) {
                 std::snprintf(levels[0].vert, sizeof levels[0].vert, "%s", m->model_path.c_str());
                 std::snprintf(levels[0].index, sizeof levels[0].index, "%s", m->index_path.c_str());
                 anchorSel = m->anchor;
+                poolSel = m->pool_name;
                 for (const ModelLod& lod : m->lods) {
                     if (level_count >= MAX_MODEL_LODS) break;
                     LevelBuf& l = levels[level_count++];
@@ -763,6 +766,13 @@ namespace {
 
         ImGui::TextDisabled("Model (create / edit)");
         ImGui::InputText("Name", nameBuf, sizeof nameBuf);
+
+        const auto& pools = ctx->GetModelManager()->GetPools();
+        if (ImGui::BeginCombo("Pool", poolSel.c_str())) {
+            for (const auto& [pool_name, pool] : pools)
+                if (ImGui::Selectable(pool_name.c_str(), pool_name == poolSel)) poolSel = pool_name;
+            ImGui::EndCombo();
+        }
 
         ImGui::TextUnformatted("LOD");
         ImGui::SameLine();
@@ -818,7 +828,7 @@ namespace {
             ImGui::EndCombo();
         }
 
-        bool ready = nameBuf[0] != '\0';
+        bool ready = nameBuf[0] != '\0' && pools.contains(poolSel);
         for (uint32_t L = 0; L < level_count; ++L) ready = ready && levels[L].vert[0] && levels[L].index[0];
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
@@ -826,7 +836,7 @@ namespace {
             for (uint32_t L = 1; L < level_count; ++L)
                 lods.push_back({ levels[L].vert, levels[L].index, levels[L].switch_px });
             cmd::Push<CommandId::UpsertModel>(ctx->GetInputManager(), nameBuf, levels[0].vert, levels[0].index,
-                                              static_cast<uint32_t>(anchorSel), g_sel.name, std::move(lods));
+                                              static_cast<uint32_t>(anchorSel), g_sel.name, poolSel, std::move(lods));
             g_sel = Selection{}; g_sel.kind = SelKind::Model; g_sel.name = nameBuf;
         }
         ImGui::EndDisabled();

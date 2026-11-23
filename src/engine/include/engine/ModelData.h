@@ -53,7 +53,6 @@ struct ModelData {
     std::vector<ModelLod>    lods;
     AnchorShift anchor = AnchorShift::Keep;
 
-    // Пусто = дефолтный пул.
     std::string pool_name;
 
     // При placed == false отсчитывается от начала стейджинга, дальше — от начала буфера.

@@ -39,7 +39,7 @@ public:
 	ShaderManager(SDL_GPUDevice* device, std::string spirv_target_env);
 	// Повтор с тем же именем заменяет шейдер в ячейке, если новый подходит всем программам на ней.
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-	                        const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm,
+	                        const std::vector<VertexFieldName>& fields, PassManager* pm,
 	                        const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 	void CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 
@@ -47,7 +47,7 @@ public:
 	// Шейдер всегда CodeOwned: сцена хранит только путь, и на загрузке .spv ушёл бы в компилятор HLSL.
 	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
 	                               const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
-	                               BufferManager* bm, PassManager* pm, ResourceTag tags = ResourceTag::None);
+	                               PassManager* pm, ResourceTag tags = ResourceTag::None);
 	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
 	                                 PassManager* pm, ResourceTag tags = ResourceTag::None);
 	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
@@ -195,7 +195,7 @@ private:
 	std::optional<ShaderSource> ReadSPIRV(const char* spv_path, std::vector<std::string>&& pushes);
 
 	void RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source, const GeometryPool* pool,
-	                          const std::vector<VertexFieldName>& fields, BufferManager* bm, PassManager* pm, ResourceTag tags);
+	                          const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags);
 	void RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags);
 	void RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags);
 
