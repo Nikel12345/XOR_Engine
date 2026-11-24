@@ -77,6 +77,11 @@ inline std::streamsize safe_size_ss(size_t val) {
     return static_cast<std::streamsize>(val);
 }
 
+inline size_t safe_ss_size(std::streamoff val) {
+    assert(val >= 0);
+    return static_cast<size_t>(val);
+}
+
 inline float safe_d_f(double val) {
     assert(!std::isfinite(val) || std::fabs(val) <= static_cast<double>(std::numeric_limits<float>::max()));
     return static_cast<float>(val);

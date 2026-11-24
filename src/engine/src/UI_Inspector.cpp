@@ -625,6 +625,25 @@ namespace {
                   || a->texture_type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
     }
 
+    bool ResourceExists(EngineContext* ctx, SelKind kind, const std::string& name)
+    {
+        const ShaderManager* sm = ctx->GetShaderManager();
+        switch (kind) {
+        case SelKind::Texture: return static_cast<bool>(ctx->GetTextureManager()->TextureIdOf(name));
+        case SelKind::Model:   return static_cast<bool>(ctx->GetModelManager()->ModelIdOf(name));
+        case SelKind::Shader:  return static_cast<bool>(sm->ShaderProgramIdOf(name));
+        case SelKind::Vsd:     return static_cast<bool>(sm->VertexShaders().Find(name));
+        case SelKind::Fsd:     return static_cast<bool>(sm->FragmentShaders().Find(name));
+        case SelKind::Csd:     return static_cast<bool>(sm->ComputeShaders().Find(name));
+        default:               return false;
+        }
+    }
+
+    bool NameTaken(EngineContext* ctx, const char* name)
+    {
+        return g_sel.name != name && ResourceExists(ctx, g_sel.kind, name);
+    }
+
     void TextureEditor(EngineContext* ctx)
     {
         static char        nameBuf[128] = "";
@@ -698,15 +717,17 @@ namespace {
             ImGui::EndCombo();
         }
 
-        const bool ready = nameBuf[0] && !atlasSel.empty() && pathBuf[0];
+        const bool taken = NameTaken(ctx, nameBuf);
+        const bool ready = nameBuf[0] && !taken && !atlasSel.empty() && pathBuf[0];
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::UpsertTexture>(ctx->GetInputManager(), nameBuf, atlasSel, pathBuf,
                                                 cubeSel ? 0u : static_cast<uint32_t>(convSel),
                                                 g_sel.name, cubeSel);
-            g_sel = Selection{}; g_sel.kind = SelKind::Texture; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
 
         if (!g_sel.name.empty()) {
             ImGui::SameLine();
@@ -720,7 +741,7 @@ namespace {
 
     void ModelEditor(EngineContext* ctx)
     {
-        struct LevelBuf { char vert[512] = ""; char index[512] = ""; float switch_px = 0.0f; };
+        struct LevelBuf { char vert[512] = ""; char index[512] = ""; float switch_px = 0.0f; bool by_model = false; std::string model; };
         static char        nameBuf[128] = "";
         static LevelBuf    levels[MAX_MODEL_LODS];
         static uint32_t    level_count = 1;
@@ -737,7 +758,7 @@ namespace {
             page = 0;
             poolSel.clear();
             ModelManager* mm = ctx->GetModelManager();
-            if (const ModelData* m = g_sel.name.empty() ? nullptr : mm->FindModel(g_sel.name)) {
+            if (const ModelData* m = g_sel.name.empty() ? nullptr : mm->GetModel(g_sel.name, true)) {
                 std::snprintf(levels[0].vert, sizeof levels[0].vert, "%s", m->model_path.c_str());
                 std::snprintf(levels[0].index, sizeof levels[0].index, "%s", m->index_path.c_str());
                 anchorSel = m->anchor;
@@ -745,10 +766,12 @@ namespace {
                 for (const ModelLod& lod : m->lods) {
                     if (level_count >= MAX_MODEL_LODS) break;
                     LevelBuf& l = levels[level_count++];
-                    if (const ModelData* lm = mm->FindModel(lod.model)) {
-                        std::snprintf(l.vert, sizeof l.vert, "%s", lm->model_path.c_str());
-                        std::snprintf(l.index, sizeof l.index, "%s", lm->index_path.c_str());
+                    l.by_model = !lod.files;
+                    if (lod.files) {
+                        std::snprintf(l.vert, sizeof l.vert, "%s", lod.files->vertex_path.c_str());
+                        std::snprintf(l.index, sizeof l.index, "%s", lod.files->index_path.c_str());
                     }
+                    else l.model = mm->ModelNameOf(lod.model);
                     l.switch_px = lod.switch_px;
                 }
             }
@@ -803,13 +826,35 @@ namespace {
         ImGui::EndDisabled();
 
         LevelBuf& cur = levels[page];
-        ImGui::InputText("Vertices", cur.vert, sizeof cur.vert);
-        ImGui::SameLine();
-        if (ImGui::Button("Browse...##v")) OpenFileDialog(PickTarget::ModelVert, filters, 2);
+        ModelManager* mm = ctx->GetModelManager();
+        if (page > 0) {
+            int source = cur.by_model ? 1 : 0;
+            ImGui::RadioButton("Files", &source, 0);
+            ImGui::SameLine();
+            ImGui::RadioButton("Model", &source, 1);
+            cur.by_model = source == 1;
+        }
+        if (cur.by_model) {
+            if (ImGui::BeginCombo("Model##level", cur.model.c_str())) {
+                for (int32_t i = 0; i < mm->Models().Count(); ++i) {
+                    const ModelCell& c = mm->Models().At(i);
+                    if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                    if (ImGui::Selectable(c.name.c_str(), c.name == cur.model)) cur.model = c.name;
+                }
+                ImGui::EndCombo();
+            }
+            if (mm->LevelCount(mm->ModelIdOf(cur.model)) > 1)
+                ImGui::TextDisabled("its base geometry, own LODs are ignored");
+        }
+        else {
+            ImGui::InputText("Vertices", cur.vert, sizeof cur.vert);
+            ImGui::SameLine();
+            if (ImGui::Button("Browse...##v")) OpenFileDialog(PickTarget::ModelVert, filters, 2);
 
-        ImGui::InputText("Indices", cur.index, sizeof cur.index);
-        ImGui::SameLine();
-        if (ImGui::Button("Browse...##i")) OpenFileDialog(PickTarget::ModelIndex, filters, 2);
+            ImGui::InputText("Indices", cur.index, sizeof cur.index);
+            ImGui::SameLine();
+            if (ImGui::Button("Browse...##i")) OpenFileDialog(PickTarget::ModelIndex, filters, 2);
+        }
 
         if (page > 0)
             ImGui::DragFloat("Switch px", &cur.switch_px, 0.5f, 0.0f, 16384.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
@@ -828,19 +873,24 @@ namespace {
             ImGui::EndCombo();
         }
 
-        bool ready = nameBuf[0] != '\0' && pools.contains(poolSel);
-        for (uint32_t L = 0; L < level_count; ++L) ready = ready && levels[L].vert[0] && levels[L].index[0];
+        const bool taken = NameTaken(ctx, nameBuf);
+        bool ready = nameBuf[0] != '\0' && !taken && pools.contains(poolSel);
+        for (uint32_t L = 0; L < level_count; ++L)
+            ready = ready && (levels[L].by_model ? static_cast<bool>(mm->ModelIdOf(levels[L].model)) : levels[L].vert[0] && levels[L].index[0]);
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
-            std::vector<ModelLodPaths> lods;
-            for (uint32_t L = 1; L < level_count; ++L)
-                lods.push_back({ levels[L].vert, levels[L].index, levels[L].switch_px });
+            std::vector<ModelLodCmd> lods;
+            for (uint32_t L = 1; L < level_count; ++L) {
+                const LevelBuf& l = levels[L];
+                if (l.by_model) lods.push_back({ l.model, l.switch_px });
+                else            lods.push_back({ {}, l.switch_px, ModelLodPaths{ l.vert, l.index } });
+            }
             cmd::Push<CommandId::UpsertModel>(ctx->GetInputManager(), nameBuf, levels[0].vert, levels[0].index,
                                               static_cast<uint32_t>(anchorSel), g_sel.name, poolSel, std::move(lods));
-            g_sel = Selection{}; g_sel.kind = SelKind::Model; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
-
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
     }
 
     // У sp, созданной из UI, push-констант нет: push и dispatch — это код.
@@ -886,7 +936,7 @@ namespace {
 
     void ShaderInspector(EngineContext* ctx, const std::string& spName)
     {
-        ShaderProgram* sp = spName.empty() ? nullptr : ctx->GetShaderManager()->GetShaderProgram(spName);
+        ShaderProgram* sp = spName.empty() ? nullptr : ctx->GetShaderManager()->GetShaderProgram(spName, true);
         const bool creating = (sp == nullptr);
         InputManager* im = ctx->GetInputManager();
         if (creating) ImGui::TextUnformatted("Shader: (new)");
@@ -995,17 +1045,16 @@ namespace {
         }
 
         ImGui::Separator();
-        const bool nameFree = !smgr->ShaderProgramIdOf(nameBuf);
-        const bool ready = nameBuf[0] && !vsSel.empty() && !fsSel.empty() && !passSel.empty()
-            && (!creating || nameFree);
+        const bool taken = NameTaken(ctx, nameBuf);
+        const bool ready = nameBuf[0] && !taken && !vsSel.empty() && !fsSel.empty() && !passSel.empty();
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button(creating ? "Create" : "Apply / Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::RecreateShader>(im, spName, nameBuf, vsSel, fsSel, passSel,
                                                 spdBuf, vsBufSel, fsBufSel, slotsSel);
-            g_sel = Selection{}; g_sel.kind = SelKind::Shader; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
-        if (creating && nameBuf[0] && !nameFree) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
 
         if (!creating) {
             ImGui::Separator();
@@ -1156,14 +1205,16 @@ namespace {
         if (ImGui::Button("Browse...##fsd")) OpenFileDialog(PickTarget::ShaderFrag, kHlslFilters, 2);
         DefinesField(defsBuf, sizeof defsBuf);
 
-        const bool ready = nameBuf[0] && pathBuf[0];
+        const bool taken = NameTaken(ctx, nameBuf);
+        const bool ready = nameBuf[0] && !taken && pathBuf[0];
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::UpsertFragmentShader>(ctx->GetInputManager(),
                 nameBuf, pathBuf, g_sel.name, DefinesFromStr(defsBuf));
-            g_sel = Selection{}; g_sel.kind = SelKind::Fsd; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
         if (!g_sel.name.empty()) {
             ImGui::SameLine();
             const bool used = ctx->GetShaderManager()->IsFragmentShaderUsed(ctx->GetShaderManager()->FragmentShaders().Find(g_sel.name));
@@ -1197,14 +1248,16 @@ namespace {
         if (ImGui::Button("Browse...##csd")) OpenFileDialog(PickTarget::ShaderComp, kHlslFilters, 2);
         DefinesField(defsBuf, sizeof defsBuf);
 
-        const bool ready = nameBuf[0] && pathBuf[0];
+        const bool taken = NameTaken(ctx, nameBuf);
+        const bool ready = nameBuf[0] && !taken && pathBuf[0];
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::UpsertComputeShader>(ctx->GetInputManager(),
                 nameBuf, pathBuf, g_sel.name, DefinesFromStr(defsBuf));
-            g_sel = Selection{}; g_sel.kind = SelKind::Csd; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
         if (!g_sel.name.empty()) {
             ImGui::SameLine();
             const bool used = ctx->GetShaderManager()->IsComputeShaderUsed(ctx->GetShaderManager()->ComputeShaders().Find(g_sel.name));
@@ -1287,14 +1340,16 @@ namespace {
             ImGui::EndCombo();
         }
 
-        const bool ready = nameBuf[0] && pathBuf[0] && !fields.empty() && pool;
+        const bool taken = NameTaken(ctx, nameBuf);
+        const bool ready = nameBuf[0] && !taken && pathBuf[0] && !fields.empty() && pool;
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
             cmd::Push<CommandId::UpsertVertexShader>(ctx->GetInputManager(),
                 nameBuf, pathBuf, g_sel.name, poolSel, fields, DefinesFromStr(defsBuf));
-            g_sel = Selection{}; g_sel.kind = SelKind::Vsd; g_sel.name = nameBuf;
+            g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
         if (!g_sel.name.empty()) {
             ImGui::SameLine();
             const bool used = ctx->GetShaderManager()->IsVertexShaderUsed(ctx->GetShaderManager()->VertexShaders().Find(g_sel.name));
@@ -1350,6 +1405,13 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         ImGui::Separator();
     }
 
+    const bool waiting = !g_sel.pending_name.empty() && ctx->GetInputManager()->HasPendingCommands();
+    if (!waiting && !g_sel.pending_name.empty()) {
+        if (ResourceExists(ctx, g_sel.kind, g_sel.pending_name)) g_sel.name = g_sel.pending_name;
+        g_sel.pending_name.clear();
+    }
+
+    ImGui::BeginDisabled(waiting);
     switch (g_sel.kind)
     {
     case SelKind::Entity:
@@ -1444,6 +1506,7 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         ImGui::TextDisabled("Nothing selected.");
         break;
     }
+    ImGui::EndDisabled();
 
     ImGui::End();
 }

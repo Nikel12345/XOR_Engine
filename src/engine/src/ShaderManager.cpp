@@ -112,6 +112,14 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     return ptr;
 }
 
+bool ShaderManager::MoveShaderProgram(ShaderProgramId from, ShaderProgramId to)
+{
+    if (!shader_programs.Move(from, to)) return false;
+    shader_programs.Get(to)->debug_name = shader_programs.NameOf(to);
+    dirty_graphics_pipelines = true;
+    return true;
+}
+
 ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,
     std::vector<BufferDataName> rw_storage_buffers, std::vector<BufferDataName> ro_storage_buffers,
     std::vector<ComputeRWTextureBindingParametr> rw_storage_textures,
@@ -479,10 +487,10 @@ size_t ShaderManager::ClearSceneShaders()
     return removed;
 }
 
-ShaderProgram* ShaderManager::GetShaderProgram(const ShaderName& name)
+ShaderProgram* ShaderManager::GetShaderProgram(const ShaderName& name, bool no_log)
 {
     ShaderProgram* sp = shader_programs.Get(shader_programs.Find(name));
-    if (!sp) SDL_Log("Shader program '%s' not found", name.c_str());
+    if (!sp && !no_log) Log::Warn("Shader program '{}' not found.", name);
     return sp;
 }
 

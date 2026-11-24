@@ -253,34 +253,34 @@ std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::st
     return ids;
 }
 
-void ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
+VertexShaderData* ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
     const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm,
     const ShaderDefines& defines, ResourceTag tags)
 {
-    RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, pm, tags);
+    return RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, pm, tags);
 }
 
-void ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
+FragmentShaderData* ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
 {
-    RegisterFragmentShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, defines), pm, tags);
+    return RegisterFragmentShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, defines), pm, tags);
 }
 
-void ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
+ComputeShaderData* ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
 {
-    RegisterComputeShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, defines), tags);
+    return RegisterComputeShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, defines), tags);
 }
 
-void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
+VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
     const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags)
 {
-    if (!source) return;
+    if (!source) return nullptr;
     if (!pool) {
         Log::Warn("Vertex shader '{}': no geometry pool - shader NOT created.", name);
-        return;
+        return nullptr;
     }
     if (fields.empty()) {
         Log::Warn("Vertex shader '{}': no fields of pool '{}' requested - shader NOT created.", name, pool->Name());
-        return;
+        return nullptr;
     }
 
     std::vector<VertexFieldId> field_ids;
@@ -290,10 +290,10 @@ void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<
         if (!field_ids.back())
             Log::Warn("Vertex shader '{}': pool '{}' has no field '{}' - shader NOT created.", name, pool->Name(), field);
     }
-    if (std::ranges::find(field_ids, VertexFieldId{}) != field_ids.end()) return;
+    if (std::ranges::find(field_ids, VertexFieldId{}) != field_ids.end()) return nullptr;
 
     std::optional<VertexShaderData> vs = DescribeVertexShader(source->spv.get(), source->spv_size, source->path.c_str());
-    if (!vs) return;
+    if (!vs) return nullptr;
     // Рефлексия видит только прочитанные входы: поле под непрочитанный лишним не считается.
     bool inputs_covered = true;
     for (const StageVar& in : vs->shader_data.inputs) {
@@ -302,8 +302,8 @@ void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<
             name, in.location, field_ids.size(), pool->Name());
         inputs_covered = false;
     }
-    if (!inputs_covered) return;
-    if (!PushesMatchUniformBlocks(name, source->pushes.size(), vs->shader_data.resources.num_uniform_buffers)) return;
+    if (!inputs_covered) return nullptr;
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), vs->shader_data.resources.num_uniform_buffers)) return nullptr;
 
     GeometryPool::VertexInput input = pool->InputFor(field_ids);
     vs->attributes = std::move(input.attributes);
@@ -327,20 +327,21 @@ void ShaderManager::RegisterVertexShader(const std::string& name, std::optional<
     if (!fits) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "CreateVertexShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
-        return;
+        return nullptr;
     }
 
     vs->shader_data.shader = CreateGpuShader(source->spv.get(), source->spv_size, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, vs->shader_data, source->path.c_str());
-    if (!vs->shader_data.shader) return;
+    if (!vs->shader_data.shader) return nullptr;
     vertex_shaders.Put(id, std::make_unique<VertexShaderData>(std::move(*vs)));
+    return vertex_shaders.Get(id);
 }
 
-void ShaderManager::RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags)
+FragmentShaderData* ShaderManager::RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags)
 {
-    if (!source) return;
+    if (!source) return nullptr;
     std::optional<FragmentShaderData> fs = DescribeFragmentShader(source->spv.get(), source->spv_size, source->path.c_str());
-    if (!fs) return;
-    if (!PushesMatchUniformBlocks(name, source->pushes.size(), fs->shader_data.resources.num_uniform_buffers)) return;
+    if (!fs) return nullptr;
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), fs->shader_data.resources.num_uniform_buffers)) return nullptr;
     fs->defines = std::move(source->defines);
     fs->push_kind_ids = InternPushKinds(source->pushes);
     fs->tags = tags;
@@ -356,20 +357,21 @@ void ShaderManager::RegisterFragmentShader(const std::string& name, std::optiona
     if (!fits) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "CreateFragmentShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
-        return;
+        return nullptr;
     }
 
     fs->shader_data.shader = CreateGpuShader(source->spv.get(), source->spv_size, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, fs->shader_data, source->path.c_str());
-    if (!fs->shader_data.shader) return;
+    if (!fs->shader_data.shader) return nullptr;
     fragment_shaders.Put(id, std::make_unique<FragmentShaderData>(std::move(*fs)));
+    return fragment_shaders.Get(id);
 }
 
-void ShaderManager::RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags)
+ComputeShaderData* ShaderManager::RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags)
 {
-    if (!source) return;
+    if (!source) return nullptr;
     std::optional<ComputeShaderData> cs = DescribeComputeShader(source->spv.get(), source->spv_size, source->path.c_str());
-    if (!cs) return;
-    if (!PushesMatchUniformBlocks(name, source->pushes.size(), cs->num_uniform_buffers)) return;
+    if (!cs) return nullptr;
+    if (!PushesMatchUniformBlocks(name, source->pushes.size(), cs->num_uniform_buffers)) return nullptr;
     cs->defines = std::move(source->defines);
     cs->push_kind_ids = InternPushKinds(source->pushes);
     cs->tags = tags;
@@ -383,13 +385,14 @@ void ShaderManager::RegisterComputeShader(const std::string& name, std::optional
     if (!fits) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
             "CreateComputeShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
-        return;
+        return nullptr;
     }
 
     // Реестр владеет сырым spv_code — при перезаписи имени старый освобождаем (иначе течёт).
     if (ComputeShaderData* old = compute_shaders.Get(id); old && old->spv_code) SDL_free(old->spv_code);
     cs->spv_code = source->spv.release();
     compute_shaders.Put(id, std::make_unique<ComputeShaderData>(std::move(*cs)));
+    return compute_shaders.Get(id);
 }
 
 std::shared_ptr<SDL_GPUShader> ShaderManager::LookupGpuShader(uint64_t key) const

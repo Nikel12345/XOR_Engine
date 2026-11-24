@@ -316,7 +316,7 @@ static void SaveModels(const std::string& dir, ModelManager* mm)
 	for (int32_t mi = 0; mi < mm->Models().Count(); ++mi)
 		if (const ModelData* m = mm->Models().At(mi).object.get())
 			for (const ModelLod& lod : m->lods)
-				if (lod.model.v != mi) levels.insert(lod.model.v);
+				if (lod.files) levels.insert(lod.model.v);
 	for (int32_t mi = 0; mi < mm->Models().Count(); ++mi) {
 		const ModelCell& cell = mm->Models().At(mi);
 		const ModelData* m = cell.object.get();
@@ -331,11 +331,13 @@ static void SaveModels(const std::string& dir, ModelManager* mm)
 		if (!m->lods.empty()) {
 			yyjson_mut_val* lods = yyjson_mut_obj_add_arr(d.doc, e, "lods");
 			for (const ModelLod& lod : m->lods) {
-				const ModelData* lm = mm->FindModel(lod.model);
 				yyjson_mut_val* l = yyjson_mut_arr_add_obj(d.doc, lods);
-				yyjson_mut_obj_add_strcpy(d.doc, l, "vertex", lm ? lm->model_path.c_str() : "");
-				yyjson_mut_obj_add_strcpy(d.doc, l, "index",  lm ? lm->index_path.c_str() : "");
-				yyjson_mut_obj_add_real  (d.doc, l, "switch", lod.switch_px);
+				if (lod.files) {
+					yyjson_mut_obj_add_strcpy(d.doc, l, "vertex", lod.files->vertex_path.c_str());
+					yyjson_mut_obj_add_strcpy(d.doc, l, "index",  lod.files->index_path.c_str());
+				}
+				else yyjson_mut_obj_add_strcpy(d.doc, l, "model", mm->ModelNameOf(lod.model).c_str());
+				yyjson_mut_obj_add_real(d.doc, l, "switch", lod.switch_px);
 			}
 		}
 		++saved;
@@ -475,7 +477,7 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 
 void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_root)
 {
-	SceneData* scene = object_manager->GetScene(scene_name);
+	SceneData* scene = object_manager->GetScene(scene_name, true);
 	if (!scene) { SDL_Log("SaveScene: scene '%s' not found", scene_name.c_str()); return; }
 
 	const std::string dir = scenes_root + "/" + scene_name;
@@ -525,13 +527,19 @@ static void LoadModels(const std::string& dir, ModelManager* mm)
 	ReadDoc d(dir, "models.json");
 	if (!d) return;
 
+	// Имена раньше уровней: ссылка на модель, записанную ниже, заняла бы ячейку не по порядку
+	// манифеста, и сохранение переставило бы записи.
+	ForEachIn(d.root(), "models", [&](yyjson_val* m) { mm->InternModel(JsonStr(m, "name")); });
+
 	std::vector<SceneModelEntry> entries;
 	ForEachIn(d.root(), "models", [&](yyjson_val* m) {
 		SceneModelEntry entry{ JsonStr(m, "name"), JsonStr(m, "vertex"), JsonStr(m, "index"),
 		                       (AnchorShift)JsonInt(m, "anchor", 0), JsonStr(m, "pool") };
 		ForEachIn(m, "lods", [&](yyjson_val* l) {
-			entry.lods.push_back({ JsonStr(l, "vertex"), JsonStr(l, "index"),
-			                       static_cast<float>(yyjson_get_num(yyjson_obj_get(l, "switch"))) });
+			ModelLod lod{ {}, static_cast<float>(yyjson_get_num(yyjson_obj_get(l, "switch"))) };
+			if (yyjson_obj_get(l, "model")) lod.model = mm->InternModel(JsonStr(l, "model"));
+			else                            lod.files = LodFiles{ JsonStr(l, "vertex"), JsonStr(l, "index") };
+			entry.lods.push_back(std::move(lod));
 		});
 		entries.push_back(std::move(entry));
 	});

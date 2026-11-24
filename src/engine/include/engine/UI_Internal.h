@@ -16,6 +16,7 @@ struct Selection {
     Entity      entity  = static_cast<Entity>(-1);
     int         index   = -1;
     std::string name;
+    std::string pending_name;   // имя из отправленной правки; её могут отклонить
     UINodeIndex ui_node;
 };
 

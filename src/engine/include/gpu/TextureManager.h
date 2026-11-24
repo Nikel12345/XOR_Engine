@@ -103,12 +103,13 @@ public:
 	void PackAtlases() { _ReleasePendingRegions(); _BuildUploadTasks(); }
 
 	SDL_GPUSampler* CreateSampler(const std::string& name, SDL_GPUSamplerCreateInfo sci);
-	SDL_GPUSampler* GetSampler(const std::string& name);
+	SDL_GPUSampler* GetSampler(const std::string& name, bool no_log = false);
 	
 	void DeleteTexture(SDL_GPUTexture* texture);
 
 	bool DeleteTextureHandle(TextureId id, NameSlot slot);
 	bool RenameTexture(TextureId id, const std::string& new_name);
+	bool MoveTexture(TextureId from, TextureId to);
 
 	size_t LoadSceneTextures(const std::vector<SceneTextureEntry>& entries,
 		const std::function<TextureHandle*(const SceneTextureEntry&)>& create_from_file);
@@ -139,9 +140,9 @@ public:
 
 public:
 	TextureHandle* GetTextureHandle(TextureId id) const { return handles_data.Get(id); }
-	TextureHandle* GetTextureHandle(const std::string& name) const {
+	TextureHandle* GetTextureHandle(const std::string& name, bool no_log = false) const {
 		TextureHandle* h = handles_data.Get(handles_data.Find(name));
-		if (!h) SDL_Log("Texture '%s' not found", name.c_str());
+		if (!h && !no_log) Log::Warn("Texture '{}' not found.", name);
 		return h;
 	}
 	TextureId          TextureIdOf(const std::string& name) const { return handles_data.Find(name); }
@@ -150,9 +151,9 @@ public:
 	const TextureRegistry& Textures() const { return handles_data; }
 
 	TextureAtlas* GetTextureAtlas(AtlasId id) const { return atlases_data.Get(id); }
-	TextureAtlas* GetTextureAtlas(const std::string& name) const {
+	TextureAtlas* GetTextureAtlas(const std::string& name, bool no_log = false) const {
 		TextureAtlas* a = atlases_data.Get(atlases_data.Find(name));
-		if (!a) SDL_Log("Texture atlas '%s' not found", name.c_str());
+		if (!a && !no_log) Log::Warn("Texture atlas '{}' not found.", name);
 		return a;
 	}
 	AtlasId            AtlasIdOf(const std::string& name) const { return atlases_data.Find(name); }

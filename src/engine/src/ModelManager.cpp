@@ -2,6 +2,7 @@
 #include <fstream>
 #include <iostream>
 #include <cstring>
+#include <optional>
 #include "ModelManager.h"
 #include <algorithm>
 #include "BufferManager.h"
@@ -61,6 +62,12 @@ private:
 };
 
 
+struct StagedMesh {
+    ModelData*    model = nullptr;   // nullptr: модель удалена или перезалита до размещения
+    GeometryRange verts;
+    GeometryRange index;
+};
+
 struct PoolResidency {
     // БАЙТЫ раскладки пула: вершина i начинается с i * VertexSize().
     std::vector<std::byte> staging_vertices;
@@ -73,7 +80,7 @@ struct PoolResidency {
     GeometryRange batch_verts;
     GeometryRange batch_index;
     bool batch_allocated = false;
-    std::vector<ModelData*> batch;
+    std::vector<StagedMesh> batch;
 
     std::vector<std::pair<GeometryRange, GeometryRange>> pending_free;
 };
@@ -86,16 +93,85 @@ struct SubMeshFileEntry {
     uint32_t material_index;
 };
 
+struct MeshSource {
+    std::vector<SubMeshFileEntry> submeshes;
+    std::vector<std::byte>        vertices;
+    std::vector<Uint32>           indices;
+};
+
+static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, const std::string& path_ind, const GeometryPool& pool)
+{
+    std::ifstream vertex_file(path_vert, std::ios::binary | std::ios::ate);
+    std::ifstream index_file(path_ind, std::ios::binary | std::ios::ate);
+    if (!vertex_file || !index_file) {
+        Log::Warn("Model file '{}' cannot be opened - model NOT loaded.", vertex_file ? path_ind : path_vert);
+        return std::nullopt;
+    }
+    const size_t vertex_file_bytes = safe_ss_size(vertex_file.tellg());
+    const size_t index_bytes = safe_ss_size(index_file.tellg());
+    vertex_file.seekg(0);
+    index_file.seekg(0);
+
+    uint32_t submesh_count = 0;
+    vertex_file.read(reinterpret_cast<char*>(&submesh_count), sizeof(submesh_count));
+    const size_t table_bytes = size_t(submesh_count) * sizeof(SubMeshFileEntry);
+    const size_t header_bytes = sizeof(submesh_count) + table_bytes;
+    if (submesh_count == 0 || header_bytes > vertex_file_bytes) {
+        Log::Warn("Model file '{}': a table of {} submeshes does not fit {} bytes of the file - model NOT loaded.",
+            path_vert, submesh_count, vertex_file_bytes);
+        return std::nullopt;
+    }
+
+    MeshSource mesh;
+    mesh.submeshes.resize(submesh_count);
+    vertex_file.read(reinterpret_cast<char*>(mesh.submeshes.data()), safe_size_ss(table_bytes));
+
+    uint64_t vertex_count = 0, index_count = 0;
+    for (const SubMeshFileEntry& e : mesh.submeshes) {
+        vertex_count = std::max(vertex_count, uint64_t{ e.vertexOffset } + e.vertexCount);
+        index_count = std::max(index_count, uint64_t{ e.indexOffset } + e.indexCount);
+    }
+    const size_t vertex_bytes = vertex_file_bytes - header_bytes;
+    if (vertex_bytes == 0 || vertex_bytes != vertex_count * pool.VertexSize()) {
+        Log::Warn("Model file '{}': header describes {} vertices, {} bytes each in pool '{}', but the file holds {} bytes of vertices - model NOT loaded.",
+            path_vert, vertex_count, pool.VertexSize(), pool.Name(), vertex_bytes);
+        return std::nullopt;
+    }
+    if (index_bytes == 0 || index_bytes != index_count * sizeof(Uint32)) {
+        Log::Warn("Model file '{}': header of '{}' describes {} indices, but the file holds {} bytes - model NOT loaded.",
+            path_ind, path_vert, index_count, index_bytes);
+        return std::nullopt;
+    }
+
+    mesh.vertices.resize(vertex_bytes);
+    mesh.indices.resize(index_count);
+    vertex_file.read(reinterpret_cast<char*>(mesh.vertices.data()), safe_size_ss(vertex_bytes));
+    index_file.read(reinterpret_cast<char*>(mesh.indices.data()), safe_size_ss(index_bytes));
+    if (!vertex_file || !index_file) {
+        Log::Warn("Model file '{}' is not read to the end - model NOT loaded.", vertex_file ? path_ind : path_vert);
+        return std::nullopt;
+    }
+    for (const SubMeshFileEntry& e : mesh.submeshes) {
+        const auto first = mesh.indices.begin() + e.indexOffset;
+        const auto last = first + e.indexCount;
+        const auto outside = std::find_if(first, last, [&e](Uint32 index) { return index >= e.vertexCount; });
+        if (outside == last) continue;
+        Log::Warn("Model file '{}': index {} points outside a submesh of {} vertices - model NOT loaded.",
+            path_ind, *outside, e.vertexCount);
+        return std::nullopt;
+    }
+    return mesh;
+}
+
 // Вершина без позиции законна: сабмеши получают вырожденную сферу w = -1, и отсев
 // трактует такую модель как видимую всегда.
-static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, ModelData* model,
-    const std::vector<SubMeshFileEntry>& entries, uint32_t vbase, uint32_t ibase)
+static void BuildSubmeshes(ModelData& model, const MeshSource& mesh, const GeometryPool& pool, uint32_t vbase, uint32_t ibase)
 {
-    const uint32_t vsize = pool->VertexSize();
+    const uint32_t vsize = pool.VertexSize();
 
-    model->submeshes.clear();
-    model->submeshes.reserve(entries.size());
-    for (const SubMeshFileEntry& e : entries) {
+    model.submeshes.clear();
+    model.submeshes.reserve(mesh.submeshes.size());
+    for (const SubMeshFileEntry& e : mesh.submeshes) {
         SubMeshData sub{};
         sub.vertexOffset = vbase + e.vertexOffset;
         sub.indexOffset = ibase + e.indexOffset;
@@ -104,13 +180,13 @@ static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, M
         sub.material_index = e.material_index;
         sub.sphere = glm::vec4(0.0f, 0.0f, 0.0f, -1.0f);
 
-        if (e.vertexCount > 0 && pool->HasPosition()) {
-            const std::byte* first = staging + (size_t(vbase) + e.vertexOffset) * vsize;
-            const glm::vec3 p0 = pool->ReadPosition(first);
+        if (e.vertexCount > 0 && pool.HasPosition()) {
+            const std::byte* first = mesh.vertices.data() + size_t(e.vertexOffset) * vsize;
+            const glm::vec3 p0 = pool.ReadPosition(first);
             glm::vec3 center(0.0f);
             glm::vec3 mn = p0, mx = p0;
             for (uint32_t k = 0; k < e.vertexCount; ++k) {
-                const glm::vec3 p = pool->ReadPosition(first + size_t(k) * vsize);
+                const glm::vec3 p = pool.ReadPosition(first + size_t(k) * vsize);
                 center += p;
                 mn = glm::min(mn, p);
                 mx = glm::max(mx, p);
@@ -119,34 +195,34 @@ static void BuildSubmeshes(const std::byte* staging, const GeometryPool* pool, M
 
             float radius = 0.0f;
             for (uint32_t k = 0; k < e.vertexCount; ++k) {
-                float d = glm::distance(center, pool->ReadPosition(first + size_t(k) * vsize));
+                float d = glm::distance(center, pool.ReadPosition(first + size_t(k) * vsize));
                 if (d > radius) radius = d;
             }
             sub.sphere = glm::vec4(center, radius);
             sub.aabb_center = (mn + mx) * 0.5f;
             sub.aabb_half = (mx - mn) * 0.5f;
         }
-        model->submeshes.push_back(sub);
+        model.submeshes.push_back(sub);
     }
 }
 
 // Вызывается ДО BuildSubmeshes: тогда сфера и AABB сабмешей считаются уже от нового origin.
 // Возвращает применённый сдвиг.
-static AnchorShift ApplyAnchorShift(std::byte* staging, const GeometryPool* pool, size_t vbase, uint32_t vcount,
-    AnchorShift anchor, const std::string& model)
+static AnchorShift ApplyAnchorShift(MeshSource& mesh, const GeometryPool& pool, AnchorShift anchor, const std::string& model)
 {
-    if (anchor == AnchorShift::Keep || vcount == 0) return AnchorShift::Keep;
-    if (!pool->HasPosition()) {
-        Log::Warn("Model '{}': vertices of pool '{}' have no position - anchor shift ignored.", model, pool->Name());
+    if (anchor == AnchorShift::Keep) return AnchorShift::Keep;
+    if (!pool.HasPosition()) {
+        Log::Warn("Model '{}': vertices of pool '{}' have no position - anchor shift ignored.", model, pool.Name());
         return AnchorShift::Keep;
     }
 
-    const uint32_t vsize = pool->VertexSize();
-    std::byte* first = staging + vbase * vsize;
+    const uint32_t vsize = pool.VertexSize();
+    const size_t vcount = mesh.vertices.size() / vsize;
+    std::byte* first = mesh.vertices.data();
 
-    glm::vec3 mn = pool->ReadPosition(first), mx = mn;
-    for (uint32_t k = 1; k < vcount; ++k) {
-        const glm::vec3 p = pool->ReadPosition(first + size_t(k) * vsize);
+    glm::vec3 mn = pool.ReadPosition(first), mx = mn;
+    for (size_t k = 1; k < vcount; ++k) {
+        const glm::vec3 p = pool.ReadPosition(first + k * vsize);
         mn = glm::min(mn, p);
         mx = glm::max(mx, p);
     }
@@ -165,9 +241,9 @@ static AnchorShift ApplyAnchorShift(std::byte* staging, const GeometryPool* pool
     default: q = glm::vec3(0.0f);                     break;
     }
 
-    for (uint32_t k = 0; k < vcount; ++k) {
-        std::byte* vertex = first + size_t(k) * vsize;
-        pool->WritePosition(vertex, pool->ReadPosition(vertex) - q);
+    for (size_t k = 0; k < vcount; ++k) {
+        std::byte* vertex = first + k * vsize;
+        pool.WritePosition(vertex, pool.ReadPosition(vertex) - q);
     }
     return anchor;
 }
@@ -219,21 +295,27 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
     return pool;
 }
 
-GeometryPool* ModelManager::GetPool(const std::string& name)
+ModelData* ModelManager::GetModel(const std::string& name, bool no_log) const
+{
+    ModelData* model = models_data.Get(models_data.Find(name));
+    if (!model && !no_log) Log::Warn("Model '{}' not found.", name);
+    return model;
+}
+
+ModelData* ModelManager::GetModel(ModelId id, bool no_log) const
+{
+    ModelData* model = models_data.Get(id);
+    if (!model && !no_log) Log::Warn("Model '{}' not found.", models_data.NameOf(id));
+    return model;
+}
+
+GeometryPool* ModelManager::GetPool(const std::string& name, bool no_log)
 {
     if (name.empty()) return default_pool;
     auto it = pools.find(name);
     if (it != pools.end()) return it->second.get();
-    SDL_Log("Geometry pool '%s' not found", name.c_str());
+    if (!no_log) Log::Warn("Geometry pool '{}' not found.", name);
     return nullptr;
-}
-
-GeometryPool* ModelManager::_ResolvePool(GeometryPool* pool)
-{
-    if (pool) return pool;
-    if (!default_pool)
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ModelManager: no geometry pool created yet.");
-    return default_pool;
 }
 
 PoolResidency& ModelManager::_Residency(const GeometryPool* pool)
@@ -253,29 +335,29 @@ const PoolResidency* ModelManager::_FindResidency(const GeometryPool* pool) cons
 ModelData* ModelManager::CreateModel(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
 {
     const ModelId id = models_data.Intern(name);
+    if (!id) {
+        Log::Warn("Model of file '{}': empty name - model NOT created.", path_vert);
+        return nullptr;
+    }
     if (ModelData* existing = models_data.Get(id)) {
         SDL_Log("Model '%s' already exists, returning existing model data.", name.c_str());
         return existing;
     }
 
-    auto model_data = std::make_unique<ModelData>();
-    ModelData* ptr = model_data.get();
-    ptr->tags = tags;
-    models_data.Put(id, std::move(model_data));
-    return _LoadModelFile(ptr, _ResolvePool(pool), path_vert, path_ind, anchor);
+    auto model = std::make_unique<ModelData>();
+    model->tags = tags;
+    if (!_LoadModelFile(*model, name, pool, path_vert, path_ind, anchor)) return nullptr;
+    ModelData* ptr = model.get();
+    models_data.Put(id, std::move(model));
+    return ptr;
 }
 
 // Перезагрузка идёт В ТОТ ЖЕ объект: сырой указатель на модель может быть у кода игры.
 ModelData* ModelManager::LoadModelFromFile(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, GeometryPool* pool)
 {
-    const ModelId id = models_data.Intern(name);
-    ModelData* ptr = models_data.Get(id);   // старая геометрия остаётся в буфере
-    if (!ptr) {
-        auto model_data = std::make_unique<ModelData>();
-        ptr = model_data.get();
-        models_data.Put(id, std::move(model_data));
-    }
-    return _LoadModelFile(ptr, _ResolvePool(pool), path_vert, path_ind, anchor);
+    ModelData* ptr = models_data.Get(models_data.Find(name));   // старая геометрия остаётся в буфере
+    if (!ptr) return CreateModel(name, path_vert, path_ind, anchor, pool);
+    return _LoadModelFile(*ptr, name, pool, path_vert, path_ind, anchor) ? ptr : nullptr;
 }
 
 bool ModelManager::DeleteModel(ModelId id, NameSlot slot)
@@ -293,25 +375,12 @@ bool ModelManager::RenameModel(ModelId id, const std::string& new_name)
     return models_data.Rename(id, new_name);
 }
 
-void ModelManager::SetModelLods(ModelId id, const std::vector<ModelLodSource>& lods)
+bool ModelManager::MoveModel(ModelId from, ModelId to)
 {
-    ModelData* m = models_data.Get(id);
-    if (!m) return;
-    const std::string name = models_data.NameOf(id);
-    m->lods.clear();
-    for (size_t i = 0; i < lods.size() && i + 1 < MAX_MODEL_LODS; ++i) {
-        const ModelLodSource& src = lods[i];
-        ModelLod lod{ id, src.switch_px };
-        if (src.vertex_path != m->model_path || src.index_path != m->index_path) {
-            const std::string level_name = name + "#" + std::to_string(i + 1);
-            ModelData* level = LoadModelFromFile(level_name, src.vertex_path, src.index_path, m->anchor, GetPool(m->pool_name));
-            if (!level) continue;
-            level->tags = level->tags | ResourceTag::System;
-            lod.model = models_data.Find(level_name);
-        }
-        m->lods.push_back(lod);
-    }
+    if (!models_data.Get(from) || !to || from == to) return false;
+    DeleteModel(to, NameSlot::Keep);
     ++spheres_revision;
+    return models_data.Move(from, to);
 }
 
 void ModelManager::SetModelLods(ModelId id, std::vector<ModelLod> lods)
@@ -319,7 +388,20 @@ void ModelManager::SetModelLods(ModelId id, std::vector<ModelLod> lods)
     ModelData* m = models_data.Get(id);
     if (!m) return;
     if (lods.size() + 1 > MAX_MODEL_LODS) lods.resize(MAX_MODEL_LODS - 1);
-    m->lods = std::move(lods);
+
+    for (size_t i = 0; i < lods.size(); ++i) {
+        ModelLod& lod = lods[i];
+        if (!lod.files || lod.model) continue;
+        const std::string level_name = LevelModelName(models_data.NameOf(id), i + 1);
+        lod.model = models_data.Intern(level_name);
+        if (ModelData* level = LoadModelFromFile(level_name, lod.files->vertex_path, lod.files->index_path, m->anchor, GetPool(m->pool_name)))
+            level->tags |= ResourceTag::System;
+    }
+
+    const std::vector<ModelLod> old = std::exchange(m->lods, std::move(lods));
+    for (const ModelLod& lod : old)
+        if (lod.files && std::ranges::find(m->lods, lod.model, &ModelLod::model) == m->lods.end())
+            DeleteModel(lod.model, NameSlot::Release);
     ++spheres_revision;
 }
 
@@ -370,161 +452,79 @@ size_t ModelManager::LoadSceneModels(const std::vector<SceneModelEntry>& entries
     return loaded;
 }
 
-ModelData* ModelManager::_LoadModelFile(ModelData* ptr, GeometryPool* pool, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor)
+bool ModelManager::_LoadModelFile(ModelData& model, const std::string& name, const GeometryPool* pool,
+    const std::string& path_vert, const std::string& path_ind, AnchorShift anchor)
 {
-    if (!pool) return ptr;
-
-    // У модели, не дошедшей до заливки, диапазоны пусты — двойного возврата при двойной
-    // перезагрузке за кадр не будет.
-    _ReleaseModelRanges(ptr);
-
-    ptr->model_path = path_vert;
-    ptr->index_path = path_ind;
-    ptr->pool_name = pool->Name();
-
-    PoolResidency& res = _Residency(pool);
-    const uint32_t vsize = pool->VertexSize();
-
-    const uint32_t vbase = safe_u32(res.staging_vertices.size() / vsize);
-    const uint32_t ibase = safe_u32(res.staging_indices.size());
-
-    std::vector<SubMeshFileEntry> entries;
-
-    std::ifstream vf(path_vert, std::ios::binary);
-    if (!vf) {
-        SDL_Log("CreateModel: failed to open vertex file: %s", path_vert.c_str());
-        assert(false && "CreateModel: failed to open vertex file");
-        return ptr;
+    if (!pool) {
+        Log::Warn("Model '{}': no geometry pool - model NOT loaded.", name);
+        return false;
     }
-    uint32_t submesh_count = 0;
-    vf.read(reinterpret_cast<char*>(&submesh_count), sizeof(uint32_t));
-    if (!vf || submesh_count == 0) {
-        SDL_Log("CreateModel: failed to read submesh count from: %s", path_vert.c_str());
-        assert(false && "CreateModel: bad submesh count");
-        return ptr;
-    }
-    entries.resize(submesh_count);
-    vf.read(reinterpret_cast<char*>(entries.data()), submesh_count * sizeof(SubMeshFileEntry));
-    if (!vf) {
-        SDL_Log("CreateModel: failed to read submesh entries from: %s", path_vert.c_str());
-        assert(false && "CreateModel: bad submesh entries");
-        return ptr;
-    }
+    std::optional<MeshSource> mesh = ReadMeshFile(path_vert, path_ind, *pool);
+    if (!mesh) return false;
 
-    size_t header_size = sizeof(uint32_t) + submesh_count * sizeof(SubMeshFileEntry);
-    vf.seekg(0, std::ios::end);
-    size_t file_size = vf.tellg();
-    size_t vdata_size = file_size - header_size;
-    if (vdata_size == 0 || vdata_size % vsize != 0) {
-        SDL_Log("CreateModel: vertex data size %zu does not match pool '%s' layout (%u B/vertex) in: %s",
-            vdata_size, pool->Name().c_str(), vsize, path_vert.c_str());
-        assert(false && "CreateModel: invalid vertex data size");
-        return ptr;
-    }
-    uint32_t vcount = safe_u32(vdata_size / vsize);
+    model.model_path = path_vert;
+    model.index_path = path_ind;
+    StageMesh(model, name, *pool, *mesh, anchor);
+    return true;
+}
 
-    std::ifstream indf(path_ind, std::ios::binary);
-    if (!indf) {
-        SDL_Log("CreateModel: failed to open index file: %s", path_ind.c_str());
-        assert(false && "CreateModel: failed to open index file");
-        return ptr;
-    }
-    indf.seekg(0, std::ios::end);
-    size_t isize = indf.tellg();
-    indf.seekg(0, std::ios::beg);
-    if (isize == 0 || isize % sizeof(uint32_t) != 0) {
-        SDL_Log("CreateModel: index file empty or invalid: %s", path_ind.c_str());
-        assert(false && "CreateModel: invalid index file");
-        return ptr;
-    }
-    uint32_t icount = safe_u32(isize / sizeof(uint32_t));
+void ModelManager::StageMesh(ModelData& model, const std::string& name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor)
+{
+    _ReleaseModelRanges(&model);
 
-    vf.seekg(static_cast<std::streamoff>(header_size), std::ios::beg);
-    res.staging_vertices.resize((size_t(vbase) + vcount) * size_t(vsize));
-    vf.read(reinterpret_cast<char*>(res.staging_vertices.data() + size_t(vbase) * vsize), vdata_size);
-    if (!vf) {
-        SDL_Log("CreateModel: incomplete vertex read (%zu / %zu) from %s",
-            size_t(vf.gcount()), vdata_size, path_vert.c_str());
-        assert(false && "CreateModel: incomplete vertex read");
-    }
+    PoolResidency& res = _Residency(&pool);
+    const uint32_t vsize = pool.VertexSize();
+    const GeometryRange verts{ safe_u32(res.staging_vertices.size() / vsize), safe_u32(mesh.vertices.size() / vsize) };
+    const GeometryRange index{ safe_u32(res.staging_indices.size()), safe_u32(mesh.indices.size()) };
 
-    res.staging_indices.resize(size_t(ibase) + icount, 0);
-    indf.read(reinterpret_cast<char*>(res.staging_indices.data() + ibase), isize);
-    if (!indf) {
-        SDL_Log("CreateModel: incomplete index read (%zu / %zu) from %s",
-            size_t(indf.gcount()), isize, path_ind.c_str());
-        assert(false && "CreateModel: incomplete index read");
-    }
+    model.pool_name = pool.Name();
+    model.anchor = ApplyAnchorShift(mesh, pool, anchor, name);
+    BuildSubmeshes(model, mesh, pool, verts.first, index.first);
 
-    ptr->anchor = ApplyAnchorShift(res.staging_vertices.data(), pool, vbase, vcount, anchor, path_vert);
-
-    BuildSubmeshes(res.staging_vertices.data(), pool, ptr, entries, vbase, ibase);
-
-    _PushBatchEntry(res, ptr, { vbase, vcount }, { ibase, icount });
+    res.staging_vertices.insert(res.staging_vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+    res.staging_indices.insert(res.staging_indices.end(), mesh.indices.begin(), mesh.indices.end());
+    _PushBatchEntry(res, &model, verts, index);
     res.dirty = true;
     ++spheres_revision;
-    return ptr;
 }
 
 ModelData* ModelManager::CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
     AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
 {
     const ModelId id = models_data.Intern(name);
+    if (!id) {
+        Log::Warn("Generated model: empty name - model NOT created.");
+        return nullptr;
+    }
     if (ModelData* existing = models_data.Get(id)) {
         SDL_Log("Model '%s' already exists, returning existing model data.", name.c_str());
         return existing;
     }
 
-    GeometryPool* p = _ResolvePool(pool);
-    if (!p) return nullptr;
-    if (vertex_type != p->VertexType()) {
+    if (!pool) {
+        Log::Warn("Model '{}': no geometry pool - model NOT created.", name);
+        return nullptr;
+    }
+    if (vertex_type != pool->VertexType()) {
         Log::Warn("Model '{}': generator makes '{}', pool '{}' stores '{}' - model NOT created.",
-            name, vertex_type.name(), p->Name(), p->VertexType().name());
+            name, vertex_type.name(), pool->Name(), pool->VertexType().name());
         return nullptr;
     }
 
-    auto model_data = std::make_unique<ModelData>();
-    ModelData* ptr = model_data.get();
-    ptr->tags = tags;
-    models_data.Put(id, std::move(model_data));
-    ptr->pool_name = p->Name();
-
-    PoolResidency& res = _Residency(p);
-    const uint32_t vsize = p->VertexSize();
-
-    const uint32_t vbase = safe_u32(res.staging_vertices.size() / vsize);
-    const uint32_t ibase = safe_u32(res.staging_indices.size());
-
-    std::vector<std::byte> verts;
-    std::vector<Uint32>    inds;
-    if (generator) generator(verts, inds);
-    if (verts.empty() || inds.empty()) {
-        SDL_Log("CreateModel: generator produced empty mesh for '%s'", name.c_str());
-        assert(false && "CreateModel: empty procedural mesh");
-        return ptr;
+    MeshSource mesh;
+    if (generator) generator(mesh.vertices, mesh.indices);
+    if (mesh.vertices.empty() || mesh.indices.empty() || mesh.vertices.size() % pool->VertexSize() != 0) {
+        Log::Warn("Model '{}': generator made {} bytes of vertices ({} bytes each in pool '{}') and {} indices - model NOT created.",
+            name, mesh.vertices.size(), pool->VertexSize(), pool->Name(), mesh.indices.size());
+        return nullptr;
     }
-    if (verts.size() % vsize != 0) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateModel('%s'): generator produced %zu bytes, not a multiple of pool '%s' vertex (%u B).",
-            name.c_str(), verts.size(), p->Name().c_str(), vsize);
-        assert(false && "CreateModel: generated bytes do not fit the pool layout");
-        return ptr;
-    }
-    uint32_t vcount = safe_u32(verts.size() / vsize);
-    uint32_t icount = safe_u32(inds.size());
+    mesh.submeshes.push_back({ 0, 0, safe_u32(mesh.vertices.size() / pool->VertexSize()), safe_u32(mesh.indices.size()), 0 });
 
-    res.staging_vertices.resize((size_t(vbase) + vcount) * size_t(vsize));
-    std::memcpy(res.staging_vertices.data() + size_t(vbase) * vsize, verts.data(), verts.size());
-    res.staging_indices.insert(res.staging_indices.end(), inds.begin(), inds.end());
-
-    ptr->anchor = ApplyAnchorShift(res.staging_vertices.data(), p, vbase, vcount, anchor, name);
-
-    std::vector<SubMeshFileEntry> entries{ SubMeshFileEntry{ 0, 0, vcount, icount, 0 } };
-    BuildSubmeshes(res.staging_vertices.data(), p, ptr, entries, vbase, ibase);
-
-    _PushBatchEntry(res, ptr, { vbase, vcount }, { ibase, icount });
-    res.dirty = true;
-    ++spheres_revision;
+    auto model = std::make_unique<ModelData>();
+    model->tags = tags;
+    StageMesh(*model, name, *pool, mesh, anchor);
+    ModelData* ptr = model.get();
+    models_data.Put(id, std::move(model));
     return ptr;
 }
 
@@ -565,16 +565,22 @@ void ModelManager::PackModels()
         _EnsureBatchAllocation(pool);
         if (!res.batch_allocated) continue;
 
-        for (ModelData* model : res.batch) {
-            if (!model || model->placed) continue;
-            for (SubMeshData& s : model->submeshes) {
+        for (const StagedMesh& staged : res.batch) {
+            const GeometryRange verts{ res.batch_verts.first + staged.verts.first, staged.verts.count };
+            const GeometryRange index{ res.batch_index.first + staged.index.first, staged.index.count };
+            if (!staged.model) {
+                res.pending_free.push_back({ verts, index });
+                continue;
+            }
+            for (SubMeshData& s : staged.model->submeshes) {
                 s.vertexOffset += res.batch_verts.first;
                 s.indexOffset += res.batch_index.first;
             }
-            model->vertex_range.first += res.batch_verts.first;
-            model->index_range.first += res.batch_index.first;
-            model->placed = true;
+            staged.model->vertex_range = verts;
+            staged.model->index_range = index;
+            staged.model->placed = true;
         }
+        res.batch.clear();
     }
 }
 
@@ -594,20 +600,22 @@ void ModelManager::_PushBatchEntry(PoolResidency& res, ModelData* model,
     model->vertex_range = verts;   // стейджинг-относительные до PackModels
     model->index_range = index;
     model->placed = false;
-
-    // Одно имя могли перезагрузить дважды за кадр: первая запись стала мусором в стейджинге.
-    for (ModelData* m : res.batch)
-        if (m == model) return;
-    res.batch.push_back(model);
+    res.batch.push_back({ model, verts, index });
 }
 
 void ModelManager::_ReleaseModelRanges(ModelData* model)
 {
-    if (!model || !model->placed) return;
+    if (!model) return;
     auto pit = pools.find(model->pool_name);
     if (pit == pools.end()) return;   // пул не резолвится — место вернуть некуда
 
-    _Residency(pit->second.get()).pending_free.push_back({ model->vertex_range, model->index_range });
+    PoolResidency& res = _Residency(pit->second.get());
+    if (!model->placed) {
+        for (StagedMesh& staged : res.batch)
+            if (staged.model == model) staged.model = nullptr;
+        return;
+    }
+    res.pending_free.push_back({ model->vertex_range, model->index_range });
     model->vertex_range = {};
     model->index_range = {};
     model->placed = false;
@@ -651,7 +659,6 @@ void ModelManager::UploadModelIndexBuffer(BufferManager* bm, UploadTask* task, c
     bm->UploadToTransferBuffer(task, ibytes, res.staging_indices.data());
 
     // Идёт после ВСЕХ стрим-заливок этого пула — закрываем цикл. Размещение уже сделал PackModels.
-    res.batch.clear();
     res.batch_allocated = false;
     res.batch_verts = {};
     res.batch_index = {};

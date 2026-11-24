@@ -14,21 +14,21 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::ReadSPIRV(const char* 
     return source;
 }
 
-void ShaderManager::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+VertexShaderData* ShaderManager::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
     const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
     PassManager* pm, ResourceTag tags)
 {
-    RegisterVertexShader(name, ReadSPIRV(spv_path, std::move(pushes)), pool, fields, pm, tags | ResourceTag::CodeOwned);
+    return RegisterVertexShader(name, ReadSPIRV(spv_path, std::move(pushes)), pool, fields, pm, tags | ResourceTag::CodeOwned);
 }
 
-void ShaderManager::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+FragmentShaderData* ShaderManager::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
     PassManager* pm, ResourceTag tags)
 {
-    RegisterFragmentShader(name, ReadSPIRV(spv_path, std::move(pushes)), pm, tags | ResourceTag::CodeOwned);
+    return RegisterFragmentShader(name, ReadSPIRV(spv_path, std::move(pushes)), pm, tags | ResourceTag::CodeOwned);
 }
 
-void ShaderManager::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+ComputeShaderData* ShaderManager::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
     ResourceTag tags)
 {
-    RegisterComputeShader(name, ReadSPIRV(spv_path, std::move(pushes)), tags | ResourceTag::CodeOwned);
+    return RegisterComputeShader(name, ReadSPIRV(spv_path, std::move(pushes)), tags | ResourceTag::CodeOwned);
 }

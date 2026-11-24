@@ -69,10 +69,19 @@ void InputManager::ExecuteCommands(EngineContext* ctx)
     {
         std::lock_guard<std::mutex> lock(cmd_mutex_);
         commands_scratch_.swap(commands_);
+        executing = true;
     }
     for (const InterfaceCommand& cmd : commands_scratch_) {
         const CommandFn& fn = registry_[static_cast<size_t>(cmd.id)];
         if (fn) fn(ctx, cmd.data);
     }
     commands_scratch_.clear();
+    std::lock_guard<std::mutex> lock(cmd_mutex_);
+    executing = false;
+}
+
+bool InputManager::HasPendingCommands()
+{
+    std::lock_guard<std::mutex> lock(cmd_mutex_);
+    return executing || !commands_.empty();
 }

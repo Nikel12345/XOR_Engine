@@ -41,6 +41,11 @@ public:
 
 	auto* Get(Id id) const { return Valid(id) ? cells[Index(id)].object.get() : nullptr; }
 	void Put(Id id, decltype(Cell::object) object) { if (Valid(id)) cells[Index(id)].object = std::move(object); }
+	bool Move(Id from, Id to) {
+		if (!Get(from) || !Valid(to)) return false;
+		cells[Index(to)].object = std::move(cells[Index(from)].object);
+		return true;
+	}
 
 	bool Clear(Id id) {
 		if (!Valid(id) || !cells[Index(id)].object) return false;

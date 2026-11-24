@@ -593,14 +593,14 @@ SDL_GPUSampler* TextureManager::CreateSampler(const std::string& name, SDL_GPUSa
     return s;
 }
 
-SDL_GPUSampler* TextureManager::GetSampler(const std::string& name)
+SDL_GPUSampler* TextureManager::GetSampler(const std::string& name, bool no_log)
 {
     auto it = samplers_data.find(name);
     if (it != samplers_data.end()) {
 		return it->second;
         }
     else {
-        SDL_Log("Sampler '%s' not found", name.c_str());
+        if (!no_log) Log::Warn("Sampler '{}' not found.", name);
         return nullptr;
     }
 }
@@ -646,6 +646,21 @@ bool TextureManager::RenameTexture(TextureId id, const std::string& new_name)
         return false;
     }
     return true;
+}
+
+bool TextureManager::MoveTexture(TextureId from, TextureId to)
+{
+    if (!handles_data.Get(from) || !to || from == to) return false;
+    if (handles_data.Get(to)) DeleteTextureHandle(to, NameSlot::Keep);
+
+    for (UploadTaskTexture& task : texture_upload_tasks) {
+        if (task.id != from) continue;
+        task.id = to;
+        task.name = handles_data.NameOf(to);
+    }
+    preview.Release(from);
+    preview.Reserve(to);
+    return handles_data.Move(from, to);
 }
 
 size_t TextureManager::ClearSceneTextures()

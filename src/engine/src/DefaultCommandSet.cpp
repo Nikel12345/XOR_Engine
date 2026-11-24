@@ -16,6 +16,10 @@
 
 using namespace ShaderBase;
 
+// Имя, под которым строится замена, пока прежний ресурс жив. С управляющим символом: поле ввода
+// редактора такой не принимает, и ресурс с этим именем завести нельзя.
+static constexpr const char* kDraftName = "\x01" "draft";
+
 static const char* DefaultTextureForRole(TextureSlotRole r)
 {
 	switch (r) {
@@ -260,15 +264,20 @@ void DefaultCommandSet::SetTextureCommands(InputManager& im)
 					SDL_Log("UpsertTexture: '%s' is taken by another texture - refused", c.name.c_str());
 					return;
 				}
-				tm->RenameTexture(edited, c.name);
-				const TextureId tex_id = tm->InternTexture(c.name);
-				const TextureHandle* prev = tm->GetTextureHandle(tex_id);
+				const TextureHandle* prev = tm->GetTextureHandle(edited);
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-				tm->DeleteTextureHandle(tex_id, NameSlot::Keep);   // replace в той же ячейке (no-op, если пуста)
-				// ReleasePreview НЕ зовём: ячейка та же, слот превью должен пережить пересоздание
-				// (иначе плитка мигнёт затычкой до нового блита).
-				if (c.cube) ctx->CreateCubeMapTexture(c.name, c.atlas, c.path.c_str(), keep);
-				else         ctx->CreateTextureFromFile(c.name, c.atlas, c.path.c_str(), static_cast<ChannelConvention>(c.conv), keep);
+				const std::string created = prev ? kDraftName : c.name;
+				const TextureHandle* handle = c.cube
+					? ctx->CreateCubeMapTexture(created, c.atlas, c.path.c_str(), keep)
+					: ctx->CreateTextureFromFile(created, c.atlas, c.path.c_str(), static_cast<ChannelConvention>(c.conv), keep);
+				if (!handle) {
+					Log::Warn("UpsertTexture '{}': not applied.", c.name);
+					return;
+				}
+				if (prev) {
+					tm->MoveTexture(tm->TextureIdOf(kDraftName), edited);
+					tm->RenameTexture(edited, c.name);
+				}
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
 		});
@@ -292,7 +301,7 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 		{
 			if (!c.name.empty() && !c.model_path.empty() && !c.index_path.empty() && !c.pool.empty()) {
 				ModelManager* mm = ctx->GetModelManager();
-				GeometryPool* pool = mm->GetPool(c.pool);
+				GeometryPool* pool = mm->GetPool(c.pool, true);
 				if (!pool) {
 					Log::Warn("UpsertModel '{}': no geometry pool '{}' - refused.", c.name, c.pool);
 					return;
@@ -302,17 +311,53 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 					SDL_Log("UpsertModel: '%s' is taken by another model - refused", c.name.c_str());
 					return;
 				}
-				mm->RenameModel(edited, c.name);
-				mm->LoadModelFromFile(c.name, c.model_path, c.index_path,
-					static_cast<AnchorShift>(c.anchor), pool);
-				const ModelId id = mm->ModelIdOf(c.name);
-				std::vector<ModelLodSource> lods;
-				for (const ModelLodPaths& l : c.lods) lods.push_back({ l.vertex_path, l.index_path, l.switch_px });
-				mm->SetModelLods(id, lods);
+				const AnchorShift anchor = static_cast<AnchorShift>(c.anchor);
+				const std::string& created = edited ? c.old_name : c.name;
+
+				for (const ModelLodCmd& lod : c.lods)
+					if (!lod.files && lod.model != created && !mm->ModelIdOf(lod.model)) {
+						Log::Warn("UpsertModel '{}': no model '{}' for a LOD level - refused.", c.name, lod.model);
+						return;
+					}
+
+				std::vector<ModelId> drafts(c.lods.size());   // пустой id: уровень — ссылка
+				bool loaded = true;
+				for (size_t i = 0; loaded && i < c.lods.size(); ++i) {
+					const std::optional<ModelLodPaths>& files = c.lods[i].files;
+					if (!files) continue;
+					const std::string draft = ModelManager::LevelModelName(kDraftName, i + 1);
+					loaded = mm->CreateModel(draft, files->vertex_path, files->index_path, anchor, pool, ResourceTag::System) != nullptr;
+					drafts[i] = mm->ModelIdOf(draft);
+				}
+				if (!loaded || !mm->LoadModelFromFile(created, c.model_path, c.index_path, anchor, pool)) {
+					for (ModelId draft : drafts) mm->DeleteModel(draft, NameSlot::Keep);
+					Log::Warn("UpsertModel '{}': not applied.", c.name);
+					return;
+				}
+
+				const ModelId id = mm->ModelIdOf(created);
+				std::vector<ModelLod> lods;
+				for (const ModelLodCmd& lod : c.lods)
+					lods.push_back({ lod.files ? ModelId{} : mm->ModelIdOf(lod.model), lod.switch_px });
+				// Раньше уровней: прежнее имя модели может совпасть с именем её уровня под новым.
+				mm->RenameModel(id, c.name);
+				for (size_t i = 0; i < c.lods.size(); ++i) {
+					if (!c.lods[i].files) continue;
+					lods[i].model = mm->InternModel(ModelManager::LevelModelName(c.name, i + 1));
+					lods[i].files = LodFiles{ c.lods[i].files->vertex_path, c.lods[i].files->index_path };
+					mm->MoveModel(drafts[i], lods[i].model);
+				}
+				mm->SetModelLods(id, std::move(lods));
+
+				auto draws = [mm, id](ModelId model) {
+					for (uint32_t level = 0; level < mm->LevelCount(model); ++level)
+						if (mm->LevelModel(model, level) == id) return true;
+					return false;
+				};
 				ObjectManager* om = ctx->GetObjectManager();
-				om->ForEachArchetype<Renderable>(om->GetActiveScene(), [ctx, id](ComponentArray<Renderable>* arr) {
+				om->ForEachArchetype<Renderable>(om->GetActiveScene(), [ctx, &draws](ComponentArray<Renderable>* arr) {
 					for (size_t i = 0; i < arr->data.size(); ++i)
-						if (arr->data.model[i] == id) ctx->FitRenderableParts(arr->data, i);
+						if (draws(arr->data.model[i])) ctx->FitRenderableParts(arr->data, i);
 				});
 				om->BumpEntityRevision();
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
@@ -339,15 +384,11 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			const ShaderProgramId old_id = sm->ShaderProgramIdOf(c.oldName);
 			ShaderProgram* old = sm->GetShaderProgram(old_id);   // nullptr = создание с нуля
 
-			// Ссылки материалов по СТАРОМУ имени при ренейме НЕ чиним — конвенция движка: на пересборке
-			// они дадут fallback.
-			std::string finalName;
-			if (old)
-				finalName = (!c.newName.empty() && c.newName != c.oldName
-					&& !sm->ShaderProgramIdOf(c.newName)) ? c.newName : c.oldName;
-			else {
-				if (c.newName.empty() || sm->ShaderProgramIdOf(c.newName)) { return; }
-				finalName = c.newName;
+			const std::string& finalName = old && c.newName.empty() ? c.oldName : c.newName;
+			if (finalName.empty()) return;
+			if (const ShaderProgramId taken = sm->ShaderProgramIdOf(finalName); taken && taken != old_id) {
+				Log::Warn("RecreateShader: '{}' is taken by another program - refused.", finalName);
+				return;
 			}
 
 			PassManager* pm = ctx->GetPassManager();
@@ -360,13 +401,15 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			const std::string fsName = !c.fsName.empty() ? c.fsName : (old ? sm->FragmentShaders().NameOf(old->fs_id) : std::string());
 
 			const ResourceTag keep = old ? old->tags : ResourceTag::None;
-			if (old) {
-				if (finalName != c.oldName) sm->RenameShaderProgram(old_id, finalName);
-				sm->DeleteShaderProgram(old_id, NameSlot::Keep);
+			if (!sm->CreateShaderProgram(old ? kDraftName : finalName, c.spd, passName, vsName, vbufs, fsName, fbufs, slots,
+				ctx->GetBufferManager(), pm, keep)) {
+				Log::Warn("RecreateShader '{}': not applied.", finalName);
+				return;
 			}
-			// Код-байндинги руками не переносим: CreateShaderProgram возьмёт их из реестра ПО ИМЕНИ, а
-			// перенос со старого имени всё равно жил бы лишь до ближайшей LoadScene.
-			sm->CreateShaderProgram(finalName, c.spd, passName, vsName, vbufs, fsName, fbufs, slots, ctx->GetBufferManager(), pm, keep);
+			if (old) {
+				sm->MoveShaderProgram(sm->ShaderProgramIdOf(kDraftName), old_id);
+				sm->RenameShaderProgram(old_id, finalName);
+			}
 			sm->SetDirtyGraphicsPipelines(true);
 			ctx->GetBatchBuilder()->SetDirtyBatches(true);
 		});
@@ -381,11 +424,14 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 					SDL_Log("UpsertVertexShader: '%s' is taken by another shader - refused", c.name.c_str());
 					return;
 				}
-				sm->RenameVertexShader(edited, c.name);
-				const VertexShaderData* prev = sm->GetVertexShader(sm->VertexShaders().Find(c.name));
+				const VertexShaderData* prev = sm->GetVertexShader(edited);
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-				sm->CreateVertexShader(c.name, c.path.c_str(), ctx->GetModelManager()->GetPool(c.pool),
-					c.fields, ctx->GetPassManager(), c.defines, keep);
+				if (!sm->CreateVertexShader(prev ? c.oldName : c.name, c.path.c_str(), ctx->GetModelManager()->GetPool(c.pool),
+					c.fields, ctx->GetPassManager(), c.defines, keep)) {
+					Log::Warn("UpsertVertexShader '{}': not applied.", c.name);
+					return;
+				}
+				sm->RenameVertexShader(edited, c.name);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
@@ -401,10 +447,13 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 					SDL_Log("UpsertFragmentShader: '%s' is taken by another shader - refused", c.name.c_str());
 					return;
 				}
-				sm->RenameFragmentShader(edited, c.name);
-				const FragmentShaderData* prev = sm->GetFragmentShader(sm->FragmentShaders().Find(c.name));
+				const FragmentShaderData* prev = sm->GetFragmentShader(edited);
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-				sm->CreateFragmentShader(c.name, c.path.c_str(), ctx->GetPassManager(), c.defines, keep);
+				if (!sm->CreateFragmentShader(prev ? c.oldName : c.name, c.path.c_str(), ctx->GetPassManager(), c.defines, keep)) {
+					Log::Warn("UpsertFragmentShader '{}': not applied.", c.name);
+					return;
+				}
+				sm->RenameFragmentShader(edited, c.name);
 				sm->SetDirtyGraphicsPipelines(true);
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
@@ -420,10 +469,13 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 					SDL_Log("UpsertComputeShader: '%s' is taken by another shader - refused", c.name.c_str());
 					return;
 				}
-				sm->RenameComputeShader(edited, c.name);
-				const ComputeShaderData* prev = sm->GetComputeShader(sm->ComputeShaders().Find(c.name));
+				const ComputeShaderData* prev = sm->GetComputeShader(edited);
 				const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-				sm->CreateComputeShader(c.name, c.path.c_str(), c.defines, keep);
+				if (!sm->CreateComputeShader(prev ? c.oldName : c.name, c.path.c_str(), c.defines, keep)) {
+					Log::Warn("UpsertComputeShader '{}': not applied.", c.name);
+					return;
+				}
+				sm->RenameComputeShader(edited, c.name);
 				const ComputeShaderId cs_id = sm->ComputeShaders().Find(c.name);
 				for (int32_t i = 0; i < sm->ComputePrograms().Count(); ++i)
 					if (ComputeShaderProgram* csp = sm->ComputePrograms().At(i).object.get(); csp && csp->cs_id == cs_id)

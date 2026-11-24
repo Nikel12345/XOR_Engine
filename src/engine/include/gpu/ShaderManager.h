@@ -38,20 +38,20 @@ class ShaderManager
 public:
 	ShaderManager(SDL_GPUDevice* device, std::string spirv_target_env);
 	// Повтор с тем же именем заменяет шейдер в ячейке, если новый подходит всем программам на ней.
-	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-	                        const std::vector<VertexFieldName>& fields, PassManager* pm,
-	                        const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
-	void CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	VertexShaderData* CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
+	                                     const std::vector<VertexFieldName>& fields, PassManager* pm,
+	                                     const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	FragmentShaderData* CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 
 	// pushes — имена пушей по порядку uniform-блоков с b0: маркеров «//@push» в .spv нет.
 	// Шейдер всегда CodeOwned: сцена хранит только путь, и на загрузке .spv ушёл бы в компилятор HLSL.
-	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
-	                               const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
-	                               PassManager* pm, ResourceTag tags = ResourceTag::None);
-	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
-	                                 PassManager* pm, ResourceTag tags = ResourceTag::None);
-	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
-	                                ResourceTag tags = ResourceTag::None);
+	VertexShaderData* CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+	                                            const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
+	                                            PassManager* pm, ResourceTag tags = ResourceTag::None);
+	FragmentShaderData* CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+	                                                PassManager* pm, ResourceTag tags = ResourceTag::None);
+	ComputeShaderData* CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,
+	                                              ResourceTag tags = ResourceTag::None);
 
 	ShaderProgram* CreateShaderProgram(
 		const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& render_pass_name,
@@ -59,7 +59,7 @@ public:
 		const std::string& fs_name, std::vector<BufferDataName> fragment_shader_buffer_names,
 		const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, PassManager* pm, ResourceTag tags = ResourceTag::None);
 
-	void CreateComputeShader(const std::string& name, const char* path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	ComputeShaderData* CreateComputeShader(const std::string& name, const char* path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
 
 	ComputeShaderProgram* CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,
 		std::vector<BufferDataName> rw_storage_buffers,
@@ -117,13 +117,14 @@ public:
 	bool RenameFragmentShader(FragmentShaderId id, const std::string& new_name) { return Rename(fragment_shaders, id, new_name); }
 	bool RenameComputeShader(ComputeShaderId id, const std::string& new_name)  { return Rename(compute_shaders, id, new_name); }
 
-	ShaderProgram* GetShaderProgram(const ShaderName& name);
+	ShaderProgram* GetShaderProgram(const ShaderName& name, bool no_log = false);
 	ShaderProgram* GetShaderProgram(ShaderProgramId id) const { return shader_programs.Get(id); }
 	ShaderProgramId    ShaderProgramIdOf(const std::string& name) const { return shader_programs.Find(name); }
 	ShaderProgramId    InternShaderProgram(const std::string& name)     { return shader_programs.Intern(name); }
 	const std::string& ShaderProgramNameOf(ShaderProgramId id) const    { return shader_programs.NameOf(id); }
 	bool DeleteShaderProgram(ShaderProgramId id, NameSlot slot) { return Release(shader_programs, id, slot); }
 	bool RenameShaderProgram(ShaderProgramId id, const std::string& new_name) { return Rename(shader_programs, id, new_name); }
+	bool MoveShaderProgram(ShaderProgramId from, ShaderProgramId to);
 
 	ComputeShaderProgram* GetComputeShaderProgram(const std::string& name);
 	ComputeShaderProgram* GetComputeShaderProgram(ComputeProgramId id) const { return compute_shader_programs.Get(id); }
@@ -194,10 +195,10 @@ private:
 	std::optional<ShaderSource> LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, const ShaderDefines& defines);
 	std::optional<ShaderSource> ReadSPIRV(const char* spv_path, std::vector<std::string>&& pushes);
 
-	void RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source, const GeometryPool* pool,
-	                          const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags);
-	void RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags);
-	void RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags);
+	VertexShaderData* RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source, const GeometryPool* pool,
+	                                       const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags);
+	FragmentShaderData* RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags);
+	ComputeShaderData* RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags);
 
 	std::optional<VertexShaderData> DescribeVertexShader(const Uint8* spv, size_t spv_size, const char* dbg_name);
 	std::optional<FragmentShaderData> DescribeFragmentShader(const Uint8* spv, size_t spv_size, const char* dbg_name);

@@ -2,6 +2,7 @@
 #include <array>
 #include <string>
 #include <vector>
+#include <optional>
 #include <cstdint>
 #include <utility>
 #include "ShaderTypes.h"
@@ -51,7 +52,11 @@ template<> struct CommandPayload<CommandId::HideEntity>         { using type = F
 struct ModelLodPaths {
     std::string vertex_path;
     std::string index_path;
-    float       switch_px = 0.0f;
+};
+struct ModelLodCmd {
+    std::string                  model;   // ссылка по имени; не читается, если заданы files
+    float                        switch_px = 0.0f;
+    std::optional<ModelLodPaths> files;
 };
 
 struct EntityModelCmd {
@@ -103,7 +108,7 @@ struct UpsertModelCmd {
     uint32_t    anchor = 0;
     std::string old_name;   // != name → переименование ячейки реестра
     std::string pool;
-    std::vector<ModelLodPaths> lods;
+    std::vector<ModelLodCmd> lods;
 };
 template<> struct CommandPayload<CommandId::UpsertModel> { using type = UpsertModelCmd; };
 

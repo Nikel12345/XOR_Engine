@@ -48,6 +48,7 @@ public:
     void PushCommand(CommandId id, const void* data = nullptr);
 
     void ExecuteCommands(EngineContext* ctx);
+    bool HasPendingCommands();
 
 private:
     struct InterfaceCommand {
@@ -63,5 +64,6 @@ private:
     std::mutex                    cmd_mutex_;
     std::vector<InterfaceCommand> commands_;
     std::vector<InterfaceCommand> commands_scratch_;
+    bool                          executing = false;
     std::array<CommandFn, static_cast<size_t>(CommandId::COUNT)> registry_{};
 };

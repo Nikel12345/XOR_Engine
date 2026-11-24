@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <vector>
 #include <string>
+#include <optional>
 #include <functional>
 #include <cassert>
 #include <cstddef>
@@ -42,10 +43,16 @@ enum class AnchorShift { Keep, Center, LBB, RBB, LTB, RTB, LBF, RBF, LTF, RTF };
 
 inline constexpr uint32_t MAX_MODEL_LODS = 4;
 
+struct LodFiles {
+    std::string vertex_path;
+    std::string index_path;
+};
+
 // Уровень детализации начиная с 1; уровень 0 — сама модель.
 struct ModelLod {
-    ModelId model;             // может быть самой моделью: та же геометрия, у сущности свои материалы уровня
-    float   switch_px = 0.0f;  // экранный радиус, ниже которого предыдущий уровень уступает этому
+    ModelId                 model;             // от неё берётся уровень 0, её собственная цепочка не читается
+    float                   switch_px = 0.0f;  // экранный радиус, ниже которого предыдущий уровень уступает этому
+    std::optional<LodFiles> files;             // есть: model — служебная модель из этих файлов, нет: ссылка
 };
 
 struct ModelData {

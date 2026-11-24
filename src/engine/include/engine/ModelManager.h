@@ -13,12 +13,7 @@
 class BufferManager;
 struct UploadTask;
 struct PoolResidency;
-
-struct ModelLodSource {
-	std::string vertex_path;
-	std::string index_path;
-	float       switch_px = 0.0f;
-};
+struct MeshSource;
 
 struct SceneModelEntry {
 	std::string name;
@@ -26,7 +21,7 @@ struct SceneModelEntry {
 	std::string index_path;
 	AnchorShift anchor = AnchorShift::Keep;
 	std::string pool;
-	std::vector<ModelLodSource> lods;
+	std::vector<ModelLod> lods;
 };
 
 struct ModelCell { std::string name; std::unique_ptr<ModelData> object; };
@@ -38,23 +33,24 @@ public:
 	ModelManager();
 
 	GeometryPool* CreateGeometryPool(BufferManager* bm, const std::string& name, const GeometryPool::Layout& layout);
-	GeometryPool* GetPool(const std::string& name);
+	GeometryPool* GetPool(const std::string& name, bool no_log = false);
 	GeometryPool* DefaultPool() const { return default_pool; }
 	const std::unordered_map<std::string, std::unique_ptr<GeometryPool>>& GetPools() const { return pools; }
 
 	ModelData* CreateModel(const std::string& name, const std::string& path, const std::string& path_ind,
-	                       AnchorShift anchor = AnchorShift::Keep, GeometryPool* pool = nullptr, ResourceTag tags = ResourceTag::None);
+	                       AnchorShift anchor, GeometryPool* pool, ResourceTag tags = ResourceTag::None);
 
 	// vertex_type — тип, байты которого пишет генератор.
 	ModelData* CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
-	                       AnchorShift anchor = AnchorShift::Keep, GeometryPool* pool = nullptr, ResourceTag tags = ResourceTag::None);
+	                       AnchorShift anchor, GeometryPool* pool, ResourceTag tags = ResourceTag::None);
 
 	ModelData* LoadModelFromFile(const std::string& name, const std::string& path, const std::string& path_ind,
-	                             AnchorShift anchor = AnchorShift::Keep, GeometryPool* pool = nullptr);
+	                             AnchorShift anchor, GeometryPool* pool);
 
 
 	bool DeleteModel(ModelId id, NameSlot slot);
 	bool RenameModel(ModelId id, const std::string& new_name);
+	bool MoveModel(ModelId from, ModelId to);
 
 	size_t LoadSceneModels(const std::vector<SceneModelEntry>& entries);
 
@@ -78,16 +74,16 @@ public:
 	bool CheckDirty() const;
 
 	uint64_t SpheresRevision() const { return spheres_revision; };
-	// Уровень с путями самой модели ссылается на неё; иначе грузится служебной моделью.
-	void SetModelLods(ModelId model, const std::vector<ModelLodSource>& lods);
+	// Уровень с files и пустым model загружается здесь же.
 	void SetModelLods(ModelId model, std::vector<ModelLod> lods);
 	uint32_t LevelCount(ModelId model) const;
 	ModelId  LevelModel(ModelId model, uint32_t level) const;
+	static std::string LevelModelName(const std::string& model, size_t level) { return model + "#" + std::to_string(level); }
 	ModelData* operator[](const std::string& name);
 	// Тихий резолв: промах не логируется. Нужен там, где промах законен или част — резолв на
 	// каждую сущность при сборке батчей. Кто ждёт модель наверняка, берёт operator[].
-	ModelData* FindModel(const std::string& name) const { return models_data.Get(models_data.Find(name)); }
-	ModelData* FindModel(ModelId id) const              { return models_data.Get(id); }
+	ModelData* GetModel(const std::string& name, bool no_log = false) const;
+	ModelData* GetModel(ModelId id, bool no_log = false) const;
 	ModelId            ModelIdOf(const std::string& name) const { return models_data.Find(name); }
 	ModelId            InternModel(const std::string& name)     { return models_data.Intern(name); }
 	const std::string& ModelNameOf(ModelId id) const            { return models_data.NameOf(id); }
@@ -95,9 +91,9 @@ public:
 	~ModelManager();
 
 private:
-	ModelData* _LoadModelFile(ModelData* ptr, GeometryPool* pool, const std::string& path_vert,
-	                          const std::string& path_ind, AnchorShift anchor);
-	GeometryPool* _ResolvePool(GeometryPool* pool);
+	bool _LoadModelFile(ModelData& model, const std::string& name, const GeometryPool* pool,
+	                    const std::string& path_vert, const std::string& path_ind, AnchorShift anchor);
+	void StageMesh(ModelData& model, const std::string& name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor);
 
 	void _EnsureBatchAllocation(const GeometryPool* pool);
 	void _ReleaseModelRanges(ModelData* model);
