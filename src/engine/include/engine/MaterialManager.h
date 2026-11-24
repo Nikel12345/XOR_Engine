@@ -37,7 +37,7 @@ public:
 	// иначе бинд упадёт много позже (см. WARNINGS.md про поздний usage-флаг).
 	void CollectSamplerUsage(const Material* m, TextureManager* tm, const std::string& material_name);
 
-	Material* GetMaterial(const std::string& name);
+	Material* GetMaterial(const std::string& name, bool no_log = false);
 	Material* GetMaterial(MaterialId id) const        { return materials.Get(id); }
 	MaterialId         MaterialIdOf(const std::string& name) const { return materials.Find(name); }
 	MaterialId         InternMaterial(const std::string& name)     { return materials.Intern(name); }

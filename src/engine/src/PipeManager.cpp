@@ -63,11 +63,7 @@ void PipeManager::CreateComputePipelines(ComputeProgramRegistry& compute_shader_
 {
     for (int32_t i = 0; i < compute_shader_programs.Count(); ++i) {
         const ComputeProgramCell& cell = compute_shader_programs.At(i);
-        if (!cell.object) continue;
-		auto pipe = GetOrCreateComputePipeline(cell.object.get(), sm);
-        if (!pipe) {
-            SDL_Log("Failed to create compute pipeline for shader program: %s", cell.name.c_str());
-		}
+        if (cell.object) GetOrCreateComputePipeline(cell.object.get(), sm);
     }
 }
 
@@ -91,12 +87,13 @@ std::optional<GraphicsPipelineKey> PipeManager::MakeGraphicsPipelineKey(const Sh
     return key;
 }
 
-std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::FindGraphicsPipeline(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager) const
+std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::GetGraphicsPipeline(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager, bool no_log) const
 {
     std::optional<GraphicsPipelineKey> key = MakeGraphicsPipelineKey(sp, sm, pass_manager);
-    if (!key) return {};
-    auto it = graphics_pipelines.find(*key);
-    return it != graphics_pipelines.end() ? it->second : nullptr;
+    auto it = key ? graphics_pipelines.find(*key) : graphics_pipelines.end();
+    if (it != graphics_pipelines.end()) return it->second;
+    if (!no_log) Log::Warn("Graphics pipeline of program '{}' not found.", sp.debug_name);
+    return {};
 }
 
 std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::CreateGraphicsPipeline(const GraphicsPipelineKey& key)
@@ -218,10 +215,9 @@ SDL_GPUColorTargetDescription PipeManager::MakeNoColorTarget() {
 	return ctd;
 }
 
-std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetComputePipeline(ComputeShaderProgram* sp)
+std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetComputePipeline(ComputeShaderProgram* sp, bool no_log)
 {
-    if (!sp->pipeline)
-        SDL_Log("PipeManager::Compute pipeline not built for program '%s'!", sp->debug_name.c_str());
+    if (!sp->pipeline && !no_log) Log::Warn("Compute pipeline of program '{}' not found.", sp->debug_name);
     return sp->pipeline;
 }
 

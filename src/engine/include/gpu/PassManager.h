@@ -79,7 +79,7 @@ public:
 	void StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layout);
 	const PassRegions& AskRegions(uint8_t slot) const { return regions[slot]; }
 	void StampComputeLayout(uint8_t slot, const RenderSnap::ComputeLayout* layout) { compute_layouts[slot] = layout; }
-	RenderPassStep* GetRenderPassStep(const RenderPassName& name);
+	RenderPassStep* GetRenderPassStep(const RenderPassName& name, bool no_log = false);
 	RenderPassStep*  GetRenderPassStep(RenderPassId id) const   { return render_steps.Get(id); }
 	ComputePassStep* GetComputePassStep(ComputePassId id) const { return compute_steps.Get(id); }
 	BlitPassStep*    GetBlitPassStep(BlitPassId id) const       { return blit_steps.Get(id); }

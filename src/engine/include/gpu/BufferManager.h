@@ -114,7 +114,7 @@ public:
 	void TrashBuffers(uint64_t fences_done);
 
 	BufferData* GetBufferData(BufferId id) const { return buffers_data.Get(id); }
-	BufferData* GetBufferData(const BufferDataName& name);
+	BufferData* GetBufferData(const BufferDataName& name, bool no_log = false);
 	BufferId           BufferIdOf(const BufferDataName& name) const { return buffers_data.Find(name); }
 	const std::string& BufferNameOf(BufferId id) const               { return buffers_data.NameOf(id); }
 	const BufferDataRegistry& GetBuffersData() const { return buffers_data; }

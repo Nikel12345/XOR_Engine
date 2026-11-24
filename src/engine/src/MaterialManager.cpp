@@ -98,10 +98,10 @@ void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm,
 	}
 }
 
-Material* MaterialManager::GetMaterial(const std::string& name)
+Material* MaterialManager::GetMaterial(const std::string& name, bool no_log)
 {
 	Material* m = materials.Get(materials.Find(name));
-	if (!m) SDL_Log("Material '%s' not found.", name.c_str());
+	if (!m && !no_log) Log::Warn("Material '{}' not found.", name);
 	return m;
 }
 

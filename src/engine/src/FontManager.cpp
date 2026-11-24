@@ -37,7 +37,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 
 	// Единый текстовый атлас (создан заранее в конструкторе TM) — свой НЕ заводим. Глифы всех
 	// шрифтов пакуются в него, packer даёт уникальные координаты.
-	fd.atlas = tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS);
+	fd.atlas = tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS, true);
 	if (!fd.atlas) {
 		SDL_Log("FontManager::CreateFont: text atlas '%s' not found", DefaultAtlasNames::TEXT_ATLAS);
 		TTF_CloseFont(ttf);

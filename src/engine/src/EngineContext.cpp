@@ -185,7 +185,7 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 	}
 
 	for (const auto& shader_name : shader_names) {
-		ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name);
+		ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name, true);
 		if (!sp) {
 			SDL_Log("EngineContext::Material '%s' references non existing shader program '%s'", name.c_str(), shader_name.c_str());
 			continue;
@@ -254,7 +254,7 @@ void EngineContext::FitRenderableParts(Renderable& r, size_t row) const
 	size_t count = 0;
 	const uint32_t levels = std::min(model_manager->LevelCount(r.model[row]), MAX_LOD);
 	for (uint32_t L = 0; L < levels; ++L) {
-		const ModelData* m = model_manager->FindModel(model_manager->LevelModel(r.model[row], L));
+		const ModelData* m = model_manager->GetModel(model_manager->LevelModel(r.model[row], L), true);
 		if (!m) continue;
 		for (const SubMeshData& sm : m->submeshes) {
 			if (used[L].size() <= sm.material_index) used[L].resize(sm.material_index + 1, false);
@@ -331,14 +331,14 @@ void EngineContext::SetActiveScene(const SceneName& name)
 
 void EngineContext::RegisterSceneGenerator(const SceneName& scene_name, SceneGenerator generator)
 {
-	SceneData* scene = object_manager->GetScene(scene_name);
+	SceneData* scene = object_manager->GetScene(scene_name, true);
 	if (!scene) { SDL_Log("RegisterSceneGenerator: scene '%s' not found (CreateScene first)", scene_name.c_str()); return; }
 	scene->generators.push_back(std::move(generator));
 }
 
 void EngineContext::RegisterSceneDestructor(const SceneName& scene_name, SceneDestructor destructor)
 {
-	SceneData* scene = object_manager->GetScene(scene_name);
+	SceneData* scene = object_manager->GetScene(scene_name, true);
 	if (!scene) { SDL_Log("RegisterSceneDestructor: scene '%s' not found (CreateScene first)", scene_name.c_str()); return; }
 	scene->destructors.push_back(std::move(destructor));
 }

@@ -37,9 +37,9 @@
 | `Execute` | исполняет инструкции и задачи | `ExecuteUpdateInstructions`, `ExecutePassesSteps`, `ExecuteCommands` |
 | `Stamp`, `Ask` | ставит слепок и отдаёт его потребителю | `StampRegions`, `AskRegions` |
 | `Trash` | удаляет отложенно, когда кадры с ресурсом отрисованы | `TrashBuffers`, `TrashTextures` |
-| `Get`, `Find` | отдаёт указатель на запись; `Find` при промахе молчит | `GetBufferData`, `FindModel` |
+| `Get` | отдаёт указатель на запись; с параметром `no_log` при промахе пишет в лог, `true` лог снимает | `GetBufferData`, `GetModel` |
 
-Читают данные через указатель на запись: `FindModel` отдаёт `ModelData*`, и вызывающий берёт поля
+Читают данные через указатель на запись: `GetModel` отдаёт `ModelData*`, и вызывающий берёт поля
 сам. Одного такого метода хватает на все поля записи.
 
 ## Вызов записывает, работу делает кадр

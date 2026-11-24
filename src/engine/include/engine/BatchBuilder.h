@@ -28,6 +28,7 @@ struct TextureHandle;
 struct ShaderProgram;
 struct ModelData;
 struct Material;
+struct SpBinding;
 struct BufferData;
 
 struct SubMeshDraw {
@@ -59,6 +60,7 @@ struct TextureBatch {
     VariantLayout variant_layout;
     std::shared_ptr<std::vector<uint8_t>> params;
     std::shared_ptr<const PushInstructions> push_instructions;
+    bool enabled = true;
 };
 
 struct GpuResourceBatch {
@@ -66,6 +68,7 @@ struct GpuResourceBatch {
     std::vector<BufferData*> vertexStorageBuffers;
     std::vector<BufferData*> fragmentStorageBuffers;
     std::vector<SDL_GPUTextureSamplerBinding> texture_binding;
+    bool enabled = true;
 };
 
 struct ShaderBatch {
@@ -73,6 +76,7 @@ struct ShaderBatch {
     std::vector<BufferData*> vertexBuffers;
     BufferData* indexBuffer = nullptr;
     std::shared_ptr<SDL_GPUGraphicsPipeline> pipeline;
+    bool enabled = true;
 };
 
 struct PassBatches {
@@ -124,7 +128,6 @@ private:
 		ModelId          root_model;
 	};
 	std::vector<ResolvedGroup> group_scratch;
-	std::vector<MaterialId> seen_materials;
 	std::vector<std::pair<ModelId, ShaderProgramId>> seen_pool_mismatches;
 
 	void BuildRenderBatches(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
@@ -133,15 +136,12 @@ private:
 	void BuildLayoutSnapshot(PassManager* pass_manager, BufferManager* bm);
 
 	MatSpLayout BuildMatSpLayout(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
-		ShaderManager* sm, const Material& material, const ShaderProgram& sp, ShaderProgramId sp_id,
-		const std::shared_ptr<std::vector<uint8_t>>& sp_params) const;
+		ShaderManager* sm, const Material& material, const SpBinding& binding) const;
 
-	void ResolveRecipe(PipeManager* pm, PassManager* pass_manager, TextureManager* tm, ShaderManager* sm,
-		BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const Recipe& recipe);
+	void ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelManager* mdm,
+		const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe);
 	void InsertResolvedRecipe(uint32_t recipe_index);
-	TextureBatch* ResolveTextureBatch(PassBatches& pass, std::type_index pass_state_struct, ShaderProgram* sp, const ShaderName& sp_name,
-		const std::shared_ptr<std::vector<uint8_t>>& sp_params, const MatSpLayout& lay, uint32_t section,
-		ShaderManager* sm, BufferManager* bm, uint64_t& path_key);
+	TextureBatch& ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, uint64_t& path_key);
 
 	TextureId dummy_texture;
 	ShaderProgramId fallback_sp;

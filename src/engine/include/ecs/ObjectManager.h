@@ -96,7 +96,7 @@ public:
     void SetActiveScene(const SceneName& scene_name);
     SceneData* GetActiveScene();
     SceneName GetActiveSceneName();
-    SceneData* GetScene(const SceneName& name);
+    SceneData* GetScene(const SceneName& name, bool no_log = false);
 
     void DeleteEntity(const SceneName& name, Entity e);
     void DeleteEntity(SceneData* scene, Entity e);

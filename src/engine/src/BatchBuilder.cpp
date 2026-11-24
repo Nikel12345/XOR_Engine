@@ -19,13 +19,16 @@ using namespace BatchKeys;
 using namespace ShaderBase;
 
 struct MatSpLayout {
+    ShaderProgramId                           sp_id;
+    const ShaderProgram*                      sp = nullptr;
+    const RenderPassStep*                     pass = nullptr;
     std::shared_ptr<SDL_GPUGraphicsPipeline>  pipeline;
+    std::shared_ptr<std::vector<uint8_t>>     params;
     std::vector<UVL_Block>                    uvl;
     std::vector<SDL_GPUTextureSamplerBinding> texture_binding;
     SlotWord                slot[MAX_SLOTS] = {};
     MatSpKey                res_key = 0;
     GpuResourceBatchKey     gpu_resource_key = 0;
-    bool                    bindable = false;
     bool                    variative = false;
 };
 
@@ -51,8 +54,6 @@ static inline uint64_t MixKey(uint64_t key) {
     key ^= key >> 33;
     return key;
 }
-
-const std::shared_ptr<std::vector<uint8_t>> kNoParams{};
 
 MatSpKey HashMatSpResources(ShaderProgramId push_source, const ShaderProgram* sp,
                             const std::vector<uint8_t>* params, const SlotWord* slot_words,
@@ -99,7 +100,7 @@ GpuResourceBatchKey HashGpuResourceBatchKey(const std::vector<BufferId>& vertex_
     };
     mix_buffers(vertex_storage_buffers);
     mix_buffers(fragment_storage_buffers);
-    for (const TextureHandle* h : block_handles) mix(reinterpret_cast<GpuResourceBatchKey>(h->atlas));
+    for (const TextureHandle* h : block_handles) mix(reinterpret_cast<GpuResourceBatchKey>(h ? h->atlas : nullptr));
     return MixKey(key);
 }
 
@@ -134,9 +135,9 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
 }
 
 MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
-    ShaderManager* sm, const Material& material, const ShaderProgram& sp, ShaderProgramId sp_id,
-    const std::shared_ptr<std::vector<uint8_t>>& sp_params) const
+    ShaderManager* sm, const Material& material, const SpBinding& binding) const
 {
+    const ShaderProgram& sp = *sm->GetShaderProgram(binding.sp);
     TextureHandle* dummy = tm ? tm->GetTextureHandle(dummy_texture) : nullptr;
     if (dummy && !dummy->atlas) dummy = nullptr;
 
@@ -144,10 +145,11 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     std::vector<const TextureHandle*> block_handles;
 
     MatSpLayout lay{};
-    // Промах молчаливый: программа без пайплайна (например, проход перенастроили без
-    // пересборки пайплайнов) выпадает из отрисовки без строки в логе.
-    lay.pipeline = pm->FindGraphicsPipeline(sp, sm, pass_manager);
-    lay.bindable = true;
+    lay.sp_id = binding.sp;
+    lay.sp = &sp;
+    lay.pass = pass_manager->GetRenderPassStep(sp.render_pass_id);
+    lay.pipeline = pm->GetGraphicsPipeline(sp, sm, pass_manager, true);
+    if (binding.params && !binding.params->empty()) lay.params = binding.params;
     lay.uvl.reserve(sp.required_slots.size());
     lay.texture_binding.reserve(sp.required_slots.size());
 
@@ -164,11 +166,10 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
         if (!def || !def->atlas) {
             def = dummy;
         }
-        if (!def) { lay.bindable = false; break; }
 
-        lay.uvl.push_back(MakeUVL(def->texture_data));
+        lay.uvl.push_back(def ? MakeUVL(def->texture_data) : UVL_Block{});
         block_handles.push_back(def);
-        lay.texture_binding.push_back(def->atlas->texture_binding);
+        lay.texture_binding.push_back(def ? def->atlas->texture_binding : SDL_GPUTextureSamplerBinding{});
 
         uint32_t count = 1;
         uint32_t cell = 0;
@@ -196,157 +197,107 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
             lay.slot[s] = { safe_u32_u8(count), safe_u32_u8(cell), safe_u32_u16(base) };
     }
 
-    if (!lay.bindable) {
-        lay.uvl.clear();
-        lay.texture_binding.clear();
-    }
-    else {
-        lay.res_key          = HashMatSpResources(sp_id, &sp, sp_params.get(), lay.slot, block_handles);
-        lay.gpu_resource_key = HashGpuResourceBatchKey(sp.vertex_shader_buffer_ids,
-            sp.fragment_shader_buffer_ids, block_handles);
-    }
+    lay.res_key          = HashMatSpResources(binding.sp, &sp, lay.params.get(), lay.slot, block_handles);
+    lay.gpu_resource_key = HashGpuResourceBatchKey(sp.vertex_shader_buffer_ids,
+        sp.fragment_shader_buffer_ids, block_handles);
     return lay;
 }
 
-TextureBatch* BatchBuilder::ResolveTextureBatch(PassBatches& pass, std::type_index pass_state_struct, ShaderProgram* sp, const ShaderName& sp_name,
-    const std::shared_ptr<std::vector<uint8_t>>& sp_params, const MatSpLayout& lay, uint32_t section,
-    ShaderManager* sm, BufferManager* bm, uint64_t& path_key)
+TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, uint64_t& path_key)
 {
-    if (!lay.pipeline) return nullptr;
-
-    auto& shader_map = pass.shader_batches;
-    const ShaderBatchKey shader_key = HashShaderBatchKey(lay.pipeline.get());
-    auto it = shader_map.find(shader_key);
-    if (it == shader_map.end())
-    {
-        ShaderBatch new_batch{};
-        new_batch.pipeline = lay.pipeline;
-        if (VertexShaderData* vsd = sm->GetVertexShader(sp->vs_id)) {
-            for (BufferId id : vsd->vertex_buffer_ids) new_batch.vertexBuffers.push_back(bm->GetBufferData(id));
-            new_batch.indexBuffer = bm->GetBufferData(vsd->index_buffer_id);
+    const ShaderBatchKey shader_key = HashShaderBatchKey(layout.pipeline.get());
+    auto [shader_it, shader_created] = pass_batches[layout.pass->ordinal].shader_batches.try_emplace(shader_key);
+    ShaderBatch& shader_batch = shader_it->second;
+    if (shader_created) {
+        const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
+        std::string missing;
+        shader_batch.pipeline = layout.pipeline;
+        for (BufferId id : vertex_shader->vertex_buffer_ids) {
+            shader_batch.vertexBuffers.push_back(bm->GetBufferData(id));
+            if (!shader_batch.vertexBuffers.back()) missing += " vertex buffer '" + bm->BufferNameOf(id) + "'";
         }
-        it = shader_map.emplace(shader_key, std::move(new_batch)).first;
+        shader_batch.indexBuffer = bm->GetBufferData(vertex_shader->index_buffer_id);
+        if (!shader_batch.indexBuffer) missing += " index buffer '" + bm->BufferNameOf(vertex_shader->index_buffer_id) + "'";
+
+        shader_batch.enabled = missing.empty();
+        if (!shader_batch.enabled)
+            Log::Warn("Vertex shader '{}': shader batch is off, not found:{}", sm->VertexShaders().NameOf(layout.sp->vs_id), missing);
     }
 
-    auto& res_map = it->second.resource_batches;
-    auto res_it = res_map.find(lay.gpu_resource_key);
-    if (res_it == res_map.end()) {
-        auto resolve_buffers = [&](const std::vector<BufferId>& ids, std::vector<BufferData*>& out) {
-            for (BufferId id : ids) {
-                BufferData* data = bm->GetBufferData(id);
-                if (!data) {
-                    SDL_Log("BuildRenderBatches: shader program '%s': buffer '%s' not found - resource batch skipped",
-                        sp_name.c_str(), bm->BufferNameOf(id).c_str());
-                    return false;
-                }
-                out.push_back(data);
-            }
-            return true;
-        };
-        GpuResourceBatch new_res{};
-        if (!resolve_buffers(sp->vertex_shader_buffer_ids, new_res.vertexStorageBuffers)
-            || !resolve_buffers(sp->fragment_shader_buffer_ids, new_res.fragmentStorageBuffers))
-            return nullptr;
-        new_res.texture_binding = lay.texture_binding;
-        res_it = res_map.emplace(lay.gpu_resource_key, std::move(new_res)).first;
+    auto [resource_it, resource_created] = shader_batch.resource_batches.try_emplace(layout.gpu_resource_key);
+    GpuResourceBatch& resource_batch = resource_it->second;
+    if (resource_created) {
+        std::string missing;
+        for (BufferId id : layout.sp->vertex_shader_buffer_ids) {
+            resource_batch.vertexStorageBuffers.push_back(bm->GetBufferData(id));
+            if (!resource_batch.vertexStorageBuffers.back()) missing += " vertex storage buffer '" + bm->BufferNameOf(id) + "'";
+        }
+        for (BufferId id : layout.sp->fragment_shader_buffer_ids) {
+            resource_batch.fragmentStorageBuffers.push_back(bm->GetBufferData(id));
+            if (!resource_batch.fragmentStorageBuffers.back()) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
+        }
+        resource_batch.texture_binding = layout.texture_binding;
+        for (size_t s = 0; s < layout.texture_binding.size(); ++s)
+            if (!layout.texture_binding[s].texture) missing += std::format(" texture of slot {}", s);
+
+        resource_batch.enabled = missing.empty();
+        if (!resource_batch.enabled)
+            Log::Warn("Shader program '{}': resource batch is off, not found:{}", sm->ShaderProgramNameOf(layout.sp_id), missing);
     }
 
-    const TextureBatchKey tex_key = HashTextureBatchKey(lay.res_key, section);
-    auto& tex_map = res_it->second.texture_batches;
-    auto tex_it = tex_map.find(tex_key);
-    if (tex_it == tex_map.end()) {
-        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sp_name, pass_state_struct);
-        if (!pushes) return nullptr;
-        TextureBatch new_texb{};
-        new_texb.params = sp_params;
-        new_texb.push_instructions = std::make_shared<const PushInstructions>(std::move(*pushes));
-        new_texb.texture_uvl = lay.uvl;
-        std::copy(std::begin(lay.slot), std::end(lay.slot), std::begin(new_texb.variant_layout.slot));
-        new_texb.variant_layout.material_index = section;
-        tex_it = tex_map.emplace(tex_key, std::move(new_texb)).first;
+    const TextureBatchKey texture_key = HashTextureBatchKey(layout.res_key, section);
+    auto [texture_it, texture_created] = resource_batch.texture_batches.try_emplace(texture_key);
+    TextureBatch& texture_batch = texture_it->second;
+    if (texture_created) {
+        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sm->ShaderProgramNameOf(layout.sp_id), layout.pass->state_struct);
+        texture_batch.params = layout.params;
+        texture_batch.texture_uvl = layout.uvl;
+        std::copy(std::begin(layout.slot), std::end(layout.slot), std::begin(texture_batch.variant_layout.slot));
+        texture_batch.variant_layout.material_index = section;
+
+        texture_batch.enabled = pushes.has_value();
+        texture_batch.push_instructions = std::make_shared<const PushInstructions>(std::move(pushes).value_or(PushInstructions{}));
     }
 
-    path_key = MixKey(MixKey(MixKey(shader_key) ^ lay.gpu_resource_key) ^ tex_key);
-    return &tex_it->second;
+    path_key = MixKey(MixKey(MixKey(shader_key) ^ layout.gpu_resource_key) ^ texture_key);
+    return texture_batch;
 }
 
-void BatchBuilder::ResolveRecipe(PipeManager* pm, PassManager* pass_manager, TextureManager* tm, ShaderManager* sm,
-    BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const Recipe& recipe) {
-
+void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelManager* mdm,
+    const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe)
+{
     resolved_scratch.clear();
     group_scratch.clear();
-    const std::vector<RenderPassStep*>& passes = pass_manager->GetOrderedRenderPasses();
     const ModelId root = recipe.model;
-    const uint32_t lod_count = mdm ? std::min(mdm->LevelCount(root), MAX_LOD) : 1u;
+    const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_LOD);
 
     for (uint32_t lod = 0; lod < lod_count; ++lod) {
-        const ModelId model_id = mdm ? mdm->LevelModel(root, lod) : root;
-        const ModelData* model = mdm ? mdm->FindModel(model_id) : nullptr;
+        const ModelId model_id = mdm->LevelModel(root, lod);
+        const ModelData* model = mdm->GetModel(model_id, true);
         if (!model) continue;
 
         for (uint32_t si = 0; si < model->submeshes.size(); ++si) {
             const SubMeshData& submesh = model->submeshes[si];
-            if (submesh.indexCount == 0) continue;
-            if (submesh.material_index >= recipe.parts.size()) continue;
+            if (submesh.indexCount == 0 || submesh.material_index >= recipe.parts.size()) continue;
 
-            const MaterialId material_id = recipe.parts[submesh.material_index][lod];
-            Material* material = mtm ? mtm->GetMaterial(material_id) : nullptr;
-            if (!material) continue;
-
-            // sp_id — имя РЕАЛЬНО взятой программы: по нему резолвятся push-инструкции, и на фолбэк-ветке
-            // с запрошенным именем программа получила бы чужие пуши.
-            auto resolve = [&](ShaderProgram& sp, ShaderProgramId sp_id, const std::shared_ptr<std::vector<uint8_t>>& sp_params) {
-                RenderPassStep* rp = pass_manager->GetRenderPassStep(sp.render_pass_id);
-                if (!rp || rp->ordinal >= passes.size() || passes[rp->ordinal] != rp) return;
-                const uint32_t pass_index = rp->ordinal;
-
-                const VertexShaderData* vsd = sm->GetVertexShader(sp.vs_id);
-                if (vsd && vsd->pool_name != model->pool_name) {
-                    const std::pair mismatch{ model_id, sp_id };
+            for (const MatSpLayout& layout : material_layouts.at(recipe.parts[submesh.material_index][lod])) {
+                const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
+                if (vertex_shader->pool_name != model->pool_name) {
+                    const std::pair mismatch{ model_id, layout.sp_id };
                     if (std::ranges::find(seen_pool_mismatches, mismatch) == seen_pool_mismatches.end()) {
                         seen_pool_mismatches.push_back(mismatch);
                         Log::Warn("Model '{}' is in pool '{}', shader program '{}' reads pool '{}' - not drawn by this program.",
-                            mdm->ModelNameOf(model_id), model->pool_name, sm->ShaderProgramNameOf(sp_id), vsd->pool_name);
+                            mdm->ModelNameOf(model_id), model->pool_name, sm->ShaderProgramNameOf(layout.sp_id), vertex_shader->pool_name);
                     }
-                    return;
-                }
-
-                const MatSpLayout lay = BuildMatSpLayout(pm, pass_manager, tm, sm, *material, sp, sp_id, sp_params);
-                if (!lay.bindable) return;
-
-                const uint32_t section = lay.variative ? StateSection(submesh.material_index, lod) : 0u;
-                uint64_t path_key = 0;
-                TextureBatch* tb = ResolveTextureBatch(pass_batches[pass_index], rp->state_struct, &sp, sm->ShaderProgramNameOf(sp_id),
-                    sp_params, lay, section, sm, bm, path_key);
-                if (!tb) return;
-
-                const uint64_t cmd_key = MixKey(MixKey(HashCommandBatchKey(model_id, si) + lod) ^ path_key);
-                resolved_scratch.push_back({ pass_index, tb, &submesh, cmd_key, static_cast<uint8_t>(lod) });
-            };
-
-            const bool first_seen = std::ranges::find(seen_materials, material_id) == seen_materials.end();
-            if (first_seen) seen_materials.push_back(material_id);
-
-            bool has_program = false;
-            for (const SpBinding& binding : material->shader_programs) {
-                ShaderProgram* sp = sm->GetShaderProgram(binding.sp);
-                if (!sp) {
-                    if (first_seen)
-                        SDL_Log("BuildRenderBatches: material '%s': shader program '%s' not found",
-                            mtm->MaterialNameOf(material_id).c_str(), sm->ShaderProgramNameOf(binding.sp).c_str());
                     continue;
                 }
-                has_program = true;
-                resolve(*sp, binding.sp, (binding.params && !binding.params->empty()) ? binding.params : kNoParams);
-            }
 
-            if (has_program || material->shader_programs.empty()) continue;
-            ShaderProgram* fallback = sm->GetShaderProgram(fallback_sp);
-            if (!fallback) continue;
-            if (first_seen)
-                SDL_Log("BuildRenderBatches: material '%s': no shader program found - drawn with Fallback",
-                    mtm->MaterialNameOf(material_id).c_str());
-            resolve(*fallback, fallback_sp, kNoParams);
+                const uint32_t section = layout.variative ? StateSection(submesh.material_index, lod) : 0u;
+                uint64_t path_key = 0;
+                TextureBatch& texture_batch = ResolveTextureBatch(layout, section, sm, bm, path_key);
+                const uint64_t command_key = MixKey(MixKey(HashCommandBatchKey(model_id, si) + lod) ^ path_key);
+                resolved_scratch.push_back({ layout.pass->ordinal, &texture_batch, &submesh, command_key, safe_u32_u8(lod) });
+            }
         }
     }
 
@@ -437,12 +388,40 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
     group_table.pass_count = safe_u32(passes.size());
     group_table.group_of.assign(size_t(recipes.Count()) * group_table.pass_count, kNoGroup);
     group_index_by_key.assign(passes.size(), {});
-    seen_materials.clear();
     seen_pool_mismatches.clear();
+
+    std::unordered_map<MaterialId, std::vector<MatSpLayout>> material_layouts;
+    for (uint32_t r = 0; r < recipes.Count(); ++r) {
+        if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;
+        for (const auto& part : recipes.At(RecipeId{ safe_u32t_i(r) }).parts)
+            for (MaterialId material_id : part) material_layouts.try_emplace(material_id);
+    }
+
+    const SpBinding fallback_binding{ fallback_sp, nullptr, {} };
+    for (auto& [material_id, layouts] : material_layouts) {
+        const Material* material = mtm->GetMaterial(material_id);
+        if (!material) continue;
+
+        std::vector<const SpBinding*> bindings;
+        for (const SpBinding& binding : material->shader_programs) {
+            if (sm->GetShaderProgram(binding.sp)) bindings.push_back(&binding);
+            else Log::Warn("Material '{}': shader program '{}' not found.", mtm->MaterialNameOf(material_id), sm->ShaderProgramNameOf(binding.sp));
+        }
+        if (bindings.empty() && !material->shader_programs.empty() && sm->GetShaderProgram(fallback_sp)) {
+            bindings.push_back(&fallback_binding);
+            Log::Warn("Material '{}': no shader program found - drawn with Fallback.", mtm->MaterialNameOf(material_id));
+        }
+
+        for (const SpBinding* binding : bindings) {
+            MatSpLayout layout = BuildMatSpLayout(pm, pass_manager, tm, sm, *material, *binding);
+            if (layout.pipeline) layouts.push_back(std::move(layout));
+            else Log::Warn("Material '{}': shader program '{}' has no pipeline - not drawn.", mtm->MaterialNameOf(material_id), sm->ShaderProgramNameOf(binding->sp));
+        }
+    }
 
     for (uint32_t r = 0; r < recipes.Count(); ++r) {
         if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;
-        ResolveRecipe(pm, pass_manager, tm, sm, bm, mdm, mtm, recipes.At(RecipeId{ safe_u32t_i(r) }));
+        ResolveRecipe(sm, bm, mdm, material_layouts, recipes.At(RecipeId{ safe_u32t_i(r) }));
         InsertResolvedRecipe(r);
     }
 
@@ -536,11 +515,11 @@ void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager*
                     texture_snap.indirect_command_index = pass_cmd_index;
                     texture_snap.draw_count = safe_u32(texture_batch.command_batches.size());
                     pass_cmd_index += texture_snap.draw_count;
-                    res_snap.texture_batches.push_back(std::move(texture_snap));
+                    if (texture_batch.enabled) res_snap.texture_batches.push_back(std::move(texture_snap));
                 }
-                shader_snap.resource_batches.push_back(std::move(res_snap));
+                if (res_batch.enabled) shader_snap.resource_batches.push_back(std::move(res_snap));
             }
-            pass_snap.shader_batches.push_back(std::move(shader_snap));
+            if (shader_batch.enabled) pass_snap.shader_batches.push_back(std::move(shader_snap));
         }
         pass_snap.num_commands = pass_cmd_index;
         layout->passes.push_back(std::move(pass_snap));
@@ -560,71 +539,57 @@ void BatchBuilder::StampComputeSnapshot(uint8_t slot)
 
 void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* pm, ShaderManager* sm,
     BufferManager* bm, TextureManager* tm) {
-    if (!sm || !sm->IsDirtyComputeBatches()) return;
+    if (!sm->IsDirtyComputeBatches()) return;
 
     auto layout = std::make_shared<RenderSnap::ComputeLayout>();
     layout->passes.resize(pass_manager->GetOrderedComputePrepasses().size() + pass_manager->GetOrderedComputePasses().size());
 
     for (int32_t ci = 0; ci < sm->ComputePrograms().Count(); ++ci) {
-        const ComputeProgramCell& slot = sm->ComputePrograms().At(ci);
-        ComputeShaderProgram* sp = slot.object.get();
+        const ComputeProgramCell& cell = sm->ComputePrograms().At(ci);
+        ComputeShaderProgram* sp = cell.object.get();
         if (!sp) continue;
-        auto pipe = pm->GetComputePipeline(sp);
-        if (!pipe) continue;
-
-        ComputePassStep* cmp = pass_manager->GetComputePassStep(sp->compute_pass_id);
-        if (!cmp || cmp->ordinal >= layout->passes.size()) continue;
-
-        bool complete = true;
-        auto resolve_buffers = [&](const std::vector<BufferId>& ids, const char* kind) {
-            std::vector<BufferData*> out;
-            out.reserve(ids.size());
-            for (BufferId id : ids) {
-                BufferData* bd = bm ? bm->GetBufferData(id) : nullptr;
-                if (!bd) { SDL_Log("BuildComputeBatches '%s': %s storage buffer '%s' not found - dispatch skipped", slot.name.c_str(), kind, bm ? bm->BufferNameOf(id).c_str() : "?"); complete = false; continue; }
-                out.push_back(bd);
-            }
-            return out;
-        };
-        auto resolve_atlases = [&](const std::vector<AtlasId>& ids, const char* kind) {
-            std::vector<TextureAtlas*> out;
-            out.reserve(ids.size());
-            for (AtlasId id : ids) {
-                TextureAtlas* a = tm ? tm->GetTextureAtlas(id) : nullptr;
-                if (!a) { SDL_Log("BuildComputeBatches '%s': %s atlas '%s' not found - dispatch skipped", slot.name.c_str(), kind, tm ? tm->AtlasNameOf(id).c_str() : "?"); complete = false; continue; }
-                out.push_back(a);
-            }
-            return out;
-        };
-
-        RenderSnap::ComputeDispatch dispatch{};
-        dispatch.pipeline = pipe;
-        dispatch.rw_storage_buffers = resolve_buffers(sp->rw_storage_buffer_ids, "rw");
-        dispatch.ro_storage_buffers = resolve_buffers(sp->ro_storage_buffer_ids, "ro");
-
-        dispatch.rw_storage_textures.reserve(sp->rw_storage_textures.size());
-        for (const auto& d : sp->rw_storage_textures) {
-            TextureAtlas* a = tm ? tm->GetTextureAtlas(d.texture_atlas) : nullptr;
-            if (!a) { SDL_Log("BuildComputeBatches '%s': rw atlas '%s' not found - dispatch skipped", slot.name.c_str(), tm ? tm->AtlasNameOf(d.texture_atlas).c_str() : "?"); complete = false; continue; }
-            dispatch.rw_storage_textures.push_back({ a, d.mip_level, d.layer });
+        const ComputePassStep* pass = pass_manager->GetComputePassStep(sp->compute_pass_id);
+        const ComputeShaderData* shader = sm->GetComputeShader(sp->cs_id);
+        if (!shader || !pass || pass->ordinal >= layout->passes.size()) {
+            Log::Warn("Compute program '{}': dispatch is off, not found: {} '{}'", cell.name, shader ? "pass" : "shader",
+                shader ? pass_manager->ComputePassNameOf(sp->compute_pass_id) : sm->ComputeShaders().NameOf(sp->cs_id));
+            continue;
         }
-        dispatch.ro_storage_textures = resolve_atlases(sp->ro_storage_texture_ids, "ro");
-        dispatch.texture_binding     = resolve_atlases(sp->texture_sampler_ids, "sampler");
-        if (!complete) continue;
-        std::optional<PushInstructions> pushes = sm->CollectComputePushInstructions(slot.name, cmp->state_struct);
-        if (!pushes) continue;
+
+        std::string missing;
+        RenderSnap::ComputeDispatch dispatch{};
+        dispatch.dispatch_func = sm->GetDispatchInstruction(cell.name);
+        dispatch.threadcount_x = shader->threadcount_x;
+        dispatch.threadcount_y = shader->threadcount_y;
+        dispatch.threadcount_z = shader->threadcount_z;
+        dispatch.pipeline = pm->GetComputePipeline(sp, true);
+        if (!dispatch.pipeline) missing += " pipeline";
+        for (BufferId id : sp->rw_storage_buffer_ids) {
+            dispatch.rw_storage_buffers.push_back(bm->GetBufferData(id));
+            if (!dispatch.rw_storage_buffers.back()) missing += " rw buffer '" + bm->BufferNameOf(id) + "'";
+        }
+        for (BufferId id : sp->ro_storage_buffer_ids) {
+            dispatch.ro_storage_buffers.push_back(bm->GetBufferData(id));
+            if (!dispatch.ro_storage_buffers.back()) missing += " ro buffer '" + bm->BufferNameOf(id) + "'";
+        }
+        for (const ComputeRWTextureBinding& target : sp->rw_storage_textures) {
+            dispatch.rw_storage_textures.push_back({ tm->GetTextureAtlas(target.texture_atlas), target.mip_level, target.layer });
+            if (!dispatch.rw_storage_textures.back().atlas) missing += " rw atlas '" + tm->AtlasNameOf(target.texture_atlas) + "'";
+        }
+        for (AtlasId id : sp->ro_storage_texture_ids) {
+            dispatch.ro_storage_textures.push_back(tm->GetTextureAtlas(id));
+            if (!dispatch.ro_storage_textures.back()) missing += " ro atlas '" + tm->AtlasNameOf(id) + "'";
+        }
+        for (AtlasId id : sp->texture_sampler_ids) {
+            dispatch.texture_binding.push_back(tm->GetTextureAtlas(id));
+            if (!dispatch.texture_binding.back()) missing += " sampler atlas '" + tm->AtlasNameOf(id) + "'";
+        }
+        if (!missing.empty()) Log::Warn("Compute program '{}': dispatch is off, not found:{}", cell.name, missing);
+
+        std::optional<PushInstructions> pushes = sm->CollectComputePushInstructions(cell.name, pass->state_struct);
+        if (!missing.empty() || !pushes) continue;
         dispatch.push_instructions = std::move(*pushes);
-        dispatch.dispatch_func = sm->GetDispatchInstruction(slot.name);
-
-        ComputeShaderData* csd = sm->GetComputeShader(sp->cs_id);
-        if (!csd)
-            SDL_Log("BuildComputeBatches '%s': compute shader '%s' not found in registry - dispatch falls back to 1x1x1",
-                slot.name.c_str(), sm->ComputeShaders().NameOf(sp->cs_id).c_str());
-        dispatch.threadcount_x = csd ? csd->threadcount_x : 1u;
-        dispatch.threadcount_y = csd ? csd->threadcount_y : 1u;
-        dispatch.threadcount_z = csd ? csd->threadcount_z : 1u;
-
-        layout->passes[cmp->ordinal].push_back(std::move(dispatch));
+        layout->passes[pass->ordinal].push_back(std::move(dispatch));
     }
     current_compute_layout = std::move(layout);
     sm->SetDirtyComputeBatches(false);

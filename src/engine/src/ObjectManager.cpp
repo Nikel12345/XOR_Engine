@@ -132,14 +132,14 @@ SceneName ObjectManager::GetActiveSceneName()
     return {};
 }
 
-SceneData* ObjectManager::GetScene(const SceneName& name)
+SceneData* ObjectManager::GetScene(const SceneName& name, bool no_log)
 {
     auto it = scenes_data.find(name);
     if (it != scenes_data.end()) {
         return it->second.get();
     }
     else {
-        SDL_Log("Scene '%s' not found!", name.c_str());
+        if (!no_log) Log::Warn("Scene '{}' not found.", name);
         return nullptr;
 	}
 }

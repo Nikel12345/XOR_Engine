@@ -38,8 +38,8 @@ public:
 
 	SDL_GPUColorTargetDescription MakeNoColorTarget();
 
-	std::shared_ptr<SDL_GPUGraphicsPipeline> FindGraphicsPipeline(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager) const;
-	std::shared_ptr<SDL_GPUComputePipeline> GetComputePipeline(ComputeShaderProgram* sp);
+	std::shared_ptr<SDL_GPUGraphicsPipeline> GetGraphicsPipeline(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager, bool no_log = false) const;
+	std::shared_ptr<SDL_GPUComputePipeline> GetComputePipeline(ComputeShaderProgram* sp, bool no_log = false);
 
 	SDL_GPUDepthStencilTargetInfo depthTargetInfo{};
 

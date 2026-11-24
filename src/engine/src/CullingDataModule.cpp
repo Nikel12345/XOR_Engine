@@ -151,14 +151,14 @@ void CullingDataModule::FillModels(ModelManager* mm)
     filled_spheres_revision = mm->SpheresRevision();
     models.assign(model_ids.size(), CullModel{});
     for (size_t i = 0; i < model_ids.size(); ++i) {
-        const ModelData* root = mm->FindModel(model_ids[i]);
+        const ModelData* root = mm->GetModel(model_ids[i]);
         if (!root) continue;
 
         // Сфера одна на все уровни: по ней же выбирается уровень, и тест видимости верен при любом.
         glm::vec4 sphere(0.0f, 0.0f, 0.0f, -1.0f);
         const uint32_t levels = mm->LevelCount(model_ids[i]);
         for (uint32_t L = 0; L < levels; ++L) {
-            const glm::vec4 s = ModelSphere(mm->FindModel(mm->LevelModel(model_ids[i], L)));
+            const glm::vec4 s = ModelSphere(mm->GetModel(mm->LevelModel(model_ids[i], L), true));
             if (s.w < 0.0f) continue;
             sphere = sphere.w < 0.0f ? s : UnionSpheres(sphere, s);
         }

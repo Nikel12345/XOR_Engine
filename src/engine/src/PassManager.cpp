@@ -395,11 +395,11 @@ void PassManager::StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layo
 	stamped.total_commands = cmd_base;
 }
 
-RenderPassStep* PassManager::GetRenderPassStep(const RenderPassName& name)
+RenderPassStep* PassManager::GetRenderPassStep(const RenderPassName& name, bool no_log)
 {
 	if (RenderPassStep* rp = render_steps.Get(render_steps.Find(name)))
 		return rp;
-	SDL_Log("PassManager::Render pass '%s' not found", name.c_str());
+	if (!no_log) Log::Warn("Render pass '{}' not found.", name);
 	return nullptr;
 }
 

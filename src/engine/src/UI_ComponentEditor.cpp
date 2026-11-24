@@ -240,7 +240,7 @@ bool StepArrows(uint32_t& value, uint32_t count)
 std::vector<uint32_t> PartsOfModel(ModelManager* mdm, ModelId model)
 {
     std::vector<uint32_t> out;
-    if (const ModelData* m = mdm->FindModel(model))
+    if (const ModelData* m = mdm->GetModel(model, true))
         for (const SubMeshData& sm : m->submeshes) out.push_back(sm.material_index);
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
