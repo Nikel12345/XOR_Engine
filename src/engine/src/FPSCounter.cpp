@@ -39,16 +39,12 @@ void AvgRateCounter::end()
         {
             float avgFPS = static_cast<float>(sampleCount) / totalTime;
 
-            std::cout << name << ": "
-                << std::fixed << std::setprecision(1) << avgFPS
-                << " (over " << sampleCount << " intervals, "
-                << std::setprecision(3) << totalTime / sampleCount << " s frame time)"
-                << std::endl;
+            Log::Info("{}: {:.1f} (over {} intervals, {:.3f} s frame time)",
+                name, avgFPS, sampleCount, totalTime / sampleCount);
         }
         else
         {
-            std::cout << name << ": too fast / zero time ("
-                << sampleCount << " intervals)" << std::endl;
+            Log::Info("{}: too fast / zero time ({} intervals)", name, sampleCount);
         }
 
         firstCallTime = now;

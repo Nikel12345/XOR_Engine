@@ -40,7 +40,7 @@ void UI_ImGui::Init(SDL_Window* win, SDL_GPUDevice* dev)
             cfg.MergeMode = true;
             io.Fonts->AddFontFromFileTTF(sys_font, 0.0f, &cfg, io.Fonts->GetGlyphRangesCyrillic());
         } else {
-            SDL_Log("ImGui font: '%s' not found - Cyrillic editor labels will render as '?'", sys_font);
+            Log::Warn("ImGui font: '{}' not found - Cyrillic editor labels will render as '?'", sys_font);
         }
     }
 #endif

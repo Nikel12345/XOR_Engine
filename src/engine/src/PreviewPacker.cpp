@@ -15,7 +15,7 @@ void PreviewPacker::Create(SDL_GPUDevice* dev)
     pci.layer_count_or_depth = 1;
     pci.num_levels = 1;
     atlas = SDL_CreateGPUTexture(dev, &pci);
-    if (!atlas) SDL_Log("PreviewPacker: creation failed (%s) - UI previews disabled", SDL_GetError());
+    if (!atlas) Log::Warn("PreviewPacker: creation failed ({}) - UI previews disabled", SDL_GetError());
 }
 
 void PreviewPacker::Destroy(SDL_GPUDevice* dev)
@@ -38,7 +38,7 @@ void PreviewPacker::Reserve(TextureId id)
 {
     if (!atlas || !id || slots.contains(id)) return;
     const int32_t cell = Alloc();
-    if (cell < 0) { SDL_Log("PreviewPacker: full - no preview for texture #%d", id.v); return; }
+    if (cell < 0) { Log::Warn("PreviewPacker: full - no preview for texture #{}", id.v); return; }
     slots.emplace(id, cell);
 }
 

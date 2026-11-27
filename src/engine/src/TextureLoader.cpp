@@ -9,14 +9,14 @@ DecodedImage TextureLoader::LoadFromFile(const char* path, SDL_PixelFormat targe
 
 	SDL_Surface* surface = IMG_Load(path);
 	if (!surface) {
-		SDL_Log("TextureLoader: failed to load image '%s': %s", path, SDL_GetError());
+		Log::Warn("TextureLoader: failed to load image '{}': {}", path, SDL_GetError());
 		return out;
 	}
 
 	SDL_Surface* converted = SDL_ConvertSurface(surface, target_format);
 	SDL_DestroySurface(surface);
 	if (!converted) {
-		SDL_Log("TextureLoader: conversion failed for '%s': %s", path, SDL_GetError());
+		Log::Warn("TextureLoader: conversion failed for '{}': {}", path, SDL_GetError());
 		return out;
 	}
 
@@ -37,14 +37,14 @@ DecodedImage TextureLoader::LoadFromFile(const char* path, SDL_PixelFormat targe
 DecodedCubeMap TextureLoader::LoadCubeMapFromFile(const char* path, uint32_t faceSize, SDL_PixelFormat target_format)
 {
 	DecodedCubeMap out;
-	if (faceSize == 0) { SDL_Log("LoadCubeMapFromFile: zero faceSize for '%s'", path); return out; }
+	if (faceSize == 0) { Log::Warn("LoadCubeMapFromFile: zero faceSize for '{}'", path); return out; }
 
 	DecodedImage img = LoadFromFile(path, target_format);
-	if (!img.ok()) { SDL_Log("LoadCubeMapFromFile: failed to load '%s'", path); return out; }
+	if (!img.ok()) { Log::Warn("LoadCubeMapFromFile: failed to load '{}'", path); return out; }
 
 	const uint32_t cell_width  = img.width / 4;
 	const uint32_t cell_height = img.height / 3;
-	if (cell_width == 0 || cell_height == 0) { SDL_Log("LoadCubeMapFromFile: '%s' too small for 4x3 cross (%ux%u)", path, img.width, img.height); return out; }
+	if (cell_width == 0 || cell_height == 0) { Log::Warn("LoadCubeMapFromFile: '{}' too small for 4x3 cross ({}x{})", path, img.width, img.height); return out; }
 
 	const uint32_t bpp = SDL_BYTESPERPIXEL(target_format);
 	const uint32_t src_stride = img.width * bpp;

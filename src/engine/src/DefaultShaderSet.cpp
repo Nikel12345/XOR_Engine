@@ -253,7 +253,7 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
     ShaderManager* sm = ctx->GetShaderManager();
     using namespace DefaultRenderPassNamespace;
     if (shadow_blur_inited) {
-        SDL_Log("Shadow blur programs already initialized.");
+        Log::Warn("Shadow blur programs already initialized.");
         return;
     }
 
@@ -311,7 +311,7 @@ void DefaultShaderProgramSet::SetAOPrograms(EngineContext* ctx)
     using namespace DefaultRenderPassNamespace;
     using namespace DefaultBuffersNames;
     static bool inited = false;
-    if (inited) { SDL_Log("AO shader programs already initialized."); return; }
+    if (inited) { Log::Warn("AO shader programs already initialized."); return; }
 
     ctx->CreateComputeShaderProgram("ssao", "ssao_cs",
         {}, { DEFAULT_CAMERA_BUFFER },
@@ -373,7 +373,7 @@ void DefaultShaderProgramSet::SetFroxelFogPrograms(EngineContext* ctx)
     using namespace DefaultRenderPassNamespace;
     using namespace DefaultBuffersNames;
     static bool inited = false;
-    if (inited) { SDL_Log("Froxel fog shader programs already initialized."); return; }
+    if (inited) { Log::Warn("Froxel fog shader programs already initialized."); return; }
 
     const ResourceTag tags = ResourceTag::CodeOwned | ResourceTag::Default;
 
@@ -425,7 +425,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
     ShaderManager* sm = ctx->GetShaderManager();
     using namespace DefaultRenderPassNamespace;
     static bool inited = false;
-    if (inited) { SDL_Log("Bloom shader programs already initialized."); return; }
+    if (inited) { Log::Warn("Bloom shader programs already initialized."); return; }
 
     auto L = [](uint32_t i) { return "bloom_L" + std::to_string(i); };
 

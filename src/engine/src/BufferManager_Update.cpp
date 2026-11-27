@@ -179,14 +179,14 @@ void BufferManager::_ExecuteUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadT
 void* BufferManager::AcquireTransferWritePtr(UploadTask* task, Uint32 size)
 {
     if (!task->tbd || !task->tbd->mapped) {
-        SDL_Log("AcquireTransferWritePtr: task has no mapped transfer buffer");
+        Log::Warn("AcquireTransferWritePtr: task has no mapped transfer buffer");
         return nullptr;
     }
 
     uint8_t li = logic_index.load();
 
     if (size > task->size - task->written_size) {
-        SDL_Log("AcquireTransferWritePtr: size exceeds task size");
+        Log::Warn("AcquireTransferWritePtr: size exceeds task size");
         return nullptr;
     }
 
@@ -194,8 +194,8 @@ void* BufferManager::AcquireTransferWritePtr(UploadTask* task, Uint32 size)
     const uint8_t body = dst_data->type == BufferDataType::Static ? 0 : li;
     const Uint32 dst_capacity = dst_data->buffer_size[body];
     if (task->dst_offset + task->written_size + size > dst_capacity) {
-        SDL_Log("AcquireTransferWritePtr: write at offset %u + %u exceeds destination buffer '%s' capacity %u",
-            task->dst_offset + task->written_size, size, task->dst_buffer_data->debug_name.c_str(), dst_capacity);
+        Log::Warn("AcquireTransferWritePtr: write at offset {} + {} exceeds destination buffer '{}' capacity {}",
+            task->dst_offset + task->written_size, size, task->dst_buffer_data->debug_name, dst_capacity);
         return nullptr;
     }
 
@@ -286,11 +286,11 @@ std::span<const std::byte> BufferManager::ReadFromTransferBuffer(ReadBackTask* t
 {
     const std::byte* dummy = nullptr;
     if (!task->tbd || !task->tbd->mapped) {
-        SDL_Log("ReadFromTransferBuffer: task has no mapped transfer buffer");
+        Log::Warn("ReadFromTransferBuffer: task has no mapped transfer buffer");
         return { dummy, 0 };
     }
     if (size > task->size - task->read_size) {
-        SDL_Log("ReadFromTransferBuffer: size exceeds task size");
+        Log::Warn("ReadFromTransferBuffer: size exceeds task size");
         return { dummy, 0 };
     }
     const std::byte* p = static_cast<const std::byte*>(task->tbd->mapped)

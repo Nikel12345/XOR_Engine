@@ -48,22 +48,22 @@ void ThreadController::StartThreads()
 {
     if (!game_iter_callback || !prepare_callback || !upload_callback || !compute_callback || !render_callback || !fence_callback) {
         if (!game_iter_callback) {
-            SDL_Log("No game_iter");
+            Log::Warn("No game_iter");
         }
         if (!prepare_callback) {
-            SDL_Log("No prep");
+            Log::Warn("No prep");
         }
         if (!upload_callback) {
-            SDL_Log("No upload");
+            Log::Warn("No upload");
         }
         if (!compute_callback) {
-            SDL_Log("No compute");
+            Log::Warn("No compute");
         }
         if (!render_callback) {
-            SDL_Log("No render");
+            Log::Warn("No render");
         }
         if (!fence_callback) {
-            SDL_Log("No fence");
+            Log::Warn("No fence");
         }
         return;
     }
@@ -79,7 +79,7 @@ void ThreadController::StartThreads()
         fence_thread  = std::thread(&ThreadController::FenceThread, this);
     }
     if (DISABLE_RENDER || DISABLE_UPLOAD)
-        SDL_Log("ThreadController: DIAG mode - DISABLE_RENDER=%d DISABLE_UPLOAD=%d",
+        Log::Warn("ThreadController: DIAG mode - DISABLE_RENDER={} DISABLE_UPLOAD={}",
                 (int)DISABLE_RENDER, (int)DISABLE_UPLOAD);
 }
 
@@ -201,7 +201,7 @@ void ThreadController::ComputeThread()
 void ThreadController::RenderThread()
 {
     if (!render_callback) {
-        SDL_Log("ThreadController::RenderThread: no render callback set");
+        Log::Warn("ThreadController::RenderThread: no render callback set");
         return;
     }
 

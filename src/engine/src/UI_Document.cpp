@@ -100,8 +100,8 @@ UIDeclaredValues RenderUIDeclarations(const std::vector<UIDeclaration>& declarat
         if (ApplyUIDeclaration(declaration.property, value, candidate) == UIDeclarationResult::Applied)
             values = std::move(candidate);
         else
-            SDL_Log("UI_Manager: %s:%u: invalid value '%s' for '%s'", path.c_str(), declaration.line, value.c_str(),
-                    declaration.property.c_str());
+            Log::Warn("UI_Manager: {}:{}: invalid value '{}' for '{}'", path, declaration.line, value,
+                    declaration.property);
     }
     return values;
 }
@@ -134,7 +134,7 @@ bool ReadUILoopCount(const UIElement& element, const UIValueOf& value_of, const 
     if (!loop) return false;
     const std::string value = RenderUITemplate(loop->count, value_of);
     if (ParseUnsigned(value, count)) return true;
-    SDL_Log("UI_Manager: %s:%u: invalid loop count '%s'", path.c_str(), element.line, value.c_str());
+    Log::Warn("UI_Manager: {}:{}: invalid loop count '{}'", path, element.line, value);
     return false;
 }
 

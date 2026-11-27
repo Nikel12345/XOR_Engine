@@ -5,7 +5,7 @@
 void RenderPassTexturesInfo::CreateColorTextureInfo(SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_FColor color, SDL_GPUTextureFormat format)
 {
 	if (color_targets.size() >= MAX_COLOR_TARGETS) {
-		SDL_Log("CreateColorTextureInfo: pass already has %u color targets - SDL takes no more, target ignored",
+		Log::Warn("CreateColorTextureInfo: pass already has {} color targets - SDL takes no more, target ignored",
 			MAX_COLOR_TARGETS);
 		return;
 	}

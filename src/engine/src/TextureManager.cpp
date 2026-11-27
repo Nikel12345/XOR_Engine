@@ -64,7 +64,7 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, SDL_GP
 {
 	const AtlasId id = atlases_data.Intern(name);
     if (TextureAtlas* existing = atlases_data.Get(id)) {
-        SDL_Log("Texture atlas '%s' already exists, returning existing atlas.", name.c_str());
+        Log::Warn("Texture atlas '{}' already exists, returning existing atlas.", name);
         return existing;
 	}
 	auto atlas = std::make_unique<TextureAtlas>();
@@ -94,12 +94,12 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, SDL_GP
 TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, TextureAtlas* existing_atlas, SDL_GPUSampler* sampler, ResourceTag tags)
 {
     if (!existing_atlas) {
-        SDL_Log("Invalid existing atlas provided for new atlas '%s'", name.c_str());
+        Log::Warn("Invalid existing atlas provided for new atlas '{}'", name);
         return nullptr;
     }
     const AtlasId id = atlases_data.Intern(name);
     if (TextureAtlas* existing = atlases_data.Get(id)) {
-        SDL_Log("Texture atlas '%s' already exists, returning existing atlas.", name.c_str());
+        Log::Warn("Texture atlas '{}' already exists, returning existing atlas.", name);
         return existing;
     }
     auto atlas = std::make_unique<TextureAtlas>();
@@ -137,7 +137,7 @@ void TextureManager::BakePending()
         if (atlas->tci.usage == 0) continue;
         atlas->texture_binding.texture = CreateGPU_Texture(atlas->tci);
         if (!atlas->texture_binding.texture)
-            SDL_Log("TextureManager::BakePending: atlas creation failed: %s", SDL_GetError());
+            Log::Warn("TextureManager::BakePending: atlas creation failed: {}", SDL_GetError());
         else
             SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, atlas->name.c_str()); 
     }
@@ -145,7 +145,7 @@ void TextureManager::BakePending()
         if (!atlas || !atlas->shares_with || atlas->texture_binding.texture) continue;
         atlas->texture_binding.texture = atlas->shares_with->texture_binding.texture;
         if (!atlas->texture_binding.texture)
-            SDL_Log("TextureManager::BakePending: shared atlas has no source texture.");
+            Log::Warn("TextureManager::BakePending: shared atlas has no source texture.");
     }
 
     std::erase_if(pending_atlas_bakes, [](TextureAtlas* atlas) { return !atlas || atlas->texture_binding.texture; });
@@ -156,7 +156,7 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, const std:
 	const AtlasId atlas_id = atlases_data.Find(atlas_name);
 	TextureAtlas* atlas = atlases_data.Get(atlas_id);
     if (!atlas) {
-        SDL_Log("Texture atlas '%s' not found for texture '%s'", atlas_name.c_str(), name.c_str());
+        Log::Warn("Texture atlas '{}' not found for texture '{}'", atlas_name, name);
         return nullptr;
 	}
 	TextureHandle* handle = CreateTexture(name, atlas, w, h, std::move(pixels), layer_span, tags);
@@ -167,14 +167,14 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, const std:
 TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span, ResourceTag tags)
 {
 	if (!atlas) {
-        SDL_Log("Invalid atlas provided for texture '%s'", name.c_str());
+        Log::Warn("Invalid atlas provided for texture '{}'", name);
         return nullptr;
 	}
 	if (layer_span == 0) layer_span = 1;
 
 	const TextureId id = handles_data.Intern(name);
     if (TextureHandle* existing = handles_data.Get(id)) {
-        SDL_Log("Texture '%s' already exists, returning existing texture.", name.c_str());
+        Log::Warn("Texture '{}' already exists, returning existing texture.", name);
         return existing;
     }
 
@@ -207,7 +207,7 @@ std::vector<std::byte> TextureManager::SurfaceToPixels(SDL_Surface* surface, SDL
     if (!surface) return out;
 
     SDL_Surface* converted = SDL_ConvertSurface(surface, format);
-    if (!converted) { SDL_Log("TextureManager::SurfaceToPixels: SDL_ConvertSurface failed: %s", SDL_GetError()); return out; }
+    if (!converted) { Log::Warn("TextureManager::SurfaceToPixels: SDL_ConvertSurface failed: {}", SDL_GetError()); return out; }
 
     const int    width     = converted->w, height = converted->h;
     const size_t bpp       = SDL_BYTESPERPIXEL(format);
@@ -312,9 +312,9 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
 
     if ((atlas->texture_type == SDL_GPU_TEXTURETYPE_CUBE
       || atlas->texture_type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
-        SDL_Log("Task '%s': single-layer texture rejected from cube atlas '%s' - its layers are cube "
+        Log::Warn("Task '{}': single-layer texture rejected from cube atlas '{}' - its layers are cube "
                 "FACES; load the file as a cubemap (scene entry needs \"cube\": true)",
-                task.name.c_str(), atlas->name.c_str());
+                task.name, atlas->name);
         return false;
     }
 
@@ -322,8 +322,8 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         const uint32_t span = task.layer_span;
         // Полнослойность — инвариант: сядь запись в остаток, освобождение вернуло бы чужое место.
         if (src_width != atlas->width || src_height != atlas->height) {
-            SDL_Log("Task '%s': %u-layer upload must be full-layer sized (%ux%u, atlas layer %ux%u)",
-                    task.name.c_str(), span, src_width, src_height, atlas->width, atlas->height);
+            Log::Warn("Task '{}': {}-layer upload must be full-layer sized ({}x{}, atlas layer {}x{})",
+                    task.name, span, src_width, src_height, atlas->width, atlas->height);
             return false;
         }
 
@@ -347,7 +347,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
             }
         }
         if (base == UINT32_MAX) {
-            SDL_Log("Failed to pack task '%s' (%u layers) - atlas '%s' full", task.name.c_str(), span, atlas->name.c_str());
+            Log::Warn("Failed to pack task '{}' ({} layers) - atlas '{}' full", task.name, span, atlas->name);
             return false;
         }
         for (uint32_t i = 0; i < span; ++i)
@@ -403,7 +403,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     };
 
     if (!try_place(src_width + pad_x * 2, src_height + pad_y * 2, /*allow_new_layer=*/true)) {
-        SDL_Log("Failed to pack task '%s' (%ux%u) - atlas full", task.name.c_str(), src_width, src_height);
+        Log::Warn("Failed to pack task '{}' ({}x{}) - atlas full", task.name, src_width, src_height);
         return false;
     }
 
@@ -505,8 +505,8 @@ void TextureManager::_BuildUploadTasks() {
         const uint32_t expected =
             SDL_CalculateGPUTextureFormatSize(atlas->format, task.width, task.height, task.layer_span);
         if (task.size != expected)
-            SDL_Log("Upload '%s': %u байт, а формат атласа '%s' ждёт %u (%ux%u, %u слоёв)",
-                task.name.c_str(), task.size, atlas->name.c_str(), expected,
+            Log::Warn("Upload '{}': {} байт, а формат атласа '{}' ждёт {} ({}x{}, {} слоёв)",
+                task.name, task.size, atlas->name, expected,
                 task.width, task.height, task.layer_span);
     }
 }
@@ -567,7 +567,7 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
         if (!mip_decided.insert(task.dst.texture).second) continue;
 
         if ((atlas->tci.usage & kMipUsage) != kMipUsage) {
-            SDL_Log("TextureManager::ExecuteUploadTasks: atlas has num_levels=%u but usage lacks "
+            Log::Warn("TextureManager::ExecuteUploadTasks: atlas has num_levels={} but usage lacks "
                     "SAMPLER|COLOR_TARGET - mip generation skipped (would abort on SDL assert).",
                     atlas->mip_levels);
             continue;
@@ -609,7 +609,7 @@ bool TextureManager::DeleteTextureHandle(TextureId id, NameSlot slot)
 {
     TextureHandle* handle = handles_data.Get(id);
     if (!handle) {
-        SDL_Log("Texture handle '%s' not found, cannot delete", handles_data.NameOf(id).c_str());
+        Log::Warn("Texture handle '{}' not found, cannot delete", handles_data.NameOf(id));
         return false;
     }
     TextureData* placement = &handle->texture_data;
@@ -642,7 +642,7 @@ bool TextureManager::RenameTexture(TextureId id, const std::string& new_name)
 {
     if (!handles_data.Get(id) || new_name.empty()) return false;
     if (!handles_data.Rename(id, new_name)) {
-        SDL_Log("RenameTexture: '%s' is already taken", new_name.c_str());
+        Log::Warn("RenameTexture: '{}' is already taken", new_name);
         return false;
     }
     return true;
@@ -681,21 +681,21 @@ size_t TextureManager::LoadSceneTextures(const std::vector<SceneTextureEntry>& e
     size_t created = 0;
     for (const SceneTextureEntry& e : entries) {
         if (e.name.empty() || e.atlas.empty() || e.path.empty()) {
-            SDL_Log("LoadSceneTextures: incomplete entry ('%s') - skipped", e.name.c_str());
+            Log::Warn("LoadSceneTextures: incomplete entry ('{}') - skipped", e.name);
             continue;
         }
         // Имя кодового ресурса сцене не отдаём: он пережил бы снос (ClearScene*), но запись
         // манифеста заняла бы его ячейку и подменила содержимое.
         if (const TextureHandle* live = handles_data.Get(handles_data.Find(e.name));
             live && HasTag(live->tags, ResourceTag::CodeOwned)) {
-            SDL_Log("LoadSceneTextures: '%s' is code-owned - entry skipped", e.name.c_str());
+            Log::Warn("LoadSceneTextures: '{}' is code-owned - entry skipped", e.name);
             continue;
         }
         // Без снятия CreateTexture вернул бы существующий хэндл и заливки не случилось бы.
         if (const TextureId id = handles_data.Find(e.name))
             DeleteTextureHandle(id, NameSlot::Keep);
         if (create_from_file(e)) ++created;
-        else SDL_Log("LoadSceneTextures: failed to create '%s' from '%s'", e.name.c_str(), e.path.c_str());
+        else Log::Warn("LoadSceneTextures: failed to create '{}' from '{}'", e.name, e.path);
     }
     return created;
 }

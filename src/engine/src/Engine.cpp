@@ -122,7 +122,7 @@ return [mtm, mdm](Archetype& arch, const sheaf::Component* comp, size_t count, s
         for (const sheaf::Column& c : comp->fields) {
             if (c.name != name) continue;
             if (c.type == type && c.flags == flags) return &c;
-            SDL_Log("LoadScene: Renderable.%s in file has unexpected type - defaults kept", name.c_str());
+            Log::Warn("LoadScene: Renderable.{} in file has unexpected type - defaults kept", name);
             return nullptr;
         }
         return nullptr;
@@ -223,13 +223,13 @@ void Engine::OnWindowResized(Sint32 window_w, Sint32 window_h)
 bool Engine::InitPlatform(const EngineConfig& cfg)
 {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log("SDL_Init failed: %s", SDL_GetError());
+		Log::Warn("SDL_Init failed: {}", SDL_GetError());
 		return false;
 	}
 
 	win = SDL_CreateWindow(cfg.title, safe_u32t_i(cfg.width), safe_u32t_i(cfg.height), cfg.window_flags);
 	if (!win) {
-		SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
+		Log::Warn("SDL_CreateWindow failed: {}", SDL_GetError());
 		return false;
 	}
 
@@ -243,7 +243,7 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	dev = SDL_CreateGPUDeviceWithProperties(dev_props);
 	SDL_DestroyProperties(dev_props);
 	if (!dev) {
-		SDL_Log("SDL_CreateGPUDevice failed: %s", SDL_GetError());
+		Log::Warn("SDL_CreateGPUDevice failed: {}", SDL_GetError());
 		char msg[128];
 		SDL_snprintf(msg, sizeof(msg),
 			"No suitable GPU found: Vulkan %u.%u is required.\nUpdating the graphics driver may help.",
@@ -251,9 +251,9 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, cfg.title, msg, win);
 		return false;
 	}
-	SDL_Log("GPU backend: %s", SDL_GetGPUDeviceDriver(dev));
+	Log::Info("GPU backend: {}", SDL_GetGPUDeviceDriver(dev));
 	if (!SDL_ClaimWindowForGPUDevice(dev, win)) {
-		SDL_Log("SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
+		Log::Warn("SDL_ClaimWindowForGPUDevice failed: {}", SDL_GetError());
 		return false;
 	}
 	SDL_SetGPUAllowedFramesInFlight(dev, BUFFERING_LEVEL);
@@ -261,17 +261,17 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	SDL_GPUPresentMode desired_mode = cfg.present_mode;
 	SDL_GPUSwapchainComposition desired_comp = cfg.composition;
 	if (!SDL_WindowSupportsGPUPresentMode(dev, win, desired_mode)) {
-		SDL_Log("Present mode %d not supported - falling back to VSYNC", (int)desired_mode);
+		Log::Warn("Present mode {} not supported - falling back to VSYNC", (int)desired_mode);
 		desired_mode = SDL_GPU_PRESENTMODE_VSYNC;
 	}
 	if (!SDL_WindowSupportsGPUSwapchainComposition(dev, win, desired_comp)) {
-		SDL_Log("Composition %d not supported - fallback to SDR", (int)desired_comp);
+		Log::Warn("Composition {} not supported - fallback to SDR", (int)desired_comp);
 		desired_comp = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
 	}
 	if (!SDL_SetGPUSwapchainParameters(dev, win, desired_comp, desired_mode))
-		SDL_Log("Failed to set swapchain parameters: %s", SDL_GetError());
+		Log::Warn("Failed to set swapchain parameters: {}", SDL_GetError());
 	else
-		SDL_Log("Swapchain set: comp=%d, mode=%d", desired_comp, desired_mode);
+		Log::Info("Swapchain set: comp={}, mode={}", static_cast<int>(desired_comp), static_cast<int>(desired_mode));
 
 	return true;
 }
@@ -405,7 +405,7 @@ void Engine::UpdateTextInput()
 int Engine::Run()
 {
 	if (!init_ok) {
-		SDL_Log("Engine::Run on an invalid engine (platform init failed)");
+		Log::Warn("Engine::Run on an invalid engine (platform init failed)");
 		return 1;
 	}
 	pass_manager->FillRenderPasses();

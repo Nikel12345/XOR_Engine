@@ -482,7 +482,7 @@ void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager*
 
         for (TextureAtlas* atlas : rp->global_texture_bindings) {
             if (!atlas || !atlas->texture_binding.texture) {
-                SDL_Log("BatchBuilder::BuildLayoutSnapshot missing GPU texture in pass global_texture_bindings");
+                Log::Warn("BatchBuilder::BuildLayoutSnapshot missing GPU texture in pass global_texture_bindings");
                 continue;
             }
             pass_snap.global_texture_bindings.push_back(atlas->texture_binding);

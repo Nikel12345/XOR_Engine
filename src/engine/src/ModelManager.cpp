@@ -252,11 +252,11 @@ static AnchorShift ApplyAnchorShift(MeshSource& mesh, const GeometryPool& pool, 
 GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::string& name, const GeometryPool::Layout& layout)
 {
     if (auto it = pools.find(name); it != pools.end()) {
-        SDL_Log("Geometry pool '%s' already exists, returning existing pool.", name.c_str());
+        Log::Warn("Geometry pool '{}' already exists, returning existing pool.", name);
         return it->second.get();
     }
     if (!bm || name.empty()) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CreateGeometryPool: null BufferManager or empty name.");
+        Log::Warn("CreateGeometryPool: null BufferManager or empty name.");
         return nullptr;
     }
 
@@ -290,8 +290,8 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
         [mm, pool]() -> uint32_t { return mm->CalculateModelsIndicesSize(pool); },
         [mm, pool]() -> uint32_t { return mm->GetIndexBaseOffset(pool); });
 
-    SDL_Log("Geometry pool '%s' created: %zu streams, %u-byte layout vertex.",
-        name.c_str(), pool->Streams().size(), pool->VertexSize());
+    Log::Info("Geometry pool '{}' created: {} streams, {}-byte layout vertex.",
+        name, pool->Streams().size(), pool->VertexSize());
     return pool;
 }
 
@@ -340,7 +340,7 @@ ModelData* ModelManager::CreateModel(const std::string& name, const std::string&
         return nullptr;
     }
     if (ModelData* existing = models_data.Get(id)) {
-        SDL_Log("Model '%s' already exists, returning existing model data.", name.c_str());
+        Log::Warn("Model '{}' already exists, returning existing model data.", name);
         return existing;
     }
 
@@ -434,12 +434,12 @@ size_t ModelManager::LoadSceneModels(const std::vector<SceneModelEntry>& entries
     size_t loaded = 0;
     for (const SceneModelEntry& e : entries) {
         if (e.name.empty() || e.vertex_path.empty() || e.index_path.empty()) {
-            SDL_Log("LoadSceneModels: incomplete entry ('%s') - skipped", e.name.c_str());
+            Log::Warn("LoadSceneModels: incomplete entry ('{}') - skipped", e.name);
             continue;
         }
         if (const ModelData* live = models_data.Get(models_data.Find(e.name));
             live && HasTag(live->tags, ResourceTag::CodeOwned)) {
-            SDL_Log("LoadSceneModels: '%s' is code-owned - entry skipped", e.name.c_str());
+            Log::Warn("LoadSceneModels: '{}' is code-owned - entry skipped", e.name);
             continue;
         }
         GeometryPool* pool = GetPool(e.pool);
@@ -497,7 +497,7 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
         return nullptr;
     }
     if (ModelData* existing = models_data.Get(id)) {
-        SDL_Log("Model '%s' already exists, returning existing model data.", name.c_str());
+        Log::Warn("Model '{}' already exists, returning existing model data.", name);
         return existing;
     }
 
@@ -681,7 +681,7 @@ bool ModelManager::CheckDirty() const
 ModelData* ModelManager::operator[](const std::string& name)
 {
     ModelData* m = models_data.Get(models_data.Find(name));
-    if (!m) SDL_Log("Model '%s' not found", name.c_str());
+    if (!m) Log::Warn("Model '{}' not found", name);
     return m;
 }
 

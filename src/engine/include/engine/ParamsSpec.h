@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstring>
 #include <type_traits>
-#include <SDL3/SDL_log.h>
+#include "Log.h"
 #include "MaterialData.h"
 
 inline constexpr size_t kMaxParamsBlob = 128;
@@ -156,10 +156,9 @@ void SetPassState(P* step, const std::string& spec_name, const T& v)
     if (!s || s->size != sizeof(T)) {
         // Блоб всё равно ставим: тело прохода и push-функции обязаны получить свои байты.
         // Не сойдётся только редактор.
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "SetPassState: spec '%s' is not registered or its size differs from sizeof(T) - "
+        Log::Warn("SetPassState: spec '{}' is not registered or its size differs from sizeof(T) - "
             "the state still reaches the shaders, but the inspector cannot edit it",
-            spec_name.c_str());
+            spec_name);
     }
     step->state.resize(sizeof(T));
     std::memcpy(step->state.data(), &v, sizeof(T));

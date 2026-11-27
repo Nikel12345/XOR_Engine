@@ -581,8 +581,8 @@ namespace {
                 g_picked_path = rel;
                 g_picked_ready.store(true, std::memory_order_release);
             } else {
-                SDL_Log("[Path] '%s' is outside the project (%s) - pick a folder INSIDE the project to copy it into",
-                        raw.c_str(), U8FromPath(root).c_str());
+                Log::Warn("[Path] '{}' is outside the project ({}) - pick a folder INSIDE the project to copy it into",
+                        raw, U8FromPath(root));
                 { std::lock_guard<std::mutex> lk(g_pick_mtx); g_copy_src = raw; }
                 SDL_ShowOpenFolderDialog(OnFolderPicked, nullptr, nullptr, root.string().c_str(), false);
             }
@@ -593,7 +593,7 @@ namespace {
             { std::lock_guard<std::mutex> lk(g_pick_mtx); src = g_copy_src; folder = g_folder_path; g_copy_src.clear(); }
 
             if (folder.empty()) {
-                SDL_Log("[Path] copy cancelled - path left unset");
+                Log::Info("[Path] copy cancelled - path left unset");
                 g_pick_target = PickTarget::None;
                 return;
             }
@@ -601,19 +601,19 @@ namespace {
             fs::path dstP = PathFromU8(folder) / srcP.filename();
             fs::copy_file(srcP, dstP, fs::copy_options::overwrite_existing, ec);
             if (ec) {
-                SDL_Log("[Path] copy failed: %s -> %s (%s)",
-                        src.c_str(), U8FromPath(dstP).c_str(), ec.message().c_str());
+                Log::Warn("[Path] copy failed: {} -> {} ({})",
+                        src, U8FromPath(dstP), ec.message());
                 g_pick_target = PickTarget::None;
                 return;
             }
             std::string rel = RelativeInsideProject(dstP, root);
             if (rel.empty()) {
-                SDL_Log("[Path] chosen folder is outside the project - path not stored (file copied to %s)",
-                        U8FromPath(dstP).c_str());
+                Log::Warn("[Path] chosen folder is outside the project - path not stored (file copied to {})",
+                        U8FromPath(dstP));
                 g_pick_target = PickTarget::None;
                 return;
             }
-            SDL_Log("[Path] copied: %s -> %s", src.c_str(), rel.c_str());
+            Log::Info("[Path] copied: {} -> {}", src, rel);
             std::lock_guard<std::mutex> lk(g_pick_mtx);
             g_picked_path = rel;
             g_picked_ready.store(true, std::memory_order_release);

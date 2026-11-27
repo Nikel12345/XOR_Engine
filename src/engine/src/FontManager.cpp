@@ -9,7 +9,7 @@
 FontManager::FontManager()
 {
 	ttf_ready_ = TTF_Init();
-	if (!ttf_ready_) SDL_Log("FontManager: TTF_Init failed: %s", SDL_GetError());
+	if (!ttf_ready_) Log::Warn("FontManager: TTF_Init failed: {}", SDL_GetError());
 }
 
 FontManager::~FontManager()
@@ -22,11 +22,11 @@ FontManager::~FontManager()
 FontData* FontManager::CreateFont(TextureManager* tm,
                                   const std::string& name, const char* path, float px, bool sdf)
 {
-	if (!ttf_ready_) { SDL_Log("FontManager::CreateFont: TTF not initialized"); return nullptr; }
-	if (FontData* existing = GetFont(name)) { SDL_Log("FontManager::CreateFont: '%s' already exists", name.c_str()); return existing; }
+	if (!ttf_ready_) { Log::Warn("FontManager::CreateFont: TTF not initialized"); return nullptr; }
+	if (FontData* existing = GetFont(name)) { Log::Warn("FontManager::CreateFont: '{}' already exists", name); return existing; }
 
 	TTF_Font* ttf = TTF_OpenFont(path, px);
-	if (!ttf) { SDL_Log("FontManager::CreateFont: TTF_OpenFont('%s') failed: %s", path, SDL_GetError()); return nullptr; }
+	if (!ttf) { Log::Warn("FontManager::CreateFont: TTF_OpenFont('{}') failed: {}", path, SDL_GetError()); return nullptr; }
 	if (sdf) TTF_SetFontSDF(ttf, true);   // SDF — resolution-independence; шейдер интерпретирует альфу как SDF
 
 	FontData fd;
@@ -39,7 +39,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	// шрифтов пакуются в него, packer даёт уникальные координаты.
 	fd.atlas = tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS, true);
 	if (!fd.atlas) {
-		SDL_Log("FontManager::CreateFont: text atlas '%s' not found", DefaultAtlasNames::TEXT_ATLAS);
+		Log::Warn("FontManager::CreateFont: text atlas '{}' not found", DefaultAtlasNames::TEXT_ATLAS);
 		TTF_CloseFont(ttf);
 		return nullptr;
 	}
@@ -92,8 +92,8 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	const FontId id = fonts_.Intern(name);
 	fonts_.Put(id, std::make_unique<FontData>(std::move(fd)));
 	FontData* font = fonts_.Get(id);
-	SDL_Log("FontManager: font '%s' rasterized - %zu glyphs into '%s'",
-	        name.c_str(), font->glyphs.size(), DefaultAtlasNames::TEXT_ATLAS);
+	Log::Info("FontManager: font '{}' rasterized - {} glyphs into '{}'",
+	        name, font->glyphs.size(), DefaultAtlasNames::TEXT_ATLAS);
 	return font;
 }
 

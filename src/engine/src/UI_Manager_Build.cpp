@@ -61,7 +61,7 @@ static std::optional<UITextData> MakeTextData(YGNodeRef yoga_node, const std::st
 bool UI_Manager::Load(const FontManager* font_manager, const std::string& path)
 {
     std::string source;
-    if (!ReadTextFile(path, source)) { SDL_Log("UI_Manager::Load: cannot open '%s'", path.c_str()); return false; }
+    if (!ReadTextFile(path, source)) { Log::Warn("UI_Manager::Load: cannot open '{}'", path); return false; }
     if (!LoadSource(font_manager, path, source)) return false;
     disk_source = std::move(source);
     return true;
@@ -69,25 +69,25 @@ bool UI_Manager::Load(const FontManager* font_manager, const std::string& path)
 
 bool UI_Manager::Save(const FontManager* font_manager)
 {
-    if (document_path.empty()) { SDL_Log("UI_Manager::Save: no UI file is loaded"); return false; }
+    if (document_path.empty()) { Log::Warn("UI_Manager::Save: no UI file is loaded"); return false; }
     if (!HasUnsavedChanges()) return true;
     // LoadSource через Clear чистит document_path.
     const std::string path = document_path;
     std::string disk;
-    if (!ReadTextFile(path, disk)) { SDL_Log("UI_Manager::Save: cannot read '%s'", path.c_str()); return false; }
+    if (!ReadTextFile(path, disk)) { Log::Warn("UI_Manager::Save: cannot read '{}'", path); return false; }
     if (disk != disk_source) {
-        SDL_Log("UI_Manager::Save: '%s' was changed outside the editor; Load picks it up and drops the edits", path.c_str());
+        Log::Warn("UI_Manager::Save: '{}' was changed outside the editor; Load picks it up and drops the edits", path);
         return false;
     }
 
     if (unsaved_edits > 0) {
         if (!LoadSource(font_manager, path, PatchUISource(document_source, elements))) {
-            SDL_Log("UI_Manager::Save: the edited file does not load, '%s' is not written", path.c_str());
+            Log::Warn("UI_Manager::Save: the edited file does not load, '{}' is not written", path);
             return false;
         }
         source_unsaved = true;
     }
-    if (!WriteTextFile(path, document_source)) { SDL_Log("UI_Manager::Save: cannot write '%s'", path.c_str()); return false; }
+    if (!WriteTextFile(path, document_source)) { Log::Warn("UI_Manager::Save: cannot write '{}'", path); return false; }
     disk_source    = document_source;
     source_unsaved = false;
     return true;
@@ -95,10 +95,10 @@ bool UI_Manager::Save(const FontManager* font_manager)
 
 bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& path, const std::string& source)
 {
-    if (!font_manager) { SDL_Log("UI_Manager::Load: no FontManager"); return false; }
+    if (!font_manager) { Log::Warn("UI_Manager::Load: no FontManager"); return false; }
     const auto document = ParseUIMarkup(source);
     if (!document) {
-        SDL_Log("UI_Manager::Load: %s:%u: %s", path.c_str(), document.error().line, document.error().message.c_str());
+        Log::Warn("UI_Manager::Load: {}:{}: {}", path, document.error().line, document.error().message);
         return false;
     }
 
@@ -113,7 +113,7 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
     }
     std::vector<UIElement> loaded = LoadUIElements(*document, path, vars, font_manager, errors);
     if (!errors.empty()) {
-        for (const std::string& error : errors) SDL_Log("UI_Manager::Load: %s", error.c_str());
+        for (const std::string& error : errors) Log::Warn("UI_Manager::Load: {}", error);
         return false;
     }
 
@@ -477,7 +477,7 @@ void UI_Manager::EditNodeMaterial(UINodeIndex node, const std::string& material)
             SetEdit(*element_style, UIProperty::Material, std::move(value),
                     FormatUIMaterial(RenderUIDeclarations(element_style->declarations, value_of, document_path).material));
         else
-            SDL_Log("UI_Manager: material '%s' cannot be written to the UI file", material.c_str());
+            Log::Warn("UI_Manager: material '{}' cannot be written to the UI file", material);
     }
     SetNodeMaterial(node, material);
 }

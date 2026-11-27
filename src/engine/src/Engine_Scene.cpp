@@ -215,11 +215,11 @@ struct MutDoc {
 		const std::string path = dir + "/" + file;
 		yyjson_write_err werr;
 		if (!yyjson_mut_write_file(path.c_str(), doc, YYJSON_WRITE_PRETTY, nullptr, &werr))
-			SDL_Log("SaveScene: cannot write '%s' (%s)", path.c_str(), werr.msg);
+			Log::Warn("SaveScene: cannot write '{}' ({})", path, werr.msg);
 		else if (count == kNoCount)
-			SDL_Log("SaveScene: %s -> %s", what, file);
+			Log::Info("SaveScene: {} -> {}", what, file);
 		else
-			SDL_Log("SaveScene: %zu %s -> %s", count, what, file);
+			Log::Info("SaveScene: {} {} -> {}", count, what, file);
 	}
 	static constexpr size_t kNoCount = static_cast<size_t>(-1);
 };
@@ -232,7 +232,7 @@ struct ReadDoc {
 		const std::string path = dir + "/" + file;
 		yyjson_read_err rerr;
 		doc = yyjson_read_file(path.c_str(), 0, nullptr, &rerr);
-		if (!doc) SDL_Log("LoadScene: no %s ('%s') - skipped", file, rerr.msg);
+		if (!doc) Log::Warn("LoadScene: no {} ('{}') - skipped", file, rerr.msg);
 	}
 	~ReadDoc() { if (doc) yyjson_doc_free(doc); }
 	ReadDoc(const ReadDoc&) = delete;
@@ -269,9 +269,8 @@ static bool ReadRoles(yyjson_val* obj, const char* key, const std::string& progr
 		TextureSlotRole role;
 		const char* s = yyjson_get_str(v);
 		if (RoleFromStr(s, role)) { out.push_back(role); return; }
-		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-			"LoadScene: shader program '%s': unknown texture slot role '%s' - program NOT created.",
-			program.c_str(), s ? s : "<not a string>");
+		Log::Warn("LoadScene: shader program '{}': unknown texture slot role '{}' - program NOT created.",
+			program, s ? s : "<not a string>");
 		all_known = false;
 	});
 	return all_known;
@@ -447,8 +446,7 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 		for (const SpBinding& b : m->shader_programs) {
 			const std::string& sp_name = sm->ShaderProgramNameOf(b.sp);
 			if (sp_name.empty()) {
-				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-					"SaveScene: material '%s' holds a binding to a deleted shader program - NOT saved", name.c_str());
+				Log::Warn("SaveScene: material '{}' holds a binding to a deleted shader program - NOT saved", name);
 				continue;
 			}
 			yyjson_mut_val* so = yyjson_mut_arr_add_obj(d.doc, sh);
@@ -459,9 +457,8 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 				WriteMaterialParams(d.doc, yyjson_mut_obj_add_obj(d.doc, so, "params"), *ps, *b.params);
 			}
 			else
-				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-					"SaveScene: material '%s' sp '%s' has params of unregistered type '%s' (%zu bytes) - NOT saved",
-					name.c_str(), sp_name.c_str(), b.params_type.c_str(), b.params->size());
+				Log::Warn("SaveScene: material '{}' sp '{}' has params of unregistered type '{}' ({} bytes) - NOT saved",
+					name, sp_name, b.params_type, b.params->size());
 		}
 
 		yyjson_mut_val* tex = yyjson_mut_obj_add_arr(d.doc, e, "textures");
@@ -478,22 +475,22 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_root)
 {
 	SceneData* scene = object_manager->GetScene(scene_name, true);
-	if (!scene) { SDL_Log("SaveScene: scene '%s' not found", scene_name.c_str()); return; }
+	if (!scene) { Log::Warn("SaveScene: scene '{}' not found", scene_name); return; }
 
 	const std::string dir = scenes_root + "/" + scene_name;
 
 	std::error_code ec;
 	std::filesystem::create_directories(dir, ec);
-	if (ec) { SDL_Log("SaveScene: cannot create dir '%s' (%s)", dir.c_str(), ec.message().c_str()); return; }
+	if (ec) { Log::Warn("SaveScene: cannot create dir '{}' ({})", dir, ec.message()); return; }
 
 	{
 		const Uint64 t0 = SDL_GetTicksNS();
 		const std::vector<uint8_t> bytes = object_manager->SaveScene(scene);
 		const std::string path = dir + "/scene.sheaf";
 		std::ofstream f(path, std::ios::binary);
-		if (!f) { SDL_Log("SaveScene: cannot open '%s' for write", path.c_str()); return; }
+		if (!f) { Log::Warn("SaveScene: cannot open '{}' for write", path); return; }
 		f.write(reinterpret_cast<const char*>(bytes.data()), safe_size_ss(bytes.size()));
-		SDL_Log("SaveScene: scene.sheaf %zu bytes, %.1f ms", bytes.size(), (SDL_GetTicksNS() - t0) / 1e6);
+		Log::Info("SaveScene: scene.sheaf {} bytes, {:.1f} ms", bytes.size(), (SDL_GetTicksNS() - t0) / 1e6);
 	}
 
 	SaveTextures (dir, texture_manager);
@@ -501,7 +498,7 @@ void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_ro
 	SaveShaders  (dir, shader_manager, model_manager, texture_manager, buffer_manager, pass_manager);
 	SaveMaterials(dir, material_manager, texture_manager, shader_manager);
 
-	SDL_Log("SaveScene: wrote scene '%s' to '%s'", scene_name.c_str(), dir.c_str());
+	Log::Info("SaveScene: wrote scene '{}' to '{}'", scene_name, dir);
 }
 
 static void LoadTextures(const std::string& dir, TextureManager* tm, EngineContext* ctx)
@@ -519,7 +516,7 @@ static void LoadTextures(const std::string& dir, TextureManager* tm, EngineConte
 		if (e.cube) return ctx->CreateCubeMapTexture(e.name, e.atlas, e.path.c_str());
 		return ctx->CreateTextureFromFile(e.name, e.atlas, e.path.c_str(), e.conv);
 	});
-	SDL_Log("LoadScene: %zu/%zu textures from manifest", created, entries.size());
+	Log::Info("LoadScene: {}/{} textures from manifest", created, entries.size());
 }
 
 static void LoadModels(const std::string& dir, ModelManager* mm)
@@ -545,14 +542,14 @@ static void LoadModels(const std::string& dir, ModelManager* mm)
 	});
 
 	const size_t loaded = mm->LoadSceneModels(entries);
-	SDL_Log("LoadScene: %zu/%zu models from manifest", loaded, entries.size());
+	Log::Info("LoadScene: {}/{} models from manifest", loaded, entries.size());
 }
 
 template<class T>
 static bool CodeOwnedLive(const T* res, const char* what, const std::string& name)
 {
 	if (!res || !HasTag(res->tags, ResourceTag::CodeOwned)) return false;
-	SDL_Log("LoadScene: %s '%s' is code-owned - entry skipped", what, name.c_str());
+	Log::Warn("LoadScene: {} '{}' is code-owned - entry skipped", what, name);
 	return true;
 }
 
@@ -624,7 +621,7 @@ static void LoadComputePrograms(yyjson_val* root, ShaderManager* sm, BufferManag
 				JsonStr(e, "pass"), bm, tm, pm))
 			++made;
 	});
-	if (total) SDL_Log("LoadScene: %zu/%zu compute shader programs from manifest", made, total);
+	if (total) Log::Info("LoadScene: {}/{} compute shader programs from manifest", made, total);
 }
 
 static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager* mm,
@@ -640,7 +637,7 @@ static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager*
 	sm->SetDirtyGraphicsPipelines(true);
 	sm->SetDirtyComputePipelines(true);
 	sm->SetDirtyComputeBatches(true);
-	SDL_Log("LoadScene: shaders from manifest");
+	Log::Info("LoadScene: shaders from manifest");
 }
 
 static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureManager* tm, ShaderManager* sm)
@@ -663,10 +660,9 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 				ReadMaterialParams(yyjson_obj_get(s, "params"), *ps, se.params);
 			}
 			else if (!se.params_type.empty()) {
-				SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-					"LoadScene: material '%s' sp '%s' wants params type '%s' - not registered "
+				Log::Warn("LoadScene: material '{}' sp '{}' wants params type '{}' - not registered "
 					"(register it before LoadScene); loaded without params",
-					me.name.c_str(), se.name.c_str(), se.params_type.c_str());
+					me.name, se.name, se.params_type);
 				se.params_type.clear();
 			}
 			me.shaders.push_back(std::move(se));
@@ -686,7 +682,7 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 	const size_t n = mtm->LoadSceneMaterials(entries, tm, sm);
 	for (const SceneMaterialEntry& e : entries)
 		mtm->CollectSamplerUsage(mtm->GetMaterial(e.name), tm, e.name);
-	SDL_Log("LoadScene: %zu/%zu materials from manifest", n, entries.size());
+	Log::Info("LoadScene: {}/{} materials from manifest", n, entries.size());
 }
 
 void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_root)
@@ -702,7 +698,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 		PhaseTimer t(read_ms);
 		const std::string scene_path = dir + "/scene.sheaf";
 		std::ifstream f(scene_path, std::ios::binary | std::ios::ate);
-		if (!f) { SDL_Log("LoadScene: cannot open '%s'", scene_path.c_str()); return; }
+		if (!f) { Log::Warn("LoadScene: cannot open '{}'", scene_path); return; }
 		const std::streamoff sz = f.tellg();
 		if (sz > 0) {
 			bytes.resize(static_cast<size_t>(sz));
@@ -733,7 +729,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 			PhaseTimer t(ecs_ms);
 			const auto loaded = object_manager->LoadScene(scene_name, bytes);
 			if (!loaded) {
-				SDL_Log("LoadScene: %s", loaded.error().c_str());
+				Log::Warn("LoadScene: {}", loaded.error());
 				engine_context->ClearScene(scene_name);
 				return;
 			}
@@ -756,8 +752,8 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 	shader_manager->ReportOrphanCodeBindings();
 
 	batch_builder->SetDirtyBatches(true);
-	SDL_Log("LoadScene: loaded scene '%s' from '%s'", scene_name.c_str(), dir.c_str());
-	SDL_Log("LoadScene TIMING [%zu ent, %.1f MB]: read=%.1f  wipe=%.1f  tex=%.1f  mdl=%.1f  shd=%.1f  mat=%.1f  clear=%.1f  ecs=%.1f  | total=%.1f ms",
+	Log::Info("LoadScene: loaded scene '{}' from '{}'", scene_name, dir);
+	Log::Info("LoadScene TIMING [{} ent, {:.1f} MB]: read={:.1f}  wipe={:.1f}  tex={:.1f}  mdl={:.1f}  shd={:.1f}  mat={:.1f}  clear={:.1f}  ecs={:.1f}  | total={:.1f} ms",
 		loaded_count, bytes.size() / (1024.0 * 1024.0),
 		read_ms, wipe_ms, tex_ms, mdl_ms, shd_ms, mat_ms, clear_ms, ecs_ms,
 		read_ms + wipe_ms + tex_ms + mdl_ms + shd_ms + mat_ms + clear_ms + ecs_ms);

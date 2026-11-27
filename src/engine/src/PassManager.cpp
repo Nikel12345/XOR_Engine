@@ -13,15 +13,15 @@ bool PassManager::IsPassNameTaken(const std::string& name) const
 bool PassManager::CanCreatePass(const std::string& name, const char* caller) const
 {
 	if (name.empty()) {
-		SDL_Log("%s: pass with an empty name is not created.", caller);
+		Log::Warn("{}: pass with an empty name is not created.", caller);
 		return false;
 	}
 	if (passes_filled) {
-		SDL_Log("%s: pass '%s' is not created - passes are already filled.", caller, name.c_str());
+		Log::Warn("{}: pass '{}' is not created - passes are already filled.", caller, name);
 		return false;
 	}
 	if (IsPassNameTaken(name)) {
-		SDL_Log("%s: name '%s' is already taken by a pass of another kind.", caller, name.c_str());
+		Log::Warn("{}: name '{}' is already taken by a pass of another kind.", caller, name);
 		return false;
 	}
 	return true;
@@ -43,8 +43,8 @@ std::optional<std::list<FrameStep>::iterator> PassManager::FrameInsertPosition(c
 		? std::find(ordered_execution.begin(), ordered_execution.end(), *anchor_step)
 		: ordered_execution.end();
 	if (anchor_it == ordered_execution.end()) {
-		SDL_Log("%s: pass '%s' is not created - anchor pass '%s' is not in the frame chain.",
-			caller, name.c_str(), anchor.after_pass->c_str());
+		Log::Warn("{}: pass '{}' is not created - anchor pass '{}' is not in the frame chain.",
+			caller, name, *anchor.after_pass);
 		return std::nullopt;
 	}
 	return std::next(anchor_it);
@@ -56,8 +56,8 @@ std::optional<std::list<ComputePassStep*>::iterator> PassManager::PrepassInsertP
 	const auto anchor_it = std::find(ordered_compute_prepass_steps.begin(), ordered_compute_prepass_steps.end(),
 		compute_steps.Get(compute_steps.Find(*anchor.after_pass)));
 	if (anchor_it == ordered_compute_prepass_steps.end()) {
-		SDL_Log("%s: prepass '%s' is not created - anchor prepass '%s' is not in the prepass chain.",
-			caller, name.c_str(), anchor.after_pass->c_str());
+		Log::Warn("{}: prepass '{}' is not created - anchor prepass '{}' is not in the prepass chain.",
+			caller, name, *anchor.after_pass);
 		return std::nullopt;
 	}
 	return std::next(anchor_it);
@@ -66,7 +66,7 @@ std::optional<std::list<ComputePassStep*>::iterator> PassManager::PrepassInsertP
 RenderPassStep* PassManager::CreateRenderPass(const RenderPassName& name, std::function<void(SDL_GPUCommandBuffer*, PassManager*, RenderPassStep&)> render_function, RenderPassTexturesInfo&& rptd, const PassAnchor& anchor)
 {
 	if (RenderPassStep* existing = render_steps.Get(render_steps.Find(name))) {
-		SDL_Log("PassManager::CreateRenderPass: Render pass with name '%s' already exists.", name.c_str());
+		Log::Warn("PassManager::CreateRenderPass: Render pass with name '{}' already exists.", name);
 		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateRenderPass")) return nullptr;
@@ -88,7 +88,7 @@ ComputePassStep* PassManager::CreateComputePass(const ComputePassName& name, std
 {
 	ComputePassStep* existing = compute_steps.Get(compute_steps.Find(name));
 	if (existing && std::ranges::find(ordered_compute_prepass_steps, existing) == ordered_compute_prepass_steps.end()) {
-		SDL_Log("PassManager::CreateComputePass: Compute pass with name '%s' already exists.", name.c_str());
+		Log::Warn("PassManager::CreateComputePass: Compute pass with name '{}' already exists.", name);
 		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateComputePass")) return nullptr;
@@ -109,7 +109,7 @@ ComputePassStep* PassManager::CreateComputePrepass(const ComputePrepassName& nam
 {
 	ComputePassStep* existing = compute_steps.Get(compute_steps.Find(name));
 	if (existing && std::ranges::find(ordered_compute_prepass_steps, existing) != ordered_compute_prepass_steps.end()) {
-		SDL_Log("PassManager::CreateComputePrepass: Compute prepass with name '%s' already exists.", name.c_str());
+		Log::Warn("PassManager::CreateComputePrepass: Compute prepass with name '{}' already exists.", name);
 		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateComputePrepass")) return nullptr;
@@ -130,11 +130,11 @@ BlitPassStep* PassManager::CreateBlitPass(const BlitPassName& name, TextureAtlas
 	SDL_GPUFilter filter, SDL_GPULoadOp load_op)
 {
 	if (!src || !dst) {
-		SDL_Log("PassManager::CreateBlitPass: '%s' - src/dst atlas is null.", name.c_str());
+		Log::Warn("PassManager::CreateBlitPass: '{}' - src/dst atlas is null.", name);
 		return nullptr;
 	}
 	if (BlitPassStep* existing = blit_steps.Get(blit_steps.Find(name))) {
-		SDL_Log("PassManager::CreateBlitPass: Blit pass with name '%s' already exists.", name.c_str());
+		Log::Warn("PassManager::CreateBlitPass: Blit pass with name '{}' already exists.", name);
 		return existing;
 	}
 	if (!CanCreatePass(name, "PassManager::CreateBlitPass")) return nullptr;
@@ -174,7 +174,7 @@ void PassManager::ResolveAllTextureTargets()
 void PassManager::FillRenderPasses()
 {
 	if (passes_filled) {
-		SDL_Log("PassManager::FillRenderPasses: Passes are already filled.");
+		Log::Warn("PassManager::FillRenderPasses: Passes are already filled.");
 		return;
 	}
 	ordered_passes.clear();
@@ -268,8 +268,8 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	if (render_pass_step->ordinal < stamped.per_pass.size()) {
 		const PassRegion& region = stamped.per_pass[render_pass_step->ordinal];
 		if (region_index >= region.command_blocks_count) {
-			SDL_Log("RenderPassStandardBody: pass '%s' draws block %u, but its region count instruction asked for %u - the draw reads a neighbour region",
-				render_pass_step->debug_name.c_str(), region_index, region.command_blocks_count);
+			Log::Warn("RenderPassStandardBody: pass '{}' draws block {}, but its region count instruction asked for {} - the draw reads a neighbour region",
+				render_pass_step->debug_name, region_index, region.command_blocks_count);
 		}
 		first_command = region.cmd_base + region_index * region.commands;
 	}
@@ -283,7 +283,7 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	SDL_GPURenderPass* rp = nullptr;
 	rp = SDL_BeginGPURenderPass(cb, color_infos, color_count, &tex_data.depthTargetInfo);
 	if (!rp) {
-		SDL_Log("PassManager::ExecutePassesSteps: Failed to begin render pass!");
+		Log::Warn("PassManager::ExecutePassesSteps: Failed to begin render pass!");
 		return;
 	}
 	ExecuteRenderBatches(cb, rp, *render_pass_step, bm, additional_offset, push_data_raw);
@@ -358,7 +358,7 @@ void PassManager::CreateRegionCountInstruction(const RenderPassName& name, std::
 {
 	const RenderPassId id = render_steps.Find(name);
 	if (!id) {
-		SDL_Log("PassManager::CreateRegionCountInstruction: render pass '%s' not found - instruction is not registered.", name.c_str());
+		Log::Warn("PassManager::CreateRegionCountInstruction: render pass '{}' not found - instruction is not registered.", name);
 		return;
 	}
 	region_count_instructions[id] = std::move(fn);
@@ -414,7 +414,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 
 	SDL_GPUBuffer* indirect_buf = bm->_GetGPUBufferForFrame(render_layout->indirectBuffer, render_frame);
 	if (!indirect_buf) {
-		SDL_Log("ExecuteRenderBatches: indirect buffer is missing - pass draw list skipped");
+		Log::Warn("ExecuteRenderBatches: indirect buffer is missing - pass draw list skipped");
 		return;
 	}
 
@@ -428,11 +428,11 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 		SDL_BindGPUFragmentSamplers(rp, 0, global_samplers.data(), global_sampler_count);
 
 		if (!bm->BindGPUVertexBuffers(rp, shader_batch.vertexBuffers)) {
-			SDL_Log("ExecuteRenderBatches: vertex stream bind failed - shader batch skipped");
+			Log::Warn("ExecuteRenderBatches: vertex stream bind failed - shader batch skipped");
 			continue;
 		}
 		if (!bm->BindGPUIndexBuffer(rp, shader_batch.indexBuffer, 0)) {
-			SDL_Log("ExecuteRenderBatches: index buffer bind failed - shader batch skipped");
+			Log::Warn("ExecuteRenderBatches: index buffer bind failed - shader batch skipped");
 			continue;
 		}
 

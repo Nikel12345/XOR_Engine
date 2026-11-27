@@ -24,7 +24,7 @@ Camera* CameraManager::GetActiveCamera()
             return &cameras[i];
 		}
 	}
-    SDL_Log("No active camera");
+    Log::Warn("No active camera");
 	return nullptr;
 }
 

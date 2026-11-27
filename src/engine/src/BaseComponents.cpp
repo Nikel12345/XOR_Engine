@@ -5,7 +5,7 @@ void Velocities::MoveByAccelerations(const std::vector<float>& ax, const std::ve
 {
     size_t count = x.size();
 	if (ax.size() != count) {
-		SDL_Log("Velocities::MoveByAccelerations: ax size mismatch!");
+		Log::Warn("Velocities::MoveByAccelerations: ax size mismatch!");
 		return;
 	}
     for (size_t i = 0; i < count; ++i) {
@@ -19,7 +19,7 @@ void Positions::MoveByVelocities(const std::vector<float>& vx, const std::vector
 {
     size_t count = x.size();
     if (vx.size() != count) {
-		SDL_Log("Positions::MoveByVelocities: vx size mismatch!");
+		Log::Warn("Positions::MoveByVelocities: vx size mismatch!");
 		return;
     }
     for (size_t i = 0; i < count; ++i) {

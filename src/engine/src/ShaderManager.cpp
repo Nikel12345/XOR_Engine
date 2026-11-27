@@ -18,17 +18,17 @@ ShaderManager::ShaderManager(SDL_GPUDevice* device, std::string spirv_target_env
         SDL_SetStringProperty(m_compileProps, SDL_SHADERCROSS_PROP_SPIRV_TARGET_ENV_STRING, m_spirvTargetEnv.c_str());
 
     if (SDL_ShaderCross_GetDXCVersion(&m_dxcVersion[0], &m_dxcVersion[1], &m_dxcVersion[2]))
-        SDL_Log("[Shader] DXC %u.%u.%u, SPIR-V target env '%s'", m_dxcVersion[0], m_dxcVersion[1], m_dxcVersion[2],
-            m_spirvTargetEnv.empty() ? "(DXC default)" : m_spirvTargetEnv.c_str());
+        Log::Info("[Shader] DXC {}.{}.{}, SPIR-V target env '{}'", m_dxcVersion[0], m_dxcVersion[1], m_dxcVersion[2],
+            m_spirvTargetEnv.empty() ? "(DXC default)" : m_spirvTargetEnv);
     else
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "[Shader] DXC version query failed: %s", SDL_GetError());
+        Log::Warn("[Shader] DXC version query failed: {}", SDL_GetError());
 
     const char* base = SDL_GetBasePath();
 
     m_cacheBasePath = std::string(base) + "shaders/shader_cache";
 
     std::filesystem::create_directories(m_cacheBasePath);
-    SDL_Log("[Shader] Shader cache directory: %s", m_cacheBasePath.c_str());
+    Log::Info("[Shader] Shader cache directory: {}", m_cacheBasePath);
     // base НЕ освобождать: в SDL3 строка принадлежит SDL, и SDL_free здесь даёт double free
     // на выходе у любого процесса, который зовёт SDL_Quit.
 };
@@ -41,7 +41,7 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
 {
     const ShaderProgramId id = shader_programs.Intern(name);
     if (ShaderProgram* existing = shader_programs.Get(id)) {
-        SDL_Log("Shader program '%s' already exists, returning existing program.", name.c_str());
+        Log::Warn("Shader program '{}' already exists, returning existing program.", name);
         return existing;
     }
 
@@ -51,9 +51,8 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
 
     program->render_pass_id = pm ? pm->RenderPassIdOf(render_pass_name) : RenderPassId{};
     if (!program->render_pass_id) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateShaderProgram '%s': render pass '%s' not found - program NOT created.",
-            name.c_str(), render_pass_name.c_str());
+        Log::Warn("CreateShaderProgram '{}': render pass '{}' not found - program NOT created.",
+            name, render_pass_name);
         return nullptr;
     }
 
@@ -61,9 +60,8 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
         for (const BufferDataName& n : names) {
             const BufferId buffer = bm ? bm->BufferIdOf(n) : BufferId{};
             if (!buffer) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                    "CreateShaderProgram '%s': %s buffer '%s' not found - program NOT created.",
-                    name.c_str(), stage, n.c_str());
+                Log::Warn("CreateShaderProgram '{}': {} buffer '{}' not found - program NOT created.",
+                    name, stage, n);
                 return false;
             }
             out.push_back(buffer);
@@ -77,7 +75,7 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
 	program->required_slots.reserve(texture_slots.size());
 	for (TextureSlotRole role : texture_slots) {
 		if (std::find(program->required_slots.begin(), program->required_slots.end(), role) != program->required_slots.end()) {
-			SDL_Log("ShaderManager::CreateShaderProgram '%s': duplicate texture slot role %d - skipped", name.c_str(), static_cast<int>(role));
+			Log::Warn("ShaderManager::CreateShaderProgram '{}': duplicate texture slot role {} - skipped", name, static_cast<int>(role));
 			continue;
 		}
 		program->required_slots.push_back(role);
@@ -89,13 +87,12 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     const VertexShaderData* vs = vertex_shaders.Get(program->vs_id);
     const FragmentShaderData* fs = fragment_shaders.Get(program->fs_id);
     if (!vs || !fs) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateShaderProgram '%s': %s shader '%s' not found - program NOT created.",
-            name.c_str(), vs ? "fragment" : "vertex", (vs ? fs_name : vs_name).c_str());
+        Log::Warn("CreateShaderProgram '{}': {} shader '{}' not found - program NOT created.",
+            name, vs ? "fragment" : "vertex", (vs ? fs_name : vs_name));
         return nullptr;
     }
     if (!ShaderProgramFits(name, *program, *vs, *fs, pm)) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CreateShaderProgram '%s': program NOT created.", name.c_str());
+        Log::Warn("CreateShaderProgram '{}': program NOT created.", name);
         return nullptr;
     }
 
@@ -129,7 +126,7 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     BufferManager* bm, TextureManager* tm, PassManager* pm, ResourceTag tags)
 {
     if (ComputeShaderProgram* existing = GetComputeShaderProgram(name)) {
-        SDL_Log("Compute shader program '%s' already exists, returning existing.", name.c_str());
+        Log::Warn("Compute shader program '{}' already exists, returning existing.", name);
         return existing;
     }
 
@@ -137,9 +134,8 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     result->cs_id = compute_shaders.Intern(cs_name);
     result->compute_pass_id = pm ? pm->ComputePassIdOf(compute_pass_name) : ComputePassId{};
     if (!result->compute_pass_id) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateComputeShaderProgram '%s': compute pass '%s' not found - program NOT created.",
-            name.c_str(), compute_pass_name.c_str());
+        Log::Warn("CreateComputeShaderProgram '{}': compute pass '{}' not found - program NOT created.",
+            name, compute_pass_name);
         return nullptr;
     }
     result->debug_name = name;
@@ -150,9 +146,8 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
         for (const BufferDataName& n : names) {
             const BufferId buffer = bm ? bm->BufferIdOf(n) : BufferId{};
             if (!buffer) {
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                    "CreateComputeShaderProgram '%s': %s storage buffer '%s' not found - program NOT created.",
-                    name.c_str(), kind, n.c_str());
+                Log::Warn("CreateComputeShaderProgram '{}': {} storage buffer '{}' not found - program NOT created.",
+                    name, kind, n);
                 return false;
             }
             out.push_back(buffer);
@@ -162,9 +157,8 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     auto atlas_id = [&](const AtlasName& n, const char* kind) {
         const AtlasId atlas = tm ? tm->AtlasIdOf(n) : AtlasId{};
         if (!atlas)
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "CreateComputeShaderProgram '%s': %s atlas '%s' not found - program NOT created.",
-                name.c_str(), kind, n.c_str());
+            Log::Warn("CreateComputeShaderProgram '{}': {} atlas '{}' not found - program NOT created.",
+                name, kind, n);
         return atlas;
     };
     auto atlas_ids = [&](const std::vector<AtlasName>& names, const char* kind, std::vector<AtlasId>& out) {
@@ -189,13 +183,12 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
 
     const ComputeShaderData* cs = compute_shaders.Get(result->cs_id);
     if (!cs) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateComputeShaderProgram '%s': compute shader '%s' not found - program NOT created.",
-            name.c_str(), cs_name.c_str());
+        Log::Warn("CreateComputeShaderProgram '{}': compute shader '{}' not found - program NOT created.",
+            name, cs_name);
         return nullptr;
     }
     if (!ComputeProgramFits(name, *result, *cs)) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CreateComputeShaderProgram '%s': program NOT created.", name.c_str());
+        Log::Warn("CreateComputeShaderProgram '{}': program NOT created.", name);
         return nullptr;
     }
 
@@ -229,8 +222,8 @@ namespace {
     bool BindsDeclared(const std::string& program, const char* resource, Uint32 declared, size_t bound)
     {
         if (declared <= bound) return true;
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': shader declares %u %s, program binds %zu.",
-            program.c_str(), declared, resource, bound);
+        Log::Warn("Program '{}': shader declares {} {}, program binds {}.",
+            program, declared, resource, bound);
         return false;
     }
 
@@ -247,7 +240,7 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
 {
     const RenderPassStep* pass = pm ? pm->GetRenderPassStep(sp.render_pass_id) : nullptr;
     if (!pass) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': render pass not found.", sp_name.c_str());
+        Log::Warn("Program '{}': render pass not found.", sp_name);
         return false;
     }
     using ShaderBase::StageVar;
@@ -259,17 +252,16 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
     const bool outputs_match = f.outputs.size() == targets
         && std::ranges::all_of(f.outputs, [targets](const StageVar& o) { return o.location < targets; });
     if (!outputs_match) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Program '%s': fragment shader writes %zu targets, pass '%s' has %zu.",
-            sp_name.c_str(), f.outputs.size(), pm->RenderPassNameOf(sp.render_pass_id).c_str(), targets);
+        Log::Warn("Program '{}': fragment shader writes {} targets, pass '{}' has {}.",
+            sp_name, f.outputs.size(), pm->RenderPassNameOf(sp.render_pass_id), targets);
         fits = false;
     }
 
     for (const StageVar& in : f.inputs) {
         const auto out = std::ranges::find(v.outputs, in.location, &StageVar::location);
         if (out != v.outputs.end() && out->type == in.type && out->components >= in.components) continue;
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "Program '%s': fragment input at location %u is not written by the vertex shader with a matching type.",
-            sp_name.c_str(), in.location);
+        Log::Warn("Program '{}': fragment input at location {} is not written by the vertex shader with a matching type.",
+            sp_name, in.location);
         fits = false;
     }
 
@@ -320,8 +312,7 @@ void ShaderManager::CreatePushInstruction(const std::string& sp_name, const std:
     const ShaderProgramId program = shader_programs.Find(sp_name);
     const ShaderProgram* sp = shader_programs.Get(program);
     if (!sp) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreatePushInstruction: program '%s' not found - push '%s' NOT registered.", sp_name.c_str(), kind.c_str());
+        Log::Warn("CreatePushInstruction: program '{}' not found - push '{}' NOT registered.", sp_name, kind);
         return;
     }
     const PushKindId kind_id = push_kinds.Intern(kind);
@@ -329,9 +320,8 @@ void ShaderManager::CreatePushInstruction(const std::string& sp_name, const std:
         return shader && std::ranges::find(shader->push_kind_ids, kind_id) != shader->push_kind_ids.end();
     };
     if (!has_marker(vertex_shaders.Get(sp->vs_id)) && !has_marker(fragment_shaders.Get(sp->fs_id))) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreatePushInstruction: shaders of program '%s' have no marker '//@push %s' - push NOT registered.",
-            sp_name.c_str(), kind.c_str());
+        Log::Warn("CreatePushInstruction: shaders of program '{}' have no marker '//@push {}' - push NOT registered.",
+            sp_name, kind);
         return;
     }
     PutProgramPush(program_pushes, program, kind_id, std::move(fn));
@@ -342,16 +332,14 @@ void ShaderManager::CreateComputePushInstruction(const std::string& csp_name, co
     const ComputeProgramId program = compute_shader_programs.Find(csp_name);
     const ComputeShaderProgram* csp = compute_shader_programs.Get(program);
     if (!csp) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateComputePushInstruction: program '%s' not found - push '%s' NOT registered.", csp_name.c_str(), kind.c_str());
+        Log::Warn("CreateComputePushInstruction: program '{}' not found - push '{}' NOT registered.", csp_name, kind);
         return;
     }
     const PushKindId kind_id = push_kinds.Intern(kind);
     const ComputeShaderData* cs = compute_shaders.Get(csp->cs_id);
     if (!cs || std::ranges::find(cs->push_kind_ids, kind_id) == cs->push_kind_ids.end()) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateComputePushInstruction: shader of program '%s' has no marker '//@push %s' - push NOT registered.",
-            csp_name.c_str(), kind.c_str());
+        Log::Warn("CreateComputePushInstruction: shader of program '{}' has no marker '//@push {}' - push NOT registered.",
+            csp_name, kind);
         return;
     }
     PutProgramPush(compute_program_pushes, program, kind_id, std::move(fn));
@@ -374,17 +362,15 @@ bool ShaderManager::AddKindInstructions(PushInstructions& out, PushStage stage, 
         const bool overridden = fn != nullptr;
         if (!fn) fn = push_kinds.Get(kinds[slot]);
         if (!fn) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "Program '%s': marker '//@push %s' in shader '%s' has no push function - program skipped.",
-                program_name.c_str(), push_kinds.NameOf(kinds[slot]).c_str(), shader_name.c_str());
+            Log::Warn("Program '{}': marker '//@push {}' in shader '{}' has no push function - program skipped.",
+                program_name, push_kinds.NameOf(kinds[slot]), shader_name);
             return false;
         }
         auto state = push_state_structs.find(kinds[slot]);
         if (!overridden && state != push_state_structs.end() && state->second != pass_state_struct) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                "Program '%s': marker '//@push %s' in shader '%s' reads the pass state as '%s', but the program's pass "
-                "holds '%s' - program skipped.",
-                program_name.c_str(), push_kinds.NameOf(kinds[slot]).c_str(), shader_name.c_str(),
+            Log::Warn("Program '{}': marker '//@push {}' in shader '{}' reads the pass state as '{}', but the program's pass "
+                "holds '{}' - program skipped.",
+                program_name, push_kinds.NameOf(kinds[slot]), shader_name,
                 state->second.name(), pass_state_struct == typeid(void) ? "no state" : pass_state_struct.name());
             return false;
         }
@@ -447,7 +433,7 @@ void ShaderManager::ReportOrphanCodeBindings()
     if (!orphans.empty()) {
         std::string list;
         for (const std::string& n : orphans) { if (!list.empty()) list += ", "; list += n; }
-        SDL_Log("ShaderManager: dispatch funcs without a program: %s", list.c_str());
+        Log::Warn("ShaderManager: dispatch funcs without a program: {}", list);
     }
 }
 
@@ -512,7 +498,7 @@ ComputeShaderData* ShaderManager::GetComputeShader(const std::string& name)
 bool ShaderManager::DeleteComputeShader(ComputeShaderId id, NameSlot slot)
 {
     if (IsComputeShaderUsed(id)) {
-        SDL_Log("ShaderManager: compute shader '%s' is used by a compute program - delete refused", compute_shaders.NameOf(id).c_str());
+        Log::Warn("ShaderManager: compute shader '{}' is used by a compute program - delete refused", compute_shaders.NameOf(id));
         return false;
     }
     ComputeShaderData* cs = compute_shaders.Get(id);

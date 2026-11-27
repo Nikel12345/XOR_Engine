@@ -12,7 +12,7 @@ Material* MaterialManager::CreateMaterial(std::string name, std::vector<std::pai
 {
 	const MaterialId id = materials.Intern(name);
 	if (Material* existing = materials.Get(id)) {
-		SDL_Log("Material '%s' already exists.", name.c_str());
+		Log::Warn("Material '{}' already exists.", name);
 		return existing;
 	}
 
@@ -45,7 +45,7 @@ size_t MaterialManager::LoadSceneMaterials(const std::vector<SceneMaterialEntry>
 		if (e.name.empty()) continue;
 		Material* m = materials.Get(materials.Find(e.name));
 		if (m && HasTag(m->tags, ResourceTag::CodeOwned)) {
-			SDL_Log("LoadSceneMaterials: '%s' is code-owned - entry skipped", e.name.c_str());
+			Log::Warn("LoadSceneMaterials: '{}' is code-owned - entry skipped", e.name);
 			continue;
 		}
 		if (!m) m = CreateMaterial(e.name, {}, {});

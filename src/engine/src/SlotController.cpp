@@ -347,15 +347,15 @@ void SlotController::DebugDump(const char* tag)
 {
     std::lock_guard<std::mutex> lock(mutex_);
 
-    SDL_Log("==== SlotController::DebugDump %s ====", tag ? tag : "");
-    SDL_Log(" last_rendering_slot = %u", last_rendering_slot);
+    Log::Info("==== SlotController::DebugDump {} ====", tag ? tag : "");
+    Log::Info(" last_rendering_slot = {}", last_rendering_slot);
 
     static_assert(StageFences::CAP == 2, "формат строки ниже печатает ровно два upload-fence");
     for (uint8_t i = 0; i < BUFFERING_LEVEL; ++i) {
         const SlotData& sd = slots_data[i];
         uint8_t f = sd.flags;
-        SDL_Log(
-            " slot %u: flags=0x%02X [Rsv=%u U=%u P=%u R=%u], frame_id=%u, upload=%u{%p,%p}, render=%p",
+        Log::Info(
+            " slot {}: flags=0x{:02X} [Rsv={:d} U={:d} P={:d} R={:d}], frame_id={}, upload={}{{{},{}}}, render={}",
             i,
             f,
             (f & SLOT_FLAG_RESERVED) != 0,
@@ -369,5 +369,5 @@ void SlotController::DebugDump(const char* tag)
             (void*)sd.render.items[0]
         );
     }
-    SDL_Log("======================================");
+    Log::Info("======================================");
 }

@@ -4,7 +4,7 @@
 void BufferManager::EnsureBufferCapacity(SDL_GPUCopyPass* cp, BufferData* data, Uint32 req_buffer_size, uint8_t li)
 {
     if (!data) {
-        SDL_Log("EnsureBufferCapacity: data is null");
+        Log::Warn("EnsureBufferCapacity: data is null");
         return;
     }
 
@@ -16,9 +16,9 @@ void BufferManager::EnsureBufferCapacity(SDL_GPUCopyPass* cp, BufferData* data, 
     Uint32 old_size = data->buffer_size[body];
     SDL_GPUBuffer* old_buffer = data->buffers[body];
 
-    SDL_Log("BM: Resizing %s buffer '%s' [%u] from %u to %u",
+    Log::Info("BM: Resizing {} buffer '{}' [{}] from {} to {}",
         data->type == BufferDataType::Static ? "STATIC" : "DYNAMIC",
-        data->debug_name.c_str(), (Uint32)body, old_size, req_buffer_size);
+        data->debug_name, (Uint32)body, old_size, req_buffer_size);
 
     SDL_GPUBuffer* new_buffer = CreateBuffer(req_buffer_size, data->usage);
 

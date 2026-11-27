@@ -17,7 +17,7 @@ ParamsSpecRegistry& ParamsSpecRegistry::Passes()
 void ParamsSpecRegistry::Register(ParamsSpec s)
 {
     if (s.name.empty()) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "ParamsSpec: empty name - not registered");
+        Log::Warn("ParamsSpec: empty name - not registered");
         return;
     }
     if (by_name_.count(s.name)) return;
@@ -25,9 +25,8 @@ void ParamsSpecRegistry::Register(ParamsSpec s)
     // Спека, собранная руками мимо MakeParamsSpec: не регистрируем вовсе, иначе тип попал бы в
     // дропдаун и в манифест, а на пуше молча обрезался.
     if (s.size > kMaxParamsBlob) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "ParamsSpec '%s': blob is %zu bytes, limit is %zu (kMaxParamsBlob) - type NOT registered",
-            s.name.c_str(), s.size, kMaxParamsBlob);
+        Log::Warn("ParamsSpec '{}': blob is {} bytes, limit is {} (kMaxParamsBlob) - type NOT registered",
+            s.name, s.size, kMaxParamsBlob);
         return;
     }
 
@@ -35,9 +34,8 @@ void ParamsSpecRegistry::Register(ParamsSpec s)
     for (size_t i = 0; i < s.fields.size(); ) {
         const ParamsFieldSpec& f = s.fields[i];
         if (f.key && f.offset + f.Bytes() <= s.size) { ++i; continue; }
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "ParamsSpec '%s': field '%s' (offset %u, %u bytes) does not fit into %zu-byte blob - dropped",
-            s.name.c_str(), f.key ? f.key : "<null>", f.offset, f.Bytes(), s.size);
+        Log::Warn("ParamsSpec '{}': field '{}' (offset {}, {} bytes) does not fit into {}-byte blob - dropped",
+            s.name, f.key ? f.key : "<null>", f.offset, f.Bytes(), s.size);
         s.fields.erase(s.fields.begin() + i);
     }
 
@@ -65,8 +63,7 @@ const std::string& MaterialParamsTypeName(std::type_index t)
 {
     static const std::string kNone;
     if (const ParamsSpec* s = ParamsSpecRegistry::Materials().ByType(t)) return s->name;
-    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-        "SetMaterialParams: type '%s' is not registered (ParamsSpecRegistry::Register) - "
+    Log::Warn("SetMaterialParams: type '{}' is not registered (ParamsSpecRegistry::Register) - "
         "the blob reaches the shader, but the inspector cannot edit it and SaveScene will drop it",
         t.name());
     return kNone;
@@ -78,16 +75,14 @@ void SetMaterialParamsBlob(Material* m, ShaderProgramId sp_id, const std::string
     if (!m || !data) return;
     SpBinding* b = m->FindBinding(sp_id);
     if (!b) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "SetMaterialParams: material has no shader program '%s' - params have no addressee "
-            "(add the sp to the material first)", sp_name.c_str());
+        Log::Warn("SetMaterialParams: material has no shader program '{}' - params have no addressee "
+            "(add the sp to the material first)", sp_name);
         return;
     }
     // Размер приходит числом, поэтому проверяем и в релизе. Ячейку оставляем как была.
     if (size > kMaxParamsBlob) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "SetMaterialParams: '%s' blob is %zu bytes, limit is %zu (kMaxParamsBlob) - params NOT set",
-            sp_name.c_str(), size, kMaxParamsBlob);
+        Log::Warn("SetMaterialParams: '{}' blob is {} bytes, limit is {} (kMaxParamsBlob) - params NOT set",
+            sp_name, size, kMaxParamsBlob);
         return;
     }
     // НОВЫЙ блоб: слепки кадров в полёте читают старый, а resize переселил бы его буфер у них под

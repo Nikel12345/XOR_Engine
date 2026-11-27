@@ -164,7 +164,7 @@ void ComponentSpec::FinishLoad(Archetype& arch, const sheaf::Component& comp, si
         const sheaf::Column* c = FindColumn(comp, f.key);
         if (!c || c->direct) continue;                        // нет колонки → остаётся дефолт
         if ((c->flags & sheaf::List) || (c->type == sheaf::Type::Str) != static_cast<bool>(f.set_str)) {
-            SDL_Log("LoadScene: %s.%s in file does not fit the field type - defaults kept", name.c_str(), f.key);
+            Log::Warn("LoadScene: {}.{} in file does not fit the field type - defaults kept", name, f.key);
             continue;
         }
         if (f.set_str) {

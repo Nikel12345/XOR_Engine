@@ -41,8 +41,8 @@ void PipeManager::CreateGraphicsPiplenes(const ShaderProgramRegistry& shader_pro
 
         std::optional<GraphicsPipelineKey> key = MakeGraphicsPipelineKey(*cell.object, sm, pass_manager);
         if (!key) {
-            SDL_Log("Pipeline for shader program '%s': vertex/fragment shader or render pass '%s' not found",
-                cell.name.c_str(), pass_manager->RenderPassNameOf(cell.object->render_pass_id).c_str());
+            Log::Warn("Pipeline for shader program '{}': vertex/fragment shader or render pass '{}' not found",
+                cell.name, pass_manager->RenderPassNameOf(cell.object->render_pass_id));
             continue;
         }
         if (live.count(*key)) continue;
@@ -51,7 +51,7 @@ void PipeManager::CreateGraphicsPiplenes(const ShaderProgramRegistry& shader_pro
         std::shared_ptr<SDL_GPUGraphicsPipeline> pipe =
             built != graphics_pipelines.end() ? built->second : CreateGraphicsPipeline(*key);
         if (!pipe) {
-            SDL_Log("Failed to create pipeline for shader program: %s", cell.name.c_str());
+            Log::Warn("Failed to create pipeline for shader program: {}", cell.name);
             continue;
         }
         live.emplace(std::move(*key), std::move(pipe));
@@ -151,9 +151,8 @@ std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::CreateGraphicsPipeline(con
 
     SDL_GPUGraphicsPipeline* pipe = SDL_CreateGPUGraphicsPipeline(dev, &pci);
     if (!pipe) {
-        SDL_LogError(
-            SDL_LOG_CATEGORY_APPLICATION,
-            "Pipeline creation failed: %s",
+        Log::Warn(
+            "Pipeline creation failed: {}",
             SDL_GetError()
         );
         return {};
@@ -171,7 +170,7 @@ std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetOrCreateComputePipeline(
 
     ComputeShaderData* csd = sm->GetComputeShader(sp->cs_id);   // cs из реестра
     if (!csd) {
-        SDL_Log("Compute pipeline '%s': cs '%s' not found in registry", sp->debug_name.c_str(), sm->ComputeShaders().NameOf(sp->cs_id).c_str());
+        Log::Warn("Compute pipeline '{}': cs '{}' not found in registry", sp->debug_name, sm->ComputeShaders().NameOf(sp->cs_id));
         return {};
     }
 
@@ -198,7 +197,7 @@ std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetOrCreateComputePipeline(
 
     SDL_GPUComputePipeline* pipeline = SDL_CreateGPUComputePipeline(dev, &ci);
     if (!pipeline) {
-        SDL_Log("Failed to create compute pipeline '%s': %s", sp->debug_name.c_str(), SDL_GetError());
+        Log::Warn("Failed to create compute pipeline '{}': {}", sp->debug_name, SDL_GetError());
         return {};
     }
 

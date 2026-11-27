@@ -102,7 +102,7 @@ namespace DefaultRenderPassNamespace
 void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ctx, LightDataModule* ldm)
 {
     if (shadow_pass_inited) {
-        SDL_Log("Default shadow render pass is already initialized.");
+        Log::Warn("Default shadow render pass is already initialized.");
         return;
     }
 	TextureManager* tm = ctx->GetTextureManager();
@@ -139,7 +139,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
         // Состояние прохода — в самом шаге, а не локальной структурой: тело переписывает его поля
         // в каждом витке (они целиком покадровые, схемы у прохода поэтому нет).
         ShadowPassState* st = rp.State<ShadowPassState>();
-        if (!st) { SDL_Log("SHADOW_PASS: pass state is not initialized"); return; }
+        if (!st) { Log::Warn("SHADOW_PASS: pass state is not initialized"); return; }
 
         for (uint32_t camera_index = 0; camera_index < num_cams; ++camera_index) {
             const RenderSnap::ShadowCam& cam = cams[camera_index];
@@ -176,7 +176,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
 void DefaultRenderPassNamespace::_SetDefaultCommonResources(EngineContext* ctx, uint32_t width, uint32_t height)
 {
     if (g_pass_system.common_inited) {
-        SDL_Log("PassSystem common resources are already initialized.");
+        Log::Warn("PassSystem common resources are already initialized.");
         return;
     }
     TextureManager* tm = ctx->GetTextureManager();
@@ -294,15 +294,15 @@ float DefaultRenderPassNamespace::SceneResolutionScale() { return g_pass_system.
 void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
 {
     if (main_pass_inited) {
-        SDL_Log("Default main render pass is already initialized.");
+        Log::Warn("Default main render pass is already initialized.");
         return;
     }
     if (!shadow_pass_inited) {
-        SDL_Log("Default shadow render pass must be initialized before the default main render pass.");
+        Log::Warn("Default shadow render pass must be initialized before the default main render pass.");
         return;
     }
     if (!g_pass_system.common_inited) {
-        SDL_Log("SetDefaultMainRenderPass: _SetDefaultCommonResources must be called first.");
+        Log::Warn("SetDefaultMainRenderPass: _SetDefaultCommonResources must be called first.");
         return;
     }
     PassManager* pm = ctx->GetPassManager();
@@ -352,7 +352,7 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
     BufferManager* bm = ctx->GetBufferManager();
 
     if (!main_pass_inited || !g_pass_system.common_inited) {
-        SDL_Log("SetDebugColliderPass: MAIN_PASS / common resources must be initialized first.");
+        Log::Warn("SetDebugColliderPass: MAIN_PASS / common resources must be initialized first.");
         return;
     }
 
@@ -402,7 +402,7 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx)
     BufferManager* bm = ctx->GetBufferManager();
 
     if (!main_pass_inited || !g_pass_system.common_inited) {
-        SDL_Log("SetTransparentPass: MAIN_PASS / common resources must be initialized first.");
+        Log::Warn("SetTransparentPass: MAIN_PASS / common resources must be initialized first.");
         return;
     }
 
@@ -442,7 +442,7 @@ void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
     TextureManager* tm = ctx->GetTextureManager();
 
     if (!main_pass_inited || !g_pass_system.common_inited) {
-        SDL_Log("SetUIPass: MAIN_PASS / common resources must be initialized first.");
+        Log::Warn("SetUIPass: MAIN_PASS / common resources must be initialized first.");
         return;
     }
 
@@ -481,7 +481,7 @@ void DefaultRenderPassNamespace::SetPresentPass(EngineContext* ctx)
     PassManager* pm = ctx->GetPassManager();
 
     if (!g_pass_system.common_inited) {
-        SDL_Log("SetPresentPass: common resources must be initialized first.");
+        Log::Warn("SetPresentPass: common resources must be initialized first.");
         return;
     }
 
@@ -512,7 +512,7 @@ void DefaultRenderPassNamespace::SetPresentPass(EngineContext* ctx)
 void DefaultRenderPassNamespace::SetDefaultBloomPass(EngineContext* ctx)
 {
     if (!g_pass_system.common_inited || !g_pass_system.scene_emission) {
-        SDL_Log("SetDefaultBloomPass: common resources must be initialized first.");
+        Log::Warn("SetDefaultBloomPass: common resources must be initialized first.");
         return;
     }
     // Схема состояния прохода. Живёт рядом с проходом, которому состояние принадлежит, — как
@@ -550,7 +550,7 @@ void DefaultRenderPassNamespace::SetDefaultBloomPass(EngineContext* ctx)
 void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
 {
     if (!g_pass_system.common_inited || !g_pass_system.scene_ambient) {
-        SDL_Log("SetDefaultAOPass: common resources must be initialized first.");
+        Log::Warn("SetDefaultAOPass: common resources must be initialized first.");
         return;
     }
     // Схема состояния — рядом с проходом, которому состояние принадлежит (как у bloom). Все четыре
@@ -583,7 +583,7 @@ void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
 void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, LightDataModule* ldm)
 {
     if (!g_pass_system.common_inited) {
-        SDL_Log("SetDefaultFroxelFogPass: common resources must be initialized first.");
+        Log::Warn("SetDefaultFroxelFogPass: common resources must be initialized first.");
         return;
     }
     {
@@ -620,7 +620,7 @@ void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, Lig
 void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ctx, LightDataModule* ldm)
 {
     if (shadow_pass_inited) {
-        SDL_Log("Default shadow render pass is already initialized.");
+        Log::Warn("Default shadow render pass is already initialized.");
         return;
     }
     PassManager* pm = ctx->GetPassManager();
@@ -654,7 +654,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
         // инструкции программы ShadowCaster кастуют push_data_raw именно к нему, и передача
         // 4-байтового camera_index читалась бы за пределами объекта.
         ShadowPassState* st = rp.State<ShadowPassState>();
-        if (!st) { SDL_Log("SHADOW_PASS (VSM): pass state is not initialized"); return; }
+        if (!st) { Log::Warn("SHADOW_PASS (VSM): pass state is not initialized"); return; }
 
         for (Uint32 camera_index = 0; camera_index < num_cams; ++camera_index) {
             st->camera_index = camera_index;

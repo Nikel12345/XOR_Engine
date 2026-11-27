@@ -113,7 +113,7 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 			ObjectManager* om = ctx->GetObjectManager();
 			if (!om->GetScene(c.scene)) return;
 			const auto created = om->LoadScene(c.scene, c.sheaf);
-			if (!created) SDL_Log("CreateEntity: %s", created.error().c_str());
+			if (!created) Log::Warn("CreateEntity: {}", created.error());
 		});
 }
 
@@ -261,7 +261,7 @@ void DefaultCommandSet::SetTextureCommands(InputManager& im)
 				TextureManager* tm = ctx->GetTextureManager();
 				const TextureId edited = tm->TextureIdOf(c.old_name);
 				if (const TextureId taken = tm->TextureIdOf(c.name); taken && taken != edited) {
-					SDL_Log("UpsertTexture: '%s' is taken by another texture - refused", c.name.c_str());
+					Log::Warn("UpsertTexture: '{}' is taken by another texture - refused", c.name);
 					return;
 				}
 				const TextureHandle* prev = tm->GetTextureHandle(edited);
@@ -308,7 +308,7 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 				}
 				const ModelId edited = mm->ModelIdOf(c.old_name);
 				if (const ModelId taken = mm->ModelIdOf(c.name); taken && taken != edited) {
-					SDL_Log("UpsertModel: '%s' is taken by another model - refused", c.name.c_str());
+					Log::Warn("UpsertModel: '{}' is taken by another model - refused", c.name);
 					return;
 				}
 				const AnchorShift anchor = static_cast<AnchorShift>(c.anchor);
@@ -421,7 +421,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			if (!c.name.empty() && !c.path.empty()) {
 				const VertexShaderId edited = sm->VertexShaders().Find(c.oldName);
 				if (const VertexShaderId taken = sm->VertexShaders().Find(c.name); taken && taken != edited) {
-					SDL_Log("UpsertVertexShader: '%s' is taken by another shader - refused", c.name.c_str());
+					Log::Warn("UpsertVertexShader: '{}' is taken by another shader - refused", c.name);
 					return;
 				}
 				const VertexShaderData* prev = sm->GetVertexShader(edited);
@@ -444,7 +444,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			if (!c.name.empty() && !c.path.empty()) {
 				const FragmentShaderId edited = sm->FragmentShaders().Find(c.oldName);
 				if (const FragmentShaderId taken = sm->FragmentShaders().Find(c.name); taken && taken != edited) {
-					SDL_Log("UpsertFragmentShader: '%s' is taken by another shader - refused", c.name.c_str());
+					Log::Warn("UpsertFragmentShader: '{}' is taken by another shader - refused", c.name);
 					return;
 				}
 				const FragmentShaderData* prev = sm->GetFragmentShader(edited);
@@ -466,7 +466,7 @@ void DefaultCommandSet::SetShaderCommands(InputManager& im)
 			if (!c.name.empty() && !c.path.empty()) {
 				const ComputeShaderId edited = sm->ComputeShaders().Find(c.oldName);
 				if (const ComputeShaderId taken = sm->ComputeShaders().Find(c.name); taken && taken != edited) {
-					SDL_Log("UpsertComputeShader: '%s' is taken by another shader - refused", c.name.c_str());
+					Log::Warn("UpsertComputeShader: '{}' is taken by another shader - refused", c.name);
 					return;
 				}
 				const ComputeShaderData* prev = sm->GetComputeShader(edited);

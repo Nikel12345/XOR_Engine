@@ -54,7 +54,7 @@ TransferBufferData* TransferManager::AcquireTB(std::vector<std::unique_ptr<Trans
     tbd->mapped = SDL_MapGPUTransferBuffer(dev, tbd->tb, false);
     if (!tbd->mapped)
     {
-        SDL_Log("Failed to map transfer buffer (%u bytes): %s", tbd->size, SDL_GetError());
+        Log::Warn("Failed to map transfer buffer ({} bytes): {}", tbd->size, SDL_GetError());
         ReleaseTB(tbd);
         return nullptr;
     }
@@ -77,7 +77,7 @@ TransferBufferData* TransferManager::EnsureTBCapacity(std::vector<std::unique_pt
     SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(dev, &info);
     if (!tb)
     {
-        SDL_Log("Failed to create transfer buffer (%u bytes): %s", info.size, SDL_GetError());
+        Log::Warn("Failed to create transfer buffer ({} bytes): {}", info.size, SDL_GetError());
         return nullptr;
     }
 
@@ -88,7 +88,7 @@ TransferBufferData* TransferManager::EnsureTBCapacity(std::vector<std::unique_pt
     TransferBufferData* tbd = entry.get();
 
     pool.push_back(std::move(entry));
-    SDL_Log("TransferManager: new %s transfer buffer %u bytes (pool size %u)",
+    Log::Info("TransferManager: new {} transfer buffer {} bytes (pool size {})",
         usage == SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD ? "upload" : "download",
         info.size, (uint32_t)pool.size());
     return tbd;
@@ -100,7 +100,7 @@ void TransferManager::ReleaseTB(TransferBufferData* tbd)
 
     if (!tbd->busy)
     {
-        SDL_Log("TransferManager: release of a non-acquired transfer buffer");
+        Log::Warn("TransferManager: release of a non-acquired transfer buffer");
         return;
     }
     if (tbd->mapped)

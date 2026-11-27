@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "ObjectManager.h"
+#include "Log.h"
 #include <type_traits>
 
 
@@ -7,7 +8,7 @@ template<typename... Components>
 Entity ObjectManager::CreateEntity(const std::string& scene_name, Components&&... comps) {
     SceneData* scene = (*this)[scene_name];
     if (!scene) {
-		SDL_Log("Create entity failed: scene '%s' not found!", scene_name.c_str());
+		Log::Warn("Create entity failed: scene '{}' not found!", scene_name);
         return static_cast<Entity>(-1);
     }
 

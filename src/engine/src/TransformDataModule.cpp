@@ -204,7 +204,7 @@ static size_t TransposeBlocks(const float* const[16], float*, size_t)
 {
     static bool logged = false;
     if (!logged) {
-        SDL_Log("TransformDataModule: no SIMD transpose on this platform - scalar path");
+        Log::Warn("TransformDataModule: no SIMD transpose on this platform - scalar path");
         logged = true;
     }
     return 0;

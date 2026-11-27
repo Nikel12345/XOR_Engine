@@ -8,11 +8,11 @@ BufferData* BufferManager::CreateBufferData(const BufferDataName& name, Uint32 s
 {
     const BufferId id = buffers_data.Intern(name);
     if (!id) {
-        SDL_Log("CreateBufferData: empty buffer name - buffer not created.");
+        Log::Warn("CreateBufferData: empty buffer name - buffer not created.");
         return nullptr;
     }
     if (BufferData* existing = buffers_data.Get(id)) {
-        SDL_Log("Buffer '%s' already exists, returning existing buffer data.", name.c_str());
+        Log::Warn("Buffer '{}' already exists, returning existing buffer data.", name);
         return existing;
     }
 
@@ -44,7 +44,7 @@ void BufferManager::BakePending()
             if (data->buffers[i]) continue;
             data->buffers[i] = CreateBuffer(data->buffer_size[i], data->usage);
             if (!data->buffers[i])
-                SDL_Log("BufferManager::BakePending: buffer '%s' [%d] failed.", data->debug_name.c_str(), i);
+                Log::Warn("BufferManager::BakePending: buffer '{}' [{}] failed.", data->debug_name, i);
         }
     }
 
@@ -89,7 +89,7 @@ SDL_GPUBuffer* BufferManager::CreateBuffer(Uint32 size, SDL_GPUBufferUsageFlags 
     info.usage = usage;
     SDL_GPUBuffer* buffer = SDL_CreateGPUBuffer(dev, &info);
     if (!buffer) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Buffer creation failed: %s", SDL_GetError());
+        Log::Warn("Buffer creation failed: {}", SDL_GetError());
         return nullptr;
     }
     return buffer;

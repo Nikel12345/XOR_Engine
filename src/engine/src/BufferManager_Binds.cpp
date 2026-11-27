@@ -4,8 +4,8 @@
 bool BufferManager::BindGPUIndexBuffer(SDL_GPURenderPass* rp, const BufferData* buffer_data, Uint32 offset)
 {
     if (!buffer_data || buffer_data->type != BufferDataType::Static || !buffer_data->buffers[0]) {
-        SDL_Log("BindGPUIndexBuffer: index buffer '%s' is missing/not static/null - bind skipped",
-            buffer_data ? buffer_data->debug_name.c_str() : "<null>");
+        Log::Warn("BindGPUIndexBuffer: index buffer '{}' is missing/not static/null - bind skipped",
+            buffer_data ? buffer_data->debug_name : "<null>");
         return false;
     }
 
@@ -20,7 +20,7 @@ bool BufferManager::BindGPUIndexBuffer(SDL_GPURenderPass* rp, const BufferData* 
 bool BufferManager::BindGPUVertexBuffers(SDL_GPURenderPass* rp, const std::vector<BufferData*>& buffers_data_vec)
 {
     if (buffers_data_vec.empty()) {
-        SDL_Log("BindGPUVertexBuffers: empty vertex stream list");
+        Log::Warn("BindGPUVertexBuffers: empty vertex stream list");
         return false;
     }
 
@@ -29,8 +29,8 @@ bool BufferManager::BindGPUVertexBuffers(SDL_GPURenderPass* rp, const std::vecto
     for (const BufferData* data : buffers_data_vec)
     {
         if (!data || data->type != BufferDataType::Static || !data->buffers[0]) {
-            SDL_Log("BindGPUVertexBuffers: vertex stream '%s' is missing/not static/null - bind skipped",
-                data ? data->debug_name.c_str() : "<null>");
+            Log::Warn("BindGPUVertexBuffers: vertex stream '{}' is missing/not static/null - bind skipped",
+                data ? data->debug_name : "<null>");
             return false;
         }
         SDL_GPUBufferBinding vbind{};
@@ -55,7 +55,7 @@ void BufferManager::BindGPUVertexStorageBuffers(SDL_GPURenderPass* rp, Uint32 sl
         if (buf)
             buffers.push_back(buf);
         else
-            SDL_Log("Null or invalid buffer_data in BindGPUVertexStorageBuffers");
+            Log::Warn("Null or invalid buffer_data in BindGPUVertexStorageBuffers");
     }
 
     SDL_BindGPUVertexStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -75,10 +75,10 @@ void BufferManager::BindGPUVertexStorageBuffers(SDL_GPURenderPass* rp, Uint32 sl
             if (buf)
                 buffers.push_back(buf);
             else
-                SDL_Log("Buffer '%s' is invalid (BindGPUVertexStorageBuffers)", name);
+                Log::Warn("Buffer '{}' is invalid (BindGPUVertexStorageBuffers)", name);
         }
         else {
-            SDL_Log("BindGPUVertexStorageBuffers::Buffer '%s' not found", name);
+            Log::Warn("BindGPUVertexStorageBuffers::Buffer '{}' not found", name);
         }
     }
 
@@ -101,7 +101,7 @@ void BufferManager::BindGPUFragmentStorageBuffers(
         if (buf)
             buffers.push_back(buf);
         else
-            SDL_Log("Null or invalid buffer_data in BindGPUFragmentStorageBuffers");
+            Log::Warn("Null or invalid buffer_data in BindGPUFragmentStorageBuffers");
     }
 
     SDL_BindGPUFragmentStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -121,10 +121,10 @@ void BufferManager::BindGPUFragmentStorageBuffers(SDL_GPURenderPass* rp, Uint32 
             if (buf)
                 buffers.push_back(buf);
             else
-                SDL_Log("Buffer '%s' is invalid (BindGPUFragmentStorageBuffers)", name);
+                Log::Warn("Buffer '{}' is invalid (BindGPUFragmentStorageBuffers)", name);
         }
         else {
-            SDL_Log("BindGPUFragmentStorageBuffers::Buffer '%s' not found", name);
+            Log::Warn("BindGPUFragmentStorageBuffers::Buffer '{}' not found", name);
         }
     }
 
@@ -143,7 +143,7 @@ std::vector<SDL_GPUStorageBufferReadWriteBinding> BufferManager::BuildBindGPUCom
             buffers.emplace_back(buf, false);
         }
         else {
-            SDL_Log("Null or invalid buffer_data in BindGPUComputeStorageBuffers");
+            Log::Warn("Null or invalid buffer_data in BindGPUComputeStorageBuffers");
         }
 	}
     return buffers;
@@ -162,10 +162,10 @@ std::vector<SDL_GPUStorageBufferReadWriteBinding> BufferManager::BuildBindGPUCom
             if (buf)
                 buffers.push_back({ buf, false });
             else
-                SDL_Log("Buffer '%s' is invalid (BindGPUComputeStorageBuffers)", name);
+                Log::Warn("Buffer '{}' is invalid (BindGPUComputeStorageBuffers)", name);
         }
         else {
-            SDL_Log("BindGPUComputeStorageBuffers::Buffer '%s' not found", name);
+            Log::Warn("BindGPUComputeStorageBuffers::Buffer '{}' not found", name);
         }
 	}
 	return buffers;
@@ -178,7 +178,7 @@ void BufferManager::BindGPUComputeRO_Buffers(SDL_GPUComputePass* cmp, uint32_t s
     for (const BufferData* data : buffers_data) {
         SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
         if (buf) buffers.push_back(buf);
-        else SDL_Log("Null buffer in BindGPUComputeROStorageBuffers");
+        else Log::Warn("Null buffer in BindGPUComputeROStorageBuffers");
     }
 
     SDL_BindGPUComputeStorageBuffers(cmp, slot, buffers.data(), safe_u32(buffers.size()));

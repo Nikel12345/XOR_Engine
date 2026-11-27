@@ -104,11 +104,11 @@ public:
 	}
 
 	bool DeleteVertexShader(VertexShaderId id, NameSlot slot) {
-		if (IsVertexShaderUsed(id)) { SDL_Log("ShaderManager: vertex shader '%s' is used by a shader program — delete refused", vertex_shaders.NameOf(id).c_str()); return false; }
+		if (IsVertexShaderUsed(id)) { Log::Warn("ShaderManager: vertex shader '{}' is used by a shader program — delete refused", vertex_shaders.NameOf(id)); return false; }
 		return Release(vertex_shaders, id, slot);
 	}
 	bool DeleteFragmentShader(FragmentShaderId id, NameSlot slot) {
-		if (IsFragmentShaderUsed(id)) { SDL_Log("ShaderManager: fragment shader '%s' is used by a shader program — delete refused", fragment_shaders.NameOf(id).c_str()); return false; }
+		if (IsFragmentShaderUsed(id)) { Log::Warn("ShaderManager: fragment shader '{}' is used by a shader program — delete refused", fragment_shaders.NameOf(id)); return false; }
 		return Release(fragment_shaders, id, slot);
 	}
 	bool DeleteComputeShader(ComputeShaderId id, NameSlot slot);
@@ -238,7 +238,7 @@ private:
 	template <class Registry, class Id>
 	static bool Rename(Registry& reg, Id id, const std::string& new_name) {
 		if (!reg.Get(id) || new_name.empty()) return false;
-		if (!reg.Rename(id, new_name)) { SDL_Log("ShaderManager: name '%s' is already taken", new_name.c_str()); return false; }
+		if (!reg.Rename(id, new_name)) { Log::Warn("ShaderManager: name '{}' is already taken", new_name); return false; }
 		return true;
 	}
 

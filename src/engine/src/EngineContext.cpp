@@ -67,7 +67,7 @@ static SDL_PixelFormat PixelFormatForGpuFormat(SDL_GPUTextureFormat fmt)
 	case SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB:
 		return SDL_PIXELFORMAT_RGBA32;
 	default:
-		SDL_Log("EngineContext: no CPU pixel format mapping for GPU texture format %d, defaulting to BGRA32", (int)fmt);
+		Log::Warn("EngineContext: no CPU pixel format mapping for GPU texture format {}, defaulting to BGRA32", (int)fmt);
 		return SDL_PIXELFORMAT_BGRA32;
 	}
 }
@@ -78,7 +78,7 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 
 	DecodedImage img = texture_loader->LoadFromFile(path, PixelFormatForGpuFormat(atlas->format));
 	if (!img.ok()) {
-		SDL_Log("EngineContext::CreateTextureFromFile failed to load '%s'", path);
+		Log::Warn("EngineContext::CreateTextureFromFile failed to load '{}'", path);
 		return nullptr;
 	}
 
@@ -103,7 +103,7 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 				img.width  = (uint32_t)nw;
 				img.height = (uint32_t)nh;
 			} else {
-				SDL_Log("EngineContext::CreateTextureFromFile: pot-fit scale failed for '%s': %s", path, SDL_GetError());
+				Log::Warn("EngineContext::CreateTextureFromFile: pot-fit scale failed for '{}': {}", path, SDL_GetError());
 			}
 			SDL_DestroySurface(dst);
 			SDL_DestroySurface(src);
@@ -130,21 +130,21 @@ TextureHandle* EngineContext::CreateCubeMapTexture(const TextureName& name, cons
 
 	if (atlas->texture_type != SDL_GPU_TEXTURETYPE_CUBE
 	 && atlas->texture_type != SDL_GPU_TEXTURETYPE_CUBE_ARRAY) {
-		SDL_Log("EngineContext::CreateCubeMapTexture: atlas '%s' is not a cube map (texture_type=%d)", atlas_name.c_str(), (int)atlas->texture_type);
+		Log::Warn("EngineContext::CreateCubeMapTexture: atlas '{}' is not a cube map (texture_type={})", atlas_name, (int)atlas->texture_type);
 		return nullptr;
 	}
 	if (atlas->width != atlas->height) {
-		SDL_Log("EngineContext::CreateCubeMapTexture: cube atlas '%s' must be square (%ux%u)", atlas_name.c_str(), atlas->width, atlas->height);
+		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' must be square ({}x{})", atlas_name, atlas->width, atlas->height);
 		return nullptr;
 	}
 	if (atlas->layers < 6) {
-		SDL_Log("EngineContext::CreateCubeMapTexture: cube atlas '%s' has %u layers, a cube needs 6", atlas_name.c_str(), atlas->layers);
+		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' has {} layers, a cube needs 6", atlas_name, atlas->layers);
 		return nullptr;
 	}
 
 	DecodedCubeMap cube = texture_loader->LoadCubeMapFromFile(path, atlas->width, PixelFormatForGpuFormat(atlas->format));
 	if (!cube.ok()) {
-		SDL_Log("EngineContext::CreateCubeMapTexture: failed to decode cube faces from '%s'", path);
+		Log::Warn("EngineContext::CreateCubeMapTexture: failed to decode cube faces from '{}'", path);
 		return nullptr;
 	}
 
@@ -178,16 +178,16 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 			if (!h || !h->atlas) continue;
 			if (!first) { first = h->atlas; continue; }
 			if (h->atlas != first)
-				SDL_Log("Material '%s': slot %d variant '%s' lives in another atlas than the default "
+				Log::Warn("Material '{}': slot {} variant '{}' lives in another atlas than the default "
 				        "- it cannot be switched to (one Texture2DArray is bound per slot)",
-					name.c_str(), static_cast<int>(role), texture_manager->TextureNameOf(tid).c_str());
+					name, static_cast<int>(role), texture_manager->TextureNameOf(tid));
 		}
 	}
 
 	for (const auto& shader_name : shader_names) {
 		ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name, true);
 		if (!sp) {
-			SDL_Log("EngineContext::Material '%s' references non existing shader program '%s'", name.c_str(), shader_name.c_str());
+			Log::Warn("EngineContext::Material '{}' references non existing shader program '{}'", name, shader_name);
 			continue;
 		}
 		for (const auto& required_role : sp->required_slots) {
@@ -195,7 +195,7 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 			for (const auto& [role, tex_ids] : texture_ids)
 				if (role == required_role) { found = true; break; }
 			if (!found)
-				SDL_Log("Material '%s': missing texture for required slot %d", name.c_str(), static_cast<int>(required_role));
+				Log::Warn("Material '{}': missing texture for required slot {}", name, static_cast<int>(required_role));
 		}
 	}
 	const std::string material_name = name;   // name уходит по move — копию держим для диагностики
@@ -273,7 +273,7 @@ static_assert(MAX_LOD == MAX_MODEL_LODS);
 
 FontData* EngineContext::CreateFont(const std::string& name, const char* path, float px, bool sdf)
 {
-	if (!font_manager) { SDL_Log("EngineContext::CreateFont: font_manager not set"); return nullptr; }
+	if (!font_manager) { Log::Warn("EngineContext::CreateFont: font_manager not set"); return nullptr; }
 	return font_manager->CreateFont(texture_manager, name, path, px, sdf);
 }
 
@@ -332,14 +332,14 @@ void EngineContext::SetActiveScene(const SceneName& name)
 void EngineContext::RegisterSceneGenerator(const SceneName& scene_name, SceneGenerator generator)
 {
 	SceneData* scene = object_manager->GetScene(scene_name, true);
-	if (!scene) { SDL_Log("RegisterSceneGenerator: scene '%s' not found (CreateScene first)", scene_name.c_str()); return; }
+	if (!scene) { Log::Warn("RegisterSceneGenerator: scene '{}' not found (CreateScene first)", scene_name); return; }
 	scene->generators.push_back(std::move(generator));
 }
 
 void EngineContext::RegisterSceneDestructor(const SceneName& scene_name, SceneDestructor destructor)
 {
 	SceneData* scene = object_manager->GetScene(scene_name, true);
-	if (!scene) { SDL_Log("RegisterSceneDestructor: scene '%s' not found (CreateScene first)", scene_name.c_str()); return; }
+	if (!scene) { Log::Warn("RegisterSceneDestructor: scene '{}' not found (CreateScene first)", scene_name); return; }
 	scene->destructors.push_back(std::move(destructor));
 }
 
@@ -360,7 +360,7 @@ void EngineContext::ClearScene(const SceneName& scene_name)
 	const size_t shd = shader_manager->ClearSceneShaders();
 	const size_t mdl = model_manager->ClearSceneModels();
 	const size_t tex = texture_manager->ClearSceneTextures();
-	SDL_Log("ClearScene: wiped %zu materials, %zu shader records, %zu models, %zu textures", mat, shd, mdl, tex);
+	Log::Info("ClearScene: wiped {} materials, {} shader records, {} models, {} textures", mat, shd, mdl, tex);
 
 	if (SceneData* scene = object_manager->GetScene(scene_name)) scene->clear();
 	batch_builder->SetDirtyBatches(true);
@@ -369,25 +369,25 @@ void EngineContext::ClearScene(const SceneName& scene_name)
 void EngineContext::SaveScene(const SceneName& scene_name, const std::string& scenes_root)
 {
 	if (engine) engine->SaveScene(scene_name, scenes_root);
-	else SDL_Log("SaveScene: engine back-pointer not set");
+	else Log::Warn("SaveScene: engine back-pointer not set");
 }
 
 void EngineContext::LoadScene(const SceneName& scene_name, const std::string& scenes_root)
 {
 	if (engine) engine->LoadScene(scene_name, scenes_root);
-	else SDL_Log("LoadScene: engine back-pointer not set");
+	else Log::Warn("LoadScene: engine back-pointer not set");
 }
 
 void EngineContext::LoadUI()
 {
 	if (engine) engine->LoadUI();
-	else SDL_Log("LoadUI: engine back-pointer not set");
+	else Log::Warn("LoadUI: engine back-pointer not set");
 }
 
 void EngineContext::SaveUI()
 {
 	if (engine) engine->SaveUI();
-	else SDL_Log("SaveUI: engine back-pointer not set");
+	else Log::Warn("SaveUI: engine back-pointer not set");
 }
 
 float EngineContext::GetWindowWidth() const

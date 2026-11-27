@@ -23,7 +23,7 @@ using namespace DefaultBuffersNames;
 void DefaultUpdateSet::SetDefaultCameraUpdater(EngineContext& ctx)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultCameraUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultCameraUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -37,7 +37,7 @@ void DefaultUpdateSet::SetDefaultCameraUpdater(EngineContext& ctx)
 void DefaultUpdateSet::SetDefaultPositionUpdater(EngineContext& ctx, TransformDataModule* tdm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultPositionUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultPositionUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -51,7 +51,7 @@ void DefaultUpdateSet::SetDefaultPositionUpdater(EngineContext& ctx, TransformDa
 void DefaultUpdateSet::SetDefaultInstanceDataUpdater(EngineContext& ctx, InstanceDataModule* idm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultInstanceDataUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultInstanceDataUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -65,7 +65,7 @@ void DefaultUpdateSet::SetDefaultInstanceDataUpdater(EngineContext& ctx, Instanc
 void DefaultUpdateSet::SetDefaultLightUpdater(EngineContext& ctx, LightDataModule* ldm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultLightUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultLightUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -79,7 +79,7 @@ void DefaultUpdateSet::SetDefaultLightUpdater(EngineContext& ctx, LightDataModul
 void DefaultUpdateSet::SetDefaultPositionIndexUpdater(EngineContext& ctx, PIB_DataModule* pib_dm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultPositionIndexUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultPositionIndexUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -94,7 +94,7 @@ void DefaultUpdateSet::SetDefaultPositionIndexUpdater(EngineContext& ctx, PIB_Da
 void DefaultUpdateSet::SetDefaultLightCamerasUpdater(EngineContext& ctx, LightDataModule* ldm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultLightCamerasUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultLightCamerasUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -108,7 +108,7 @@ void DefaultUpdateSet::SetDefaultLightCamerasUpdater(EngineContext& ctx, LightDa
 void DefaultUpdateSet::SetDefaultIndirectUpdater(EngineContext& ctx, IndirectDataModule* idm, LightDataModule* ldm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultIndirectUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultIndirectUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -123,7 +123,7 @@ void DefaultUpdateSet::SetDefaultIndirectUpdater(EngineContext& ctx, IndirectDat
 void DefaultUpdateSet::SetDefaultCullingUpdaters(EngineContext& ctx, CullingDataModule* cdm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultCullingUpdaters: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultCullingUpdaters: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -159,7 +159,7 @@ void DefaultUpdateSet::SetDefaultCullingUpdaters(EngineContext& ctx, CullingData
 void DefaultUpdateSet::SetDefaultTexStateChannel(EngineContext& ctx, TextureStateDataModule* tsm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultTexStateChannel: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultTexStateChannel: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -178,7 +178,7 @@ void DefaultUpdateSet::SetDefaultTexStateChannel(EngineContext& ctx, TextureStat
 void DefaultUpdateSet::SetDefaultTexStateUpdater(EngineContext& ctx, TextureStateDataModule* tsm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetDefaultTexStateUpdater: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetDefaultTexStateUpdater: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -193,7 +193,7 @@ void DefaultUpdateSet::SetDefaultTexStateUpdater(EngineContext& ctx, TextureStat
 void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm, FontManager* fm, const std::string& fontName)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetUITextUpdaters: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetUITextUpdaters: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
@@ -224,7 +224,7 @@ void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm
 void DefaultUpdateSet::SetUIClipUpdaters(EngineContext& ctx, UI_ClipDataModule* ucdm)
 {
     static bool inited = false;
-    if (inited) { SDL_Log("DefaultUpdateSet::SetUIClipUpdaters: already initialized"); return; }
+    if (inited) { Log::Warn("DefaultUpdateSet::SetUIClipUpdaters: already initialized"); return; }
     inited = true;
 
     auto* bm = ctx.GetBufferManager();

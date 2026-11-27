@@ -12,7 +12,7 @@ SceneData* ObjectManager::CreateScene(const SceneName& name) {
     // Пустое имя — не сцена, а СЛЕД её отсутствия: так GetActiveSceneName сообщает «активной нет»,
     // и это значение доезжает сюда через UI-команды.
     if (name.empty()) {
-        SDL_Log("CreateScene: empty scene name rejected (no active scene?)");
+        Log::Warn("CreateScene: empty scene name rejected (no active scene?)");
         return nullptr;
     }
     auto [it, inserted] = scenes_data.emplace(name, std::make_unique<SceneData>());
@@ -24,7 +24,7 @@ SceneData* ObjectManager::operator[](const std::string& name) {
     if (it != scenes_data.end()){
 		return it->second.get();
 	}
-    SDL_Log("Scene '%s' not found!", name.c_str());
+    Log::Warn("Scene '{}' not found!", name);
 
     return nullptr;
 }
@@ -34,11 +34,11 @@ void ObjectManager::DeleteEntity(const SceneName& name, Entity e) {
 }
 
 void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
-    if (!scene) { SDL_Log("DeleteEntity: null scene"); return; }
+    if (!scene) { Log::Warn("DeleteEntity: null scene"); return; }
 
     auto arch_it = scene->entity_to_archetype.find(e);
     if (arch_it == scene->entity_to_archetype.end()) {
-        SDL_Log("DeleteEntity: entity %u not present", e);
+        Log::Warn("DeleteEntity: entity {} not present", e);
         return;
     }
 
@@ -83,7 +83,7 @@ void ObjectManager::SetSceneState(const SceneName& scene_name, bool is_active)
         scene->is_active = is_active;
     }
     else {
-        SDL_Log("Scene '%s' not found!", scene_name.c_str());
+        Log::Warn("Scene '{}' not found!", scene_name);
 	}
 }
 
@@ -91,7 +91,7 @@ void ObjectManager::SetActiveScene(const SceneName& scene_name)
 {
     auto it = scenes_data.find(scene_name);
     if (it == scenes_data.end()) {
-        SDL_Log("SetActiveScene: scene '%s' not found", scene_name.c_str());
+        Log::Warn("SetActiveScene: scene '{}' not found", scene_name);
         return;
     }
     // Гасим ВСЕ и зажигаем одну: инвариант «активная ровно одна» держится тут, а не у вызывающих.
@@ -110,7 +110,7 @@ SceneData* ObjectManager::GetActiveScene()
     }
     if (!no_active_scene_reported) {
         no_active_scene_reported = true;
-        SDL_Log("No active scene found! (further reports suppressed until one becomes active)");
+        Log::Warn("No active scene found! (further reports suppressed until one becomes active)");
     }
     return nullptr;
 }
@@ -125,7 +125,7 @@ SceneName ObjectManager::GetActiveSceneName()
     }
     if (!no_active_scene_reported) {
         no_active_scene_reported = true;
-        SDL_Log("No active scene found! (further reports suppressed until one becomes active)");
+        Log::Warn("No active scene found! (further reports suppressed until one becomes active)");
     }
     // ПУСТОЕ имя = «активной сцены нет», и потребители обязаны читать его так: CreateScene и
     // LoadScene его отвергают, UI на нём не рисует блок сцен и не шлёт команд.
@@ -206,7 +206,7 @@ std::vector<uint8_t> ObjectManager::SaveScene(SceneData* scene)
         w.Add(std::move(t));
     }
     if (unresolved)
-        SDL_Log("SaveScene: %u parent links point outside the saved entities - written as self", unresolved);
+        Log::Warn("SaveScene: {} parent links point outside the saved entities - written as self", unresolved);
     return w.Finish();
 }
 
@@ -342,12 +342,12 @@ std::expected<std::vector<Entity>, std::string> ObjectManager::LoadScene(const S
     }
     const double pass2_ms = Prof::MsSince(t_pass2);
 
-    SDL_Log("  ObjectManager::LoadScene: pass1(parse+build)=%.1f  pass2(parent remap)=%.1f ms  [%zu ent, %zu archetypes]",
+    Log::Info("  ObjectManager::LoadScene: pass1(parse+build)={:.1f}  pass2(parent remap)={:.1f} ms  [{} ent, {} archetypes]",
         pass1_ms, pass2_ms, loader.created.size(), scene->archetypes.size());
     for (const std::string& n : loader.unknown)
-        SDL_Log("LoadScene: component '%s' is not registered - its columns dropped", n.c_str());
+        Log::Warn("LoadScene: component '{}' is not registered - its columns dropped", n);
     if (unresolved)
-        SDL_Log("LoadScene: %u parent links point to objects that were not loaded - hierarchy dropped", unresolved);
+        Log::Warn("LoadScene: {} parent links point to objects that were not loaded - hierarchy dropped", unresolved);
 
     ++entity_revision;
     return std::move(loader.created);
@@ -355,7 +355,7 @@ std::expected<std::vector<Entity>, std::string> ObjectManager::LoadScene(const S
 
 Entity ObjectManager::CreateEntityFromSpecs(SceneData* scene, const std::vector<const ComponentSpec*>& specs)
 {
-    if (!scene || specs.empty()) { SDL_Log("CreateEntityFromSpecs: null scene or empty set"); return static_cast<Entity>(-1); }
+    if (!scene || specs.empty()) { Log::Warn("CreateEntityFromSpecs: null scene or empty set"); return static_cast<Entity>(-1); }
 
     std::set<std::type_index> sig;
     for (const ComponentSpec* s : specs) sig.insert(s->sig_type);
