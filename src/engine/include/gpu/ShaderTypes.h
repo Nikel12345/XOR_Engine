@@ -142,6 +142,7 @@ namespace SdlGpuLimits {
     inline constexpr Uint32 UNIFORM_BUFFERS_PER_STAGE = 4;
     inline constexpr Uint32 COMPUTE_WRITE_TEXTURES = 8;
     inline constexpr Uint32 COMPUTE_WRITE_BUFFERS = 8;
+    inline constexpr Uint32 VERTEX_ATTRIBUTES = 16;
 }
 
 struct ComputeRWTextureBindingParametr {

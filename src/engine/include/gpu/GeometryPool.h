@@ -35,11 +35,7 @@ public:
     };
 
     struct StreamDesc {
-        // Два разных отсчёта: offset у поля — внутри вершины СТРИМА, src_offset — внутри
-        // вершины РАСКЛАДКИ.
         std::vector<FieldDesc> fields;
-        uint32_t stride = 0;
-        uint32_t src_offset = 0;
     };
 
     struct Layout {

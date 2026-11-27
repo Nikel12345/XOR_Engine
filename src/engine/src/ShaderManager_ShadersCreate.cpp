@@ -27,7 +27,7 @@ static std::vector<ShaderDefine> NormalizeDefines(const ShaderDefines& in)
     std::vector<ShaderDefine> out;
     out.reserve(in.size());
     for (const ShaderDefine& d : in) {
-        if (d.name.empty()) { SDL_Log("ShaderManager: define with empty name - skipped"); continue; }
+        if (d.name.empty()) { Log::Warn("ShaderManager: define with empty name - skipped"); continue; }
         out.push_back(d);
     }
     std::sort(out.begin(), out.end(),
@@ -69,7 +69,7 @@ static void HashIncludesRecursive(uint64_t& hash, const std::string& path, const
             size_t e = k;
             while (e < line_end && (std::isalnum((unsigned char)sv[e]) || sv[e] == '_')) ++e;
             if (e > k) markers->emplace_back(sv.substr(k, e - k));
-            else SDL_Log("[Shader] %s: маркер '//@push' без имени типа - пропущен", path.c_str());
+            else Log::Warn("[Shader] {}: маркер '//@push' без имени типа - пропущен", path);
             pos = line_end;
             continue;
         }
@@ -110,7 +110,7 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
     size_t src_size = 0;
     char* src = (char*)SDL_LoadFile(hlsl_path, &src_size);
     if (!src) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to load HLSL: %s", hlsl_path);
+        Log::Warn("Failed to load HLSL: {}", hlsl_path);
         return std::nullopt;
     }
 
@@ -149,11 +149,11 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
                                  SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING,
                                  SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING }) {
             const char* val = SDL_GetStringProperty(gpu_props, key, "");
-            if (!logged) SDL_Log("[Shader] cache key: %s = '%s'", key, val);
+            if (!logged) Log::Info("[Shader] cache key: {} = '{}'", key, val);
             FnvMix(hash, (const uint8_t*)val, SDL_strlen(val));
         }
         if (!logged) {
-            SDL_Log("[Shader] cache key: GPU-part %s (hash %016llx -> %016llx)",
+            Log::Info("[Shader] cache key: GPU-part {} (hash {:016x} -> {:016x})",
                 hash == before ? "NO EFFECT (empty props!)" : "applied",
                 (unsigned long long)before, (unsigned long long)hash);
             logged = true;
@@ -164,7 +164,7 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
 
     source.spv.reset((Uint8*)SDL_LoadFile(cache_path.c_str(), &source.spv_size));
     if (source.spv) {
-        SDL_Log("[Shader] Cache hit: %s", cache_path.c_str());
+        Log::Info("[Shader] Cache hit: {}", cache_path);
         SDL_free(src);
         return source;
     }
@@ -192,8 +192,7 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
     SDL_free(src);
 
     if (!compiled) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "ShaderCross compile failed: %s\n%s", hlsl_path, SDL_GetError());
+        Log::Warn("ShaderCross compile failed: {}\n{}", hlsl_path, SDL_GetError());
         return std::nullopt;
     }
 
@@ -201,7 +200,7 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
     if (f) {
         SDL_WriteIO(f, compiled, compiled_size);
         SDL_CloseIO(f);
-        SDL_Log("[Shader] Compiled and cached: %s", cache_path.c_str());
+        Log::Info("[Shader] Compiled and cached: {}", cache_path);
     }
 
     source.spv.reset((Uint8*)compiled);
@@ -225,6 +224,58 @@ namespace {
         fits &= DeclaresWithinLimit(shader, "storage buffers", declared.num_storage_buffers, SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
         fits &= DeclaresWithinLimit(shader, "uniform blocks", declared.num_uniform_buffers, SdlGpuLimits::UNIFORM_BUFFERS_PER_STAGE);
         return fits;
+    }
+
+    std::string_view FormatNumberKind(SDL_GPUVertexElementFormat format)
+    {
+        switch (format) {
+        case SDL_GPU_VERTEXELEMENTFORMAT_INT:
+        case SDL_GPU_VERTEXELEMENTFORMAT_INT2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_INT3:
+        case SDL_GPU_VERTEXELEMENTFORMAT_INT4:
+        case SDL_GPU_VERTEXELEMENTFORMAT_BYTE2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_BYTE4:
+        case SDL_GPU_VERTEXELEMENTFORMAT_SHORT2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_SHORT4:
+            return "int";
+        case SDL_GPU_VERTEXELEMENTFORMAT_UINT:
+        case SDL_GPU_VERTEXELEMENTFORMAT_UINT2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_UINT3:
+        case SDL_GPU_VERTEXELEMENTFORMAT_UINT4:
+        case SDL_GPU_VERTEXELEMENTFORMAT_UBYTE2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4:
+        case SDL_GPU_VERTEXELEMENTFORMAT_USHORT2:
+        case SDL_GPU_VERTEXELEMENTFORMAT_USHORT4:
+            return "uint";
+        default:
+            return "float";   // FLOAT*, HALF* и *_NORM: нормализованное шейдер получает дробным
+        }
+    }
+
+    std::string_view InputNumberKind(SDL_ShaderCross_IOVarType type)
+    {
+        switch (type) {
+        case SDL_SHADERCROSS_IOVAR_TYPE_INT8:
+        case SDL_SHADERCROSS_IOVAR_TYPE_INT16:
+        case SDL_SHADERCROSS_IOVAR_TYPE_INT32:
+            return "int";
+        case SDL_SHADERCROSS_IOVAR_TYPE_UINT8:
+        case SDL_SHADERCROSS_IOVAR_TYPE_UINT16:
+        case SDL_SHADERCROSS_IOVAR_TYPE_UINT32:
+            return "uint";
+        case SDL_SHADERCROSS_IOVAR_TYPE_FLOAT16:
+        case SDL_SHADERCROSS_IOVAR_TYPE_FLOAT32:
+            return "float";
+        // 64-битному входу нужен 64-битный формат поля, а у SDL таких нет: свой вид не совпадёт ни с одним полем.
+        case SDL_SHADERCROSS_IOVAR_TYPE_INT64:
+            return "int64";
+        case SDL_SHADERCROSS_IOVAR_TYPE_UINT64:
+            return "uint64";
+        case SDL_SHADERCROSS_IOVAR_TYPE_FLOAT64:
+            return "double";
+        default:
+            return {};
+        }
     }
 
     bool UniformBlocksInRow(const std::string& shader, Uint32 blocks, Uint32 binding_end)
@@ -282,6 +333,11 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
         Log::Warn("Vertex shader '{}': no fields of pool '{}' requested - shader NOT created.", name, pool->Name());
         return nullptr;
     }
+    if (fields.size() > SdlGpuLimits::VERTEX_ATTRIBUTES) {
+        Log::Warn("Vertex shader '{}': requests {} fields of pool '{}', SDL allows at most {} vertex inputs - shader NOT created.",
+            name, fields.size(), pool->Name(), SdlGpuLimits::VERTEX_ATTRIBUTES);
+        return nullptr;
+    }
 
     std::vector<VertexFieldId> field_ids;
     field_ids.reserve(fields.size());
@@ -303,6 +359,13 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
         inputs_covered = false;
     }
     if (!inputs_covered) return nullptr;
+    for (const StageVar& in : vs->shader_data.inputs) {
+        const GeometryPool::Field& field = pool->Fields()[safe_i_u32(field_ids[in.location].v)];
+        const std::string_view held = FormatNumberKind(field.format), read = InputNumberKind(in.type);
+        if (read.empty() || read == held) continue;
+        Log::Warn("Vertex shader '{}': input at location {} reads {}, but field '{}' of pool '{}' holds {} - the input value is undefined.",
+            name, in.location, read, field.name, pool->Name(), held);
+    }
     if (!PushesMatchUniformBlocks(name, source->pushes.size(), vs->shader_data.resources.num_uniform_buffers)) return nullptr;
 
     GeometryPool::VertexInput input = pool->InputFor(field_ids);
@@ -325,8 +388,7 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
         if (fs && !ShaderProgramFits(shader_programs.At(i).name, *sp, *vs, *fs, pm)) fits = false;
     }
     if (!fits) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateVertexShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        Log::Warn("CreateVertexShader '{}': the new shader does not fit its programs - replacement refused.", name);
         return nullptr;
     }
 
@@ -355,8 +417,7 @@ FragmentShaderData* ShaderManager::RegisterFragmentShader(const std::string& nam
         if (vs && !ShaderProgramFits(shader_programs.At(i).name, *sp, *vs, *fs, pm)) fits = false;
     }
     if (!fits) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateFragmentShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        Log::Warn("CreateFragmentShader '{}': the new shader does not fit its programs - replacement refused.", name);
         return nullptr;
     }
 
@@ -383,8 +444,7 @@ ComputeShaderData* ShaderManager::RegisterComputeShader(const std::string& name,
         if (csp && csp->cs_id == id && !ComputeProgramFits(compute_shader_programs.At(i).name, *csp, *cs)) fits = false;
     }
     if (!fits) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "CreateComputeShader '%s': the new shader does not fit its programs - replacement refused.", name.c_str());
+        Log::Warn("CreateComputeShader '{}': the new shader does not fit its programs - replacement refused.", name);
         return nullptr;
     }
 
@@ -417,7 +477,7 @@ bool ShaderManager::ReflectGraphicsShader(const Uint8* spv, size_t spv_size, con
 {
     SDL_ShaderCross_GraphicsShaderMetadata* metadata = SDL_ShaderCross_ReflectGraphicsSPIRV(spv, spv_size, 0);
     if (!metadata) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect shader: %s", dbg_name);
+        Log::Warn("Failed to reflect shader: {}", dbg_name);
         return false;
     }
     auto stage_vars = [](const SDL_ShaderCross_IOVarMetadata* vars, Uint32 count) {
@@ -446,7 +506,7 @@ std::shared_ptr<SDL_GPUShader> ShaderManager::CreateGpuShader(const Uint8* spv, 
     info.entrypoint = "main"; info.shader_stage = stage; info.props = 0;
     SDL_GPUShader* raw = SDL_ShaderCross_CompileGraphicsShaderFromSPIRV(dev, &info, &sd.resources, 0);
     if (!raw) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to create GPU shader: %s", dbg_name);
+        Log::Warn("Failed to create GPU shader: {}", dbg_name);
         return nullptr;
     }
     return RegisterGpuShader(key, raw);
@@ -476,7 +536,7 @@ std::optional<ComputeShaderData> ShaderManager::DescribeComputeShader(const Uint
 {
     SDL_ShaderCross_ComputePipelineMetadata* metadata = SDL_ShaderCross_ReflectComputeSPIRV(spv, spv_size, 0);
     if (!metadata) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Failed to reflect compute shader: %s", dbg_name);
+        Log::Warn("Failed to reflect compute shader: {}", dbg_name);
         return std::nullopt;
     }
     ComputeShaderData cs{};

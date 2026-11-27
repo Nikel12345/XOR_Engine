@@ -21,15 +21,10 @@ struct PosUVNormal {
     static std::vector<GeometryPool::StreamDesc> Layout()
     {
         return {
-            { { { "POSITION", 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 } },
-              12, safe_u32(offsetof(PosUVNormal, x)) },
-
-            { { { "UV", 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2 } },
-              8, safe_u32(offsetof(PosUVNormal, u)) },
-
-            { { { "NORMAL",  0,  SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 },
-                { "TANGENT", 12, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 } },
-              24, safe_u32(offsetof(PosUVNormal, nx)) },
+            { { { "POSITION", safe_u32(offsetof(PosUVNormal, x)),  SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 } } },
+            { { { "UV",       safe_u32(offsetof(PosUVNormal, u)),  SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2 } } },
+            { { { "NORMAL",   safe_u32(offsetof(PosUVNormal, nx)), SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 },
+                { "TANGENT",  safe_u32(offsetof(PosUVNormal, tx)), SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3 } } },
         };
     }
 };
