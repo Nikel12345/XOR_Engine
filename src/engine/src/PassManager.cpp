@@ -276,12 +276,25 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	const uint32_t additional_offset = first_command * safe_u32(sizeof(SDL_GPUIndexedIndirectDrawCommand));
 
 	auto& tex_data = render_pass_step->renderPassTexsData;
+	for (const ColorTarget& target : tex_data.color_targets) {
+		if (!target.info.texture)
+			Log::Error("RenderPassStandardBody: color atlas '{}' of pass '{}' has no GPU texture",
+				target.atlas->name, render_pass_step->debug_name);
+	}
 
 	SDL_GPUColorTargetInfo color_infos[MAX_COLOR_TARGETS];
 	const uint32_t color_count = tex_data.CollectColorTargetInfos(color_infos, MAX_COLOR_TARGETS);
 
+	const SDL_GPUDepthStencilTargetInfo* depth_info = nullptr;
+	if (tex_data.depth_atlas) {
+		if (!tex_data.depthTargetInfo.texture)
+			Log::Error("RenderPassStandardBody: depth atlas '{}' of pass '{}' has no GPU texture",
+				tex_data.depth_atlas->name, render_pass_step->debug_name);
+		depth_info = &tex_data.depthTargetInfo;
+	}
+
 	SDL_GPURenderPass* rp = nullptr;
-	rp = SDL_BeginGPURenderPass(cb, color_infos, color_count, &tex_data.depthTargetInfo);
+	rp = SDL_BeginGPURenderPass(cb, color_infos, color_count, depth_info);
 	if (!rp) {
 		Log::Warn("PassManager::ExecutePassesSteps: Failed to begin render pass!");
 		return;

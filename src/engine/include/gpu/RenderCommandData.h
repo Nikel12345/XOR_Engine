@@ -58,25 +58,20 @@ struct VariantLayout {
 inline constexpr uint32_t MAX_COLOR_TARGETS = 8;
 
 struct ColorTarget {
-    SDL_GPUColorTargetInfo info{}; 
-    SDL_GPUTextureFormat   format = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUColorTargetInfo info{};
     TextureAtlas*          atlas = nullptr;
 };
 
 struct RenderPassTexturesInfo {
     // append-only: каждый вызов добавляет НОВЫЙ color target, то есть ещё один выход фрагментника
-    void CreateColorTextureInfo(SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_FColor color, SDL_GPUTextureFormat format);
-    void CreateDepthTextureInfo(SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_GPUTextureFormat format);
-
-    void SetColorTexture(TextureAtlas* atlas, uint32_t index = 0);
-    void SetDepthTexture(TextureAtlas* atlas);
+    void CreateColorTextureInfo(TextureAtlas* atlas, SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_FColor color);
+    void CreateDepthTextureInfo(TextureAtlas* atlas, SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op);
     void ResolveTargets();
 
     void SetColorTargetInfoLayer(uint32_t layer, uint32_t index = 0) { color_targets[index].info.layer_or_depth_plane = layer; };
     uint32_t CollectColorTargetInfos(SDL_GPUColorTargetInfo* out, uint32_t capacity) const;
 
     std::vector<ColorTarget> color_targets;
-    SDL_GPUTextureFormat depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;
     SDL_GPUDepthStencilTargetInfo depthTargetInfo{};
     TextureAtlas*      depth_atlas = nullptr;
 private:

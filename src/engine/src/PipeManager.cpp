@@ -3,6 +3,7 @@
 #include "RenderCommandData.h"
 #include "PassManager.h"
 #include "ShaderManager.h"
+#include "TextureData.h"
 
 
 size_t GraphicsPipelineKeyHash::operator()(const GraphicsPipelineKey& k) const
@@ -81,9 +82,10 @@ std::optional<GraphicsPipelineKey> PipeManager::MakeGraphicsPipelineKey(const Sh
     key.spd = sp.spd;
     key.color_formats.reserve(pass->renderPassTexsData.color_targets.size());
     for (const ColorTarget& target : pass->renderPassTexsData.color_targets)
-        key.color_formats.push_back(target.format != SDL_GPU_TEXTUREFORMAT_INVALID
-            ? target.format : SDL_GetGPUSwapchainTextureFormat(dev, win));
-    key.depth_format = pass->renderPassTexsData.depth_format;
+        key.color_formats.push_back(target.atlas->format != SDL_GPU_TEXTUREFORMAT_INVALID
+            ? target.atlas->format : SDL_GetGPUSwapchainTextureFormat(dev, win));
+    const TextureAtlas* depth_atlas = pass->renderPassTexsData.depth_atlas;
+    key.depth_format = depth_atlas ? depth_atlas->format : SDL_GPU_TEXTUREFORMAT_INVALID;
     return key;
 }
 

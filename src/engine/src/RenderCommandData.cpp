@@ -2,8 +2,9 @@
 #include "RenderCommandData.h"
 #include "TextureData.h"
 
-void RenderPassTexturesInfo::CreateColorTextureInfo(SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_FColor color, SDL_GPUTextureFormat format)
+void RenderPassTexturesInfo::CreateColorTextureInfo(TextureAtlas* atlas, SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_FColor color)
 {
+	if (!atlas) Log::Error("CreateColorTextureInfo: color target {} has no atlas", color_targets.size());
 	if (color_targets.size() >= MAX_COLOR_TARGETS) {
 		Log::Warn("CreateColorTextureInfo: pass already has {} color targets - SDL takes no more, target ignored",
 			MAX_COLOR_TARGETS);
@@ -13,7 +14,8 @@ void RenderPassTexturesInfo::CreateColorTextureInfo(SDL_GPULoadOp load_op, SDL_G
 	target.info.load_op = load_op;
 	target.info.store_op = store_op;
 	target.info.clear_color = color;
-	target.format = format;
+	target.atlas = atlas;
+	atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
 	color_targets.push_back(target);
 }
 
@@ -24,8 +26,11 @@ uint32_t RenderPassTexturesInfo::CollectColorTargetInfos(SDL_GPUColorTargetInfo*
 	return n;
 }
 
-void RenderPassTexturesInfo::CreateDepthTextureInfo(SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op, SDL_GPUTextureFormat format)
+void RenderPassTexturesInfo::CreateDepthTextureInfo(TextureAtlas* atlas, SDL_GPULoadOp load_op, SDL_GPUStoreOp store_op)
 {
+	if (!atlas) Log::Error("CreateDepthTextureInfo: depth target has no atlas");
+	depth_atlas = atlas;
+	atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 	depthTargetInfo.clear_depth = 1.0f;
 	depthTargetInfo.clear_stencil = 0;
 	depthTargetInfo.load_op = load_op;
@@ -33,20 +38,6 @@ void RenderPassTexturesInfo::CreateDepthTextureInfo(SDL_GPULoadOp load_op, SDL_G
 	depthTargetInfo.cycle = false;
 	depthTargetInfo.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
 	depthTargetInfo.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-	depth_format = format;
-}
-
-void RenderPassTexturesInfo::SetColorTexture(TextureAtlas* atlas, uint32_t index)
-{
-	if (index < color_targets.size())
-		color_targets[index].atlas = atlas;
-	if (atlas) atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-}
-
-void RenderPassTexturesInfo::SetDepthTexture(TextureAtlas* atlas)
-{
-	depth_atlas = atlas;
-	if (atlas) atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 }
 
 void RenderPassStep::SetGlobalTextures(std::vector<TextureAtlas*> atlases)
@@ -58,10 +49,8 @@ void RenderPassStep::SetGlobalTextures(std::vector<TextureAtlas*> atlases)
 
 void RenderPassTexturesInfo::ResolveTargets()
 {
-	for (ColorTarget& target : color_targets) {
-		if (target.atlas)
-			target.info.texture = target.atlas->texture_binding.texture;
-	}
+	for (ColorTarget& target : color_targets)
+		target.info.texture = target.atlas->texture_binding.texture;
 
 	if (depth_atlas) depthTargetInfo.texture = depth_atlas->texture_binding.texture;
 }

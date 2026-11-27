@@ -28,7 +28,6 @@ namespace DefaultRenderPassNamespace
     // depth-таргет живут в одном месте, а не переоткрываются в каждом проходе.
     struct PassSystemState {
         TextureAtlas*        main_depth = nullptr;                                 // depth MAIN/TRANSPARENT/DEBUG (обычный атлас)
-        SDL_GPUTextureFormat main_depth_format = SDL_GPU_TEXTUREFORMAT_INVALID;    // единый формат depth набора
         TextureAtlas*        scene_hdr = nullptr;       // HDR-цвет сцены (location 0 MAIN_PASS), общий для MAIN/TRANSPARENT/DEBUG
         TextureAtlas*        scene_emission = nullptr;  // HDR-эмиссия (location 1 MAIN_PASS, MRT) — источник bloom
         TextureAtlas*        scene_ambient = nullptr;   // затеняемая AO доля цвета (location 2 MAIN_PASS, MRT)
@@ -117,7 +116,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
     TextureAtlas* shadow_temp = tm->CreateTextureAtlas("shadow_depth_single_temp", TexturePresets::GetCreateInfo(TexturePreset::TempDepth1024), shadow_sampler, ResourceTag::Default | ResourceTag::System);
 
     RenderPassTexturesInfo shadow_rptd{};
-    shadow_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, shadow_temp->format);
+    shadow_rptd.CreateDepthTextureInfo(shadow_temp, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
 
     auto shadowPass = pm->CreateRenderPass(
         SHADOW_PASS,
@@ -164,7 +163,6 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
         std::move(shadow_rptd),
         PassAnchor::ChainStart()
     );
-    shadowPass->renderPassTexsData.SetDepthTexture(shadow_temp);
     // Своя копия команд на каждую световую камеру: у каждой свой результат отсева.
     pm->CreateRegionCountInstruction(SHADOW_PASS,
         [ldm](uint8_t slot) { return ldm->AskNumLightCameras(slot); });
@@ -193,11 +191,10 @@ void DefaultRenderPassNamespace::_SetDefaultCommonResources(EngineContext* ctx, 
     // Depth — обычный TextureAtlas (как shadow-depth). Сэмплер точечный: глубину сэмплят программы
     // AO-прохода (восстановление view-позиции и веса блюра), а LINEAR смешал бы значения с разных
     // поверхностей в несуществующую точку. usage DEPTH_STENCIL_TARGET доложит декларация
-    // SetDepthTexture проходов, SAMPLER — декларации AO-программ, обе до бейка (в самом tci он 0 —
+    // CreateDepthTextureInfo проходов, SAMPLER — декларации AO-программ, обе до бейка (в самом tci он 0 —
     // CreateTextureAtlas его стрижёт).
     g_pass_system.main_depth = tm->CreateTextureAtlas("main_depth", depth_tci,
         tm->GetSampler(DefaultSamplersNames::SIMPLE_SAMPLER), ResourceTag::Default | ResourceTag::System);
-    g_pass_system.main_depth_format = depth_tci.format;
 
     // HDR-таргеты набора: сцена рендерится в линейный HDR (эмиссия/блики уходят за 1.0), на экран
     // выводится финальным present-проходом (blit). scene_emission — второй MRT-выход main-прохода,
@@ -313,10 +310,10 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
     // с фрагментом, у которого столько же SV_Target — раскладка в main_pass/pass_targets.hlsl).
     // CLEAR у ambient обязателен: пиксель, который никто не закрасил, обязан вычесть НОЛЬ.
     RenderPassTexturesInfo main_rptd{};
-    main_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.1f,0.1f,0.14f,1.0f }, g_pass_system.scene_hdr->format);
-    main_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.0f,0.0f,0.0f,0.0f }, g_pass_system.scene_emission->format);
-    main_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.0f,0.0f,0.0f,0.0f }, g_pass_system.scene_ambient->format);
-    main_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, g_pass_system.main_depth_format);
+    main_rptd.CreateColorTextureInfo(g_pass_system.scene_hdr, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.1f,0.1f,0.14f,1.0f });
+    main_rptd.CreateColorTextureInfo(g_pass_system.scene_emission, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.0f,0.0f,0.0f,0.0f });
+    main_rptd.CreateColorTextureInfo(g_pass_system.scene_ambient, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 0.0f,0.0f,0.0f,0.0f });
+    main_rptd.CreateDepthTextureInfo(g_pass_system.main_depth, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
 
     auto mainPass = pm->CreateRenderPass(
         MAIN_PASS,
@@ -335,13 +332,6 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
         shadow_depth_flat_array,                            // слот 0 (t0/s0) — тень
         GetDefaultEnvAtlas(ctx)                             // слот 1 (t1/s1) — env-кубмапа
     });
-    // Цвет привязан в setup (не per-frame): сцена рендерится в свои HDR-таргеты постоянно,
-    // свопчейн теперь получает только present-проход. Привязка — АТЛАСАМИ: их GPU-текстуры
-    // создаёт бейк и подменяет ресайз, резолв идёт на исполнении прохода.
-    mainPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
-    mainPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_emission, 1);
-    mainPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_ambient, 2);
-    mainPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
 
     main_pass_inited = true;
 }
@@ -361,19 +351,14 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
     // из MAIN_PASS (LOAD) — дебаг-шейдер тестит его (ReadsDepthOnly), поэтому рамки перекрываются
     // геометрией сцены. depth_write выключен → рамки не портят буфер.
     RenderPassTexturesInfo debug_rptd{};
-    debug_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 }, g_pass_system.scene_hdr->format);
+    debug_rptd.CreateColorTextureInfo(g_pass_system.scene_hdr, SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 });
     // STORE по той же причине, что у прозрачных: следом за этим проходом глубину сэмплит FROXEL_FOG_PASS.
-    debug_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, g_pass_system.main_depth_format);
+    debug_rptd.CreateDepthTextureInfo(g_pass_system.main_depth, SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE);
 
     auto debugPass = pm->CreateRenderPass(
         DEBUG_PASS,
         [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        // Резолв ДО гарда — иначе вечный пропуск (см. TRANSPARENT_PASS: таргеты привязаны
-        // атласами, texture заполняет только ResolveTargets). Старый комментарий про свопчейн
-        // протух: цвет — scene_hdr, привязан в setup.
-        rp.renderPassTexsData.ResolveTargets();
-        if (rp.renderPassTexsData.color_targets.empty() || !rp.renderPassTexsData.color_targets[0].info.texture) return;
         // Цвет рамок прокидываем как push_data_raw — его читает push_func дебаг-шейдера
         // (fragment slot 0). Другие программы к этому пассу не привязаны.
         pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
@@ -389,10 +374,6 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
         }));
         SetPassState(debugPass, DEBUG_COLLIDER_STATE, DebugColliderPassState{});
     }
-
-    // Цвет — общий HDR-таргет сцены (привязан в setup, не per-frame).
-    debugPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
-    debugPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
 }
 
 
@@ -407,32 +388,22 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx)
     }
 
     RenderPassTexturesInfo transparent_rptd{};
-    transparent_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 }, g_pass_system.scene_hdr->format);
+    transparent_rptd.CreateColorTextureInfo(g_pass_system.scene_hdr, SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 });
     // Глубину СОХРАНЯЕМ, хотя сам проход её больше не читает: после него по ней считает туман
     // (FROXEL_FOG_PASS). DONT_CARE делает содержимое неопределённым — драйвер вправе сбросить
     // метаданные тайлового сжатия, и следующий сэмпл вернёт мусор ПОБЛОЧНО (видно как квадраты
     // «есть эффект / нет»). См. WARNINGS.md.
-    transparent_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, g_pass_system.main_depth_format);
+    transparent_rptd.CreateDepthTextureInfo(g_pass_system.main_depth, SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE);
 
     auto transparentPass = pm->CreateRenderPass(
         TRANSPARENT_PASS,
         [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        // Резолв ДО гарда: colorTargetInfos[0].texture заполняется из атласа только в
-        // ResolveTargets (таргеты привязаны атласами, сырой хэндл на setup не пишется).
-        // Гард до резолва зациклился бы: texture == nullptr → return → тело (и резолв в нём)
-        // никогда не выполняются → проход пропускается ВЕЧНО. Повторный резолв в
-        // RenderPassStandardBody идемпотентен и дёшев.
-        rp.renderPassTexsData.ResolveTargets();
-        if (rp.renderPassTexsData.color_targets.empty() || !rp.renderPassTexsData.color_targets[0].info.texture) return;
         pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
     },
         std::move(transparent_rptd),
         PassAnchor::After(AO_PASS)
     );
-
-    transparentPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
-    transparentPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
 }
 
 void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
@@ -450,15 +421,13 @@ void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
     // живёт в СВОЁМ z-пространстве (перекрытие элементов решает их z, а не глубина сцены). После
     // main/transparent/debug глубина сцены больше не нужна (bloom — compute, present — blit).
     RenderPassTexturesInfo ui_rptd{};
-    ui_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 }, g_pass_system.scene_hdr->format);
-    ui_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE, g_pass_system.main_depth_format);
+    ui_rptd.CreateColorTextureInfo(g_pass_system.scene_hdr, SDL_GPU_LOADOP_LOAD, SDL_GPU_STOREOP_STORE, { 0,0,0,1 });
+    ui_rptd.CreateDepthTextureInfo(g_pass_system.main_depth, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE);
 
     auto uiPass = pm->CreateRenderPass(
         UI_PASS,
         [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        rp.renderPassTexsData.ResolveTargets();
-        if (rp.renderPassTexsData.color_targets.empty() || !rp.renderPassTexsData.color_targets[0].info.texture) return;
         pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
     },
         std::move(ui_rptd),
@@ -472,8 +441,6 @@ void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
     SetPassState(uiPass, UI_CAMERA_STATE, UICameraPassState{});
 
     uiPass->SetGlobalTextures({ tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS) });
-    uiPass->renderPassTexsData.SetColorTexture(g_pass_system.scene_hdr, 0);
-    uiPass->renderPassTexsData.SetDepthTexture(g_pass_system.main_depth);
 }
 
 void DefaultRenderPassNamespace::SetPresentPass(EngineContext* ctx)
@@ -635,8 +602,8 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
     TextureAtlas* shadow_moments_temp = tm->CreateTextureAtlas(SHADOW_MOMENTS_BLUR_TEMP, TexturePresets::GetCreateInfo(TexturePreset::TempShadowRG32_1024), vsm_sampler, ResourceTag::Default | ResourceTag::System);
 
     RenderPassTexturesInfo shadow_rptd{};
-    shadow_rptd.CreateDepthTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE, shadow_depth_tex->format);
-    shadow_rptd.CreateColorTextureInfo(SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 1.0, 1.0, 1.0, 1.0 }, shadow_moments_array->format);
+    shadow_rptd.CreateDepthTextureInfo(shadow_depth_tex, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE);
+    shadow_rptd.CreateColorTextureInfo(shadow_moments_array, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE, { 1.0, 1.0, 1.0, 1.0 });
 
     auto shadowPass = pm->CreateRenderPass(
         SHADOW_PASS,
@@ -665,8 +632,6 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
         std::move(shadow_rptd),
         PassAnchor::ChainStart()
     );
-    shadowPass->renderPassTexsData.SetColorTexture(shadow_moments_array);
-    shadowPass->renderPassTexsData.SetDepthTexture(shadow_depth_tex);
     SetPassState(shadowPass, ShadowPassState{});   // см. PCF-вариант
 
     shadow_pass_inited = true;
