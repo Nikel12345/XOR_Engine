@@ -193,7 +193,7 @@ private:
 		std::vector<ShaderDefine> defines;
 	};
 	std::optional<ShaderSource> LoadOrCompileSPIRV(const char* hlsl_path, SDL_ShaderCross_ShaderStage stage, const ShaderDefines& defines);
-	std::optional<ShaderSource> ReadSPIRV(const char* spv_path, std::vector<std::string>&& pushes);
+	std::optional<ShaderSource> ReadSPIRV(const char* spv_path, SDL_ShaderCross_ShaderStage stage, std::vector<std::string>&& pushes);
 
 	VertexShaderData* RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source, const GeometryPool* pool,
 	                                       const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags);
