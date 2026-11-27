@@ -25,7 +25,7 @@ struct MatSpLayout {
     std::shared_ptr<SDL_GPUGraphicsPipeline>  pipeline;
     std::shared_ptr<std::vector<uint8_t>>     params;
     std::vector<UVL_Block>                    uvl;
-    std::vector<SDL_GPUTextureSamplerBinding> texture_binding;
+    std::vector<TextureAtlas*>                slot_atlases;
     SlotWord                slot[MAX_SLOTS] = {};
     MatSpKey                res_key = 0;
     GpuResourceBatchKey     gpu_resource_key = 0;
@@ -151,7 +151,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     lay.pipeline = pm->GetGraphicsPipeline(sp, sm, pass_manager, true);
     if (binding.params && !binding.params->empty()) lay.params = binding.params;
     lay.uvl.reserve(sp.required_slots.size());
-    lay.texture_binding.reserve(sp.required_slots.size());
+    lay.slot_atlases.reserve(sp.required_slots.size());
 
     for (size_t s = 0; s < sp.required_slots.size(); ++s) {
         const TextureSlotRole role = sp.required_slots[s];
@@ -169,7 +169,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
 
         lay.uvl.push_back(def ? MakeUVL(def->texture_data) : UVL_Block{});
         block_handles.push_back(def);
-        lay.texture_binding.push_back(def ? def->atlas->texture_binding : SDL_GPUTextureSamplerBinding{});
+        lay.slot_atlases.push_back(def ? def->atlas : nullptr);
 
         uint32_t count = 1;
         uint32_t cell = 0;
@@ -236,9 +236,13 @@ TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint3
             resource_batch.fragmentStorageBuffers.push_back(bm->GetBufferData(id));
             if (!resource_batch.fragmentStorageBuffers.back()) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
         }
-        resource_batch.texture_binding = layout.texture_binding;
-        for (size_t s = 0; s < layout.texture_binding.size(); ++s)
-            if (!layout.texture_binding[s].texture) missing += std::format(" texture of slot {}", s);
+        resource_batch.slot_atlases = layout.slot_atlases;
+        for (size_t s = 0; s < layout.slot_atlases.size(); ++s) {
+            const TextureAtlas* atlas = layout.slot_atlases[s];
+            if (!atlas) { missing += std::format(" texture of slot {}", s); continue; }
+            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of atlas '{}' (slot {})", atlas->name, s);
+            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of atlas '{}' (slot {})", atlas->name, s);
+        }
 
         resource_batch.enabled = missing.empty();
         if (!resource_batch.enabled)
@@ -382,6 +386,20 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
 {
     const std::vector<RenderPassStep*>& passes = pass_manager->GetOrderedRenderPasses();
     pass_batches.assign(passes.size(), {});
+    for (size_t p = 0; p < passes.size(); ++p) {
+        PassBatches& pass = pass_batches[p];
+        pass.global_atlases = passes[p]->global_texture_bindings;
+        std::string missing;
+        for (size_t g = 0; g < pass.global_atlases.size(); ++g) {
+            const TextureAtlas* atlas = pass.global_atlases[g];
+            if (!atlas) { missing += std::format(" atlas of global texture {}", g); continue; }
+            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of global atlas '{}'", atlas->name);
+            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of global atlas '{}'", atlas->name);
+        }
+        pass.enabled = missing.empty();
+        if (!pass.enabled)
+            Log::Warn("Render pass '{}': pass batch is off, not found:{}", passes[p]->debug_name, missing);
+    }
 
     const RecipeRegistry& recipes = population.Recipes();
     const std::vector<uint32_t>& recipe_counts = population.RecipeCounts();
@@ -473,20 +491,11 @@ void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager*
     static const PassBatches no_batches{};
     for (size_t p = 0; p < passes.size(); ++p)
     {
-        const RenderPassStep* rp = passes[p];
         const PassBatches& pass = p < pass_batches.size() ? pass_batches[p] : no_batches;
 
         RenderSnap::PassBatchSnap pass_snap;
         pass_snap.shader_batches.reserve(pass.shader_batches.size());
-        pass_snap.global_texture_bindings.reserve(rp->global_texture_bindings.size());
-
-        for (TextureAtlas* atlas : rp->global_texture_bindings) {
-            if (!atlas || !atlas->texture_binding.texture) {
-                Log::Warn("BatchBuilder::BuildLayoutSnapshot missing GPU texture in pass global_texture_bindings");
-                continue;
-            }
-            pass_snap.global_texture_bindings.push_back(atlas->texture_binding);
-        }
+        pass_snap.global_atlases = pass.global_atlases;
 
         uint32_t pass_cmd_index = 0;
         for (const auto& [shader_key, shader_batch] : pass.shader_batches)
@@ -502,7 +511,7 @@ void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager*
                 RenderSnap::GpuResourceBatchSnap res_snap;
                 res_snap.vertexStorageBuffers = res_batch.vertexStorageBuffers;
                 res_snap.fragmentStorageBuffers = res_batch.fragmentStorageBuffers;
-                res_snap.texture_binding = res_batch.texture_binding;
+                res_snap.slot_atlases = res_batch.slot_atlases;
                 res_snap.texture_batches.reserve(res_batch.texture_batches.size());
 
                 for (const auto& [texture_key, texture_batch] : res_batch.texture_batches)
@@ -519,7 +528,7 @@ void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager*
                 }
                 if (res_batch.enabled) shader_snap.resource_batches.push_back(std::move(res_snap));
             }
-            if (shader_batch.enabled) pass_snap.shader_batches.push_back(std::move(shader_snap));
+            if (pass.enabled && shader_batch.enabled) pass_snap.shader_batches.push_back(std::move(shader_snap));
         }
         pass_snap.num_commands = pass_cmd_index;
         layout->passes.push_back(std::move(pass_snap));
@@ -581,8 +590,10 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
             if (!dispatch.ro_storage_textures.back()) missing += " ro atlas '" + tm->AtlasNameOf(id) + "'";
         }
         for (AtlasId id : sp->texture_sampler_ids) {
-            dispatch.texture_binding.push_back(tm->GetTextureAtlas(id));
-            if (!dispatch.texture_binding.back()) missing += " sampler atlas '" + tm->AtlasNameOf(id) + "'";
+            TextureAtlas* atlas = tm->GetTextureAtlas(id);
+            dispatch.texture_binding.push_back(atlas);
+            if (!atlas) missing += " sampler atlas '" + tm->AtlasNameOf(id) + "'";
+            else if (!atlas->texture_binding.sampler) missing += " sampler of atlas '" + tm->AtlasNameOf(id) + "'";
         }
         if (!missing.empty()) Log::Warn("Compute program '{}': dispatch is off, not found:{}", cell.name, missing);
 

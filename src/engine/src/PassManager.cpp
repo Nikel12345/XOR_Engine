@@ -1,6 +1,7 @@
 ﻿#include "PCH.h"
 #include "PassManager.h"
 #include "BufferManager.h"
+#include "TextureManager.h"
 #include "RenderSnapshot.h"
 
 PassManager::PassManager() {}
@@ -261,7 +262,7 @@ void PassManager::ExecutePrepassesSteps(SDL_GPUCommandBuffer* cb, uint8_t pass_f
 	}
 }
 
-void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassStep* render_pass_step, BufferManager* bm, uint32_t region_index, const void* push_data_raw)
+void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassStep* render_pass_step, BufferManager* bm, TextureManager* tm, uint32_t region_index, const void* push_data_raw)
 {
 	const PassRegions& stamped = AskRegions(render_frame);
 	uint32_t first_command = 0;
@@ -299,7 +300,7 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 		Log::Warn("PassManager::ExecutePassesSteps: Failed to begin render pass!");
 		return;
 	}
-	ExecuteRenderBatches(cb, rp, *render_pass_step, bm, additional_offset, push_data_raw);
+	ExecuteRenderBatches(cb, rp, *render_pass_step, bm, tm, additional_offset, push_data_raw);
 	SDL_EndGPURenderPass(rp);
 	
 }
@@ -420,7 +421,7 @@ PassManager::~PassManager()
 {
 }
 
-inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* rp, const RenderPassStep& render_pass_step, BufferManager* bm, uint32_t additional_offset, const void* push_data_raw)
+inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* rp, const RenderPassStep& render_pass_step, BufferManager* bm, TextureManager* tm, uint32_t additional_offset, const void* push_data_raw)
 {
 	if (!render_layout || render_pass_step.ordinal >= render_layout->passes.size()) return;
 	const RenderSnap::PassBatchSnap& pass_list = render_layout->passes[render_pass_step.ordinal];
@@ -431,14 +432,13 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 		return;
 	}
 
-	const std::vector<SDL_GPUTextureSamplerBinding>& global_samplers = pass_list.global_texture_bindings;
-	const uint32_t global_sampler_count = safe_u32(global_samplers.size());
+	const uint32_t global_sampler_count = safe_u32(pass_list.global_atlases.size());
 
 	int draw_calls = 0;
 	for (const RenderSnap::ShaderBatchSnap& shader_batch : pass_list.shader_batches)
 	{
 		SDL_BindGPUGraphicsPipeline(rp, shader_batch.pipeline.get());
-		SDL_BindGPUFragmentSamplers(rp, 0, global_samplers.data(), global_sampler_count);
+		tm->BindGPUFragmentSamplers(rp, 0, pass_list.global_atlases);
 
 		if (!bm->BindGPUVertexBuffers(rp, shader_batch.vertexBuffers)) {
 			Log::Warn("ExecuteRenderBatches: vertex stream bind failed - shader batch skipped");
@@ -456,9 +456,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 			if (!res_batch.fragmentStorageBuffers.empty()) {
 				bm->BindGPUFragmentStorageBuffers(rp, 0, res_batch.fragmentStorageBuffers, render_frame);
 			}
-			if (!res_batch.texture_binding.empty()) {
-				SDL_BindGPUFragmentSamplers(rp, global_sampler_count, res_batch.texture_binding.data(), safe_u32(res_batch.texture_binding.size()));
-			}
+			tm->BindGPUFragmentSamplers(rp, global_sampler_count, res_batch.slot_atlases);
 			for (const RenderSnap::TextureBatchSnap& texture_batch : res_batch.texture_batches) {
 				const PushInput push_in{ push_data_raw, &texture_batch };
 				for (const PushInstruction& pi : *texture_batch.push_instructions)

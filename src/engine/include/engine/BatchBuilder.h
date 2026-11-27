@@ -67,7 +67,7 @@ struct GpuResourceBatch {
     std::unordered_map<BatchKeys::TextureBatchKey, TextureBatch> texture_batches;
     std::vector<BufferData*> vertexStorageBuffers;
     std::vector<BufferData*> fragmentStorageBuffers;
-    std::vector<SDL_GPUTextureSamplerBinding> texture_binding;
+    std::vector<TextureAtlas*> slot_atlases;
     bool enabled = true;
 };
 
@@ -82,6 +82,8 @@ struct ShaderBatch {
 struct PassBatches {
     std::unordered_map<BatchKeys::ShaderBatchKey, ShaderBatch> shader_batches;
     std::vector<InstanceGroup> instance_groups;
+    std::vector<TextureAtlas*> global_atlases;
+    bool enabled = true;
 };
 
 class BatchBuilder {

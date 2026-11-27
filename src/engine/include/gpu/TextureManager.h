@@ -104,6 +104,8 @@ public:
 
 	SDL_GPUSampler* CreateSampler(const std::string& name, SDL_GPUSamplerCreateInfo sci);
 	SDL_GPUSampler* GetSampler(const std::string& name, bool no_log = false);
+
+	void BindGPUFragmentSamplers(SDL_GPURenderPass* rp, Uint32 first_slot, const std::vector<TextureAtlas*>& atlases) const;
 	
 	void DeleteTexture(SDL_GPUTexture* texture);
 

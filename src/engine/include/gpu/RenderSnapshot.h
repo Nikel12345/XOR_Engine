@@ -37,7 +37,7 @@ namespace RenderSnap {
     struct GpuResourceBatchSnap {
         std::vector<BufferData*> vertexStorageBuffers;
         std::vector<BufferData*> fragmentStorageBuffers;
-        std::vector<SDL_GPUTextureSamplerBinding> texture_binding;
+        std::vector<TextureAtlas*> slot_atlases;
         std::vector<TextureBatchSnap> texture_batches;
     };
 
@@ -50,7 +50,7 @@ namespace RenderSnap {
 
     struct PassBatchSnap {
         std::vector<ShaderBatchSnap> shader_batches;
-        std::vector<SDL_GPUTextureSamplerBinding> global_texture_bindings;
+        std::vector<TextureAtlas*> global_atlases;
         uint32_t num_commands = 0;
     };
 

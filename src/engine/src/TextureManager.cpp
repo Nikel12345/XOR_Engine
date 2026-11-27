@@ -593,6 +593,19 @@ SDL_GPUSampler* TextureManager::CreateSampler(const std::string& name, SDL_GPUSa
     return s;
 }
 
+void TextureManager::BindGPUFragmentSamplers(SDL_GPURenderPass* rp, Uint32 first_slot, const std::vector<TextureAtlas*>& atlases) const
+{
+    if (atlases.empty()) return;
+    std::vector<SDL_GPUTextureSamplerBinding> binds;
+    binds.reserve(atlases.size());
+    for (const TextureAtlas* atlas : atlases) {
+        if (!atlas->texture_binding.texture)
+            Log::Error("BindGPUFragmentSamplers: atlas '{}' has no GPU texture", atlas->name);
+        binds.push_back(atlas->texture_binding);
+    }
+    SDL_BindGPUFragmentSamplers(rp, first_slot, binds.data(), safe_u32(binds.size()));
+}
+
 SDL_GPUSampler* TextureManager::GetSampler(const std::string& name, bool no_log)
 {
     auto it = samplers_data.find(name);

@@ -81,7 +81,7 @@ namespace DefaultRenderPassNamespace
     // "cube": true в атлас "env_skybox") — грани заливаются в эту же GPU-текстуру, биндинг не
     // меняется. Сцена без env-записи оставляет куб незалитым (сэмпл не определён) — это её выбор.
     // Возвращаем АТЛАС, а не SDL_GPUTextureSamplerBinding: проход держит стабильные указатели,
-    // резолв в биндинги — на сборке батча (см. RenderPassStep::global_texture_bindings).
+    // резолв в биндинги — на бинде (TextureManager::BindGPUFragmentSamplers).
     static TextureAtlas* GetDefaultEnvAtlas(EngineContext* ctx)
     {
         if (!default_env_atlas) {
@@ -145,7 +145,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
             st->camera_index = camera_index;
             st->max_range = cam.max_range;         // spot/sphere: max distance, direct: per-cascade far
             st->is_ortho = cam.is_ortho;           // 1 → линейная осевая глубина (directional)
-            pm->RenderPassStandardBody(cb, &rp, bm, camera_index, st);
+            pm->RenderPassStandardBody(cb, &rp, bm, tm, camera_index, st);
 
             auto cp = SDL_BeginGPUCopyPass(cb);
             SDL_GPUTextureLocation src = {
@@ -304,6 +304,7 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
     }
     PassManager* pm = ctx->GetPassManager();
     BufferManager* bm = ctx->GetBufferManager();
+    TextureManager* tm = ctx->GetTextureManager();
 
     // Три color-таргета (MRT): location 0 — HDR-цвет сцены, 1 — эмиссия, 2 — затеняемая AO доля.
     // Форматы берём из созданных атласов (PipeManager строит пайплайн по этому массиву → согласовано
@@ -317,9 +318,9 @@ void DefaultRenderPassNamespace::SetDefaultMainRenderPass(EngineContext* ctx)
 
     auto mainPass = pm->CreateRenderPass(
         MAIN_PASS,
-        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm, tm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
+        pm->RenderPassStandardBody(cb, &rp, bm, tm, 0, rp.state.data());
     },
         std::move(main_rptd),
         PassAnchor::After(SHADOW_PASS)
@@ -340,6 +341,7 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
 {
     PassManager* pm = ctx->GetPassManager();
     BufferManager* bm = ctx->GetBufferManager();
+    TextureManager* tm = ctx->GetTextureManager();
 
     if (!main_pass_inited || !g_pass_system.common_inited) {
         Log::Warn("SetDebugColliderPass: MAIN_PASS / common resources must be initialized first.");
@@ -357,11 +359,11 @@ void DefaultRenderPassNamespace::SetDebugColliderPass(EngineContext* ctx)
 
     auto debugPass = pm->CreateRenderPass(
         DEBUG_PASS,
-        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm, tm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
         // Цвет рамок прокидываем как push_data_raw — его читает push_func дебаг-шейдера
         // (fragment slot 0). Другие программы к этому пассу не привязаны.
-        pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
+        pm->RenderPassStandardBody(cb, &rp, bm, tm, 0, rp.state.data());
     },
         std::move(debug_rptd),
         PassAnchor::After(TRANSPARENT_PASS)
@@ -381,6 +383,7 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx)
 {
     PassManager* pm = ctx->GetPassManager();
     BufferManager* bm = ctx->GetBufferManager();
+    TextureManager* tm = ctx->GetTextureManager();
 
     if (!main_pass_inited || !g_pass_system.common_inited) {
         Log::Warn("SetTransparentPass: MAIN_PASS / common resources must be initialized first.");
@@ -397,9 +400,9 @@ void DefaultRenderPassNamespace::SetTransparentPass(EngineContext* ctx)
 
     auto transparentPass = pm->CreateRenderPass(
         TRANSPARENT_PASS,
-        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm, tm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
+        pm->RenderPassStandardBody(cb, &rp, bm, tm, 0, rp.state.data());
     },
         std::move(transparent_rptd),
         PassAnchor::After(AO_PASS)
@@ -426,9 +429,9 @@ void DefaultRenderPassNamespace::SetUIPass(EngineContext* ctx)
 
     auto uiPass = pm->CreateRenderPass(
         UI_PASS,
-        [pm, bm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm, tm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
-        pm->RenderPassStandardBody(cb, &rp, bm, 0, rp.state.data());
+        pm->RenderPassStandardBody(cb, &rp, bm, tm, 0, rp.state.data());
     },
         std::move(ui_rptd),
         PassAnchor::After(BLOOM_PASS)
@@ -626,7 +629,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
         for (Uint32 camera_index = 0; camera_index < num_cams; ++camera_index) {
             st->camera_index = camera_index;
             rp.renderPassTexsData.SetColorTargetInfoLayer(camera_index, 0);
-            pm->RenderPassStandardBody(cb, &rp, bm, 0, st);
+            pm->RenderPassStandardBody(cb, &rp, bm, tm, 0, st);
         }
     },
         std::move(shadow_rptd),

@@ -67,7 +67,7 @@ public:
 	void FillRenderPasses();
 	void ExecutePassesSteps(SDL_GPUCommandBuffer* cb, uint8_t pass_frame);
 	void ExecutePrepassesSteps(SDL_GPUCommandBuffer* cb, uint8_t pass_frame);
-	void RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassStep* render_pass, BufferManager* bm, uint32_t region_index, const void* push_data_raw);
+	void RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassStep* render_pass, BufferManager* bm, TextureManager* tm, uint32_t region_index, const void* push_data_raw);
 	void ComputePassStandardBody(SDL_GPUCommandBuffer* cb, ComputePassStep* compute_pass, BufferManager* bm, const void* push_data_raw, const void* dispatch_data_raw, uint8_t pass_frame);
 	void BlitPassStandardBody(SDL_GPUCommandBuffer* cb, BlitPassStep& blit_pass);
 
@@ -107,7 +107,7 @@ private:
 	std::optional<std::list<FrameStep>::iterator> FrameInsertPosition(const PassAnchor& anchor, const std::string& name, const char* caller);
 	std::optional<std::list<ComputePassStep*>::iterator> PrepassInsertPosition(const PassAnchor& anchor, const std::string& name, const char* caller);
 
-	void ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* SDL_rp, const RenderPassStep& rp, BufferManager* bm, uint32_t additional_offset, const void* push_data_raw);
+	void ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* SDL_rp, const RenderPassStep& rp, BufferManager* bm, TextureManager* tm, uint32_t additional_offset, const void* push_data_raw);
 	RenderPassRegistry  render_steps;
 	ComputePassRegistry compute_steps;
 	BlitPassRegistry    blit_steps;
