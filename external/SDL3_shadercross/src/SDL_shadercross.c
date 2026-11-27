@@ -1990,6 +1990,35 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
     }
     Uint32 uniform_buffer_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_uniform_buffers); /* ENGINE-FORK */
 
+    /* ENGINE-FORK: a point topology needs the vertex shader to output PointSize. The resources
+     * above are the active ones and leave out a PointSize that is declared but never written;
+     * the full list keeps every built-in output of the entry point interface. */
+    spvc_resources declared_resources;
+    const spvc_reflected_builtin_resource *builtin_outputs;
+    size_t num_builtin_outputs = 0;
+    result = spvc_compiler_create_shader_resources(compiler, &declared_resources);
+    if (result < 0) {
+        SPVC_ERROR(spvc_compiler_create_shader_resources);
+        spvc_context_destroy(context);
+        return NULL;
+    }
+    result = spvc_resources_get_builtin_resource_list_for_type(
+        declared_resources,
+        SPVC_BUILTIN_RESOURCE_TYPE_STAGE_OUTPUT,
+        &builtin_outputs,
+        &num_builtin_outputs);
+    if (result < 0) {
+        SPVC_ERROR(spvc_resources_get_builtin_resource_list_for_type);
+        spvc_context_destroy(context);
+        return NULL;
+    }
+    bool declares_point_size = false;
+    for (size_t i = 0; i < num_builtin_outputs; i += 1) {
+        if (builtin_outputs[i].builtin == SpvBuiltInPointSize) {
+            declares_point_size = true;
+        }
+    }
+
     // Inputs (stage 1: count number of inputs, and name lengths)
     result = spvc_resources_get_resource_list_for_type(
         resources,
@@ -2067,6 +2096,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
     allocMetadata->resource_info.num_storage_buffers = num_storage_buffers;
     allocMetadata->resource_info.num_uniform_buffers = num_uniform_buffers;
     allocMetadata->uniform_buffer_binding_end = uniform_buffer_binding_end; /* ENGINE-FORK */
+    allocMetadata->declares_point_size = declares_point_size; /* ENGINE-FORK */
     allocMetadata->num_inputs = num_inputs;
     allocMetadata->num_outputs = num_outputs;
 

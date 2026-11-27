@@ -1,8 +1,9 @@
 # Fork changes
 
-This fork adds four small changes on top of upstream `1ff05bec`, one commit each. They exist so
+This fork adds five small changes on top of upstream `1ff05bec`, one commit each. They exist so
 that an engine can build shadercross from source inside its own CMake tree, compile SPIR-V for
-a Vulkan version newer than 1.0, and check the uniform buffer bindings of a shader.
+a Vulkan version newer than 1.0, check the uniform buffer bindings of a shader, and see whether a
+vertex shader declares its point size.
 
 ## SPIRV-Cross added by the parent project
 
@@ -47,3 +48,16 @@ The new field `uniform_buffer_binding_end` of `SDL_ShaderCross_GraphicsShaderMet
 `SDL_ShaderCross_ComputePipelineMetadata` is one past the highest binding among the counted
 uniform buffers. It equals `num_uniform_buffers` exactly when they occupy bindings 0..N-1. The
 fields are appended at the end of the structs; nothing else changes.
+
+## `declares_point_size` in the reflection metadata
+
+A pipeline with a point topology needs its vertex shader to output `PointSize`; without it the
+size of the points is undefined. The reflected outputs are only the ones with a location, so a
+built-in output such as `PointSize` was not visible to the caller.
+
+The new field `declares_point_size` of `SDL_ShaderCross_GraphicsShaderMetadata` is true when the
+entry point declares a `PointSize` built-in output, as `[[vk::builtin("PointSize")]] float size :
+PSIZE;` does in HLSL. It looks at the declaration, not at writes: it reads the full resource list
+of the shader, while the other fields count the resources the shader actually uses. DXC drops a
+`PointSize` output that is never written, so for HLSL compiled by DXC the field is true only when
+the shader writes it. The field is appended at the end of the struct; nothing else changes.

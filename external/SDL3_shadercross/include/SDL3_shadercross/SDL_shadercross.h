@@ -83,6 +83,7 @@ typedef struct SDL_ShaderCross_GraphicsShaderMetadata
     Uint32 num_outputs;                      /**< The number of outputs defined in the shader. */
     SDL_ShaderCross_IOVarMetadata *outputs;  /**< The outputs defined in the shader. */
     Uint32 uniform_buffer_binding_end;       /**< ENGINE-FORK: one past the highest binding of the uniform buffers counted in resource_info. Equals num_uniform_buffers when they occupy bindings 0..N-1 without a gap. */
+    bool declares_point_size;                /**< ENGINE-FORK: true when the entry point declares a PointSize built-in output, as [[vk::builtin("PointSize")]] does in HLSL. Declared, not necessarily written. */
 } SDL_ShaderCross_GraphicsShaderMetadata;
 
 typedef struct SDL_ShaderCross_ComputePipelineMetadata
