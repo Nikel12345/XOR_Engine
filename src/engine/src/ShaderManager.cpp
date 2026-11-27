@@ -526,7 +526,7 @@ ShaderManager::~ShaderManager()
 }
 
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsShadowCaster() {
-    depth_test = true;  depth_write = true;  stencil_test = false;
+    depth_test = true;  depth_write = true;
     color_blend = false;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;

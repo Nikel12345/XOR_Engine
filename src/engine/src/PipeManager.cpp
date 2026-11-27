@@ -19,8 +19,7 @@ size_t GraphicsPipelineKeyHash::operator()(const GraphicsPipelineKey& k) const
     mix(k.spd.primitive_type);
     mix(k.spd.depth_compare_op);
     mix((uint64_t{ k.spd.depth_test } << 0) | (uint64_t{ k.spd.depth_write } << 1)
-      | (uint64_t{ k.spd.stencil_test } << 2) | (uint64_t{ k.spd.color_blend } << 3)
-      | (uint64_t{ k.spd.rasterizer_bias.enable_depth_bias } << 4));
+      | (uint64_t{ k.spd.color_blend } << 2) | (uint64_t{ k.spd.rasterizer_bias.enable_depth_bias } << 3));
     for (SDL_GPUTextureFormat f : k.color_formats) mix(f);
     mix(k.depth_format);
     return h;
@@ -125,7 +124,6 @@ std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::CreateGraphicsPipeline(con
 
     pci.depth_stencil_state.enable_depth_test = spd.depth_test;
     pci.depth_stencil_state.enable_depth_write = spd.depth_write;
-    pci.depth_stencil_state.enable_stencil_test = spd.stencil_test;
     pci.depth_stencil_state.compare_op = spd.depth_compare_op;
 
     std::vector<SDL_GPUColorTargetDescription> ctds;

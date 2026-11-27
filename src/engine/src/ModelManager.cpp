@@ -518,7 +518,13 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
             name, mesh.vertices.size(), pool->VertexSize(), pool->Name(), mesh.indices.size());
         return nullptr;
     }
-    mesh.submeshes.push_back({ 0, 0, safe_u32(mesh.vertices.size() / pool->VertexSize()), safe_u32(mesh.indices.size()), 0 });
+    const uint32_t vertex_count = safe_u32(mesh.vertices.size() / pool->VertexSize());
+    const auto outside = std::ranges::find_if(mesh.indices, [vertex_count](Uint32 index) { return index >= vertex_count; });
+    if (outside != mesh.indices.end()) {
+        Log::Warn("Model '{}': generator made index {} for {} vertices - model NOT created.", name, *outside, vertex_count);
+        return nullptr;
+    }
+    mesh.submeshes.push_back({ 0, 0, vertex_count, safe_u32(mesh.indices.size()), 0 });
 
     auto model = std::make_unique<ModelData>();
     model->tags = tags;

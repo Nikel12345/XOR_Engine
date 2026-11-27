@@ -81,7 +81,6 @@ struct ShaderProgramDescription
     bool                      depth_test = true;
     bool                      depth_write = true;
     SDL_GPUCompareOp          depth_compare_op = SDL_GPU_COMPAREOP_LESS;
-    bool                      stencil_test = false;
     bool                      color_blend = false;
     SDL_GPUPrimitiveType primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 

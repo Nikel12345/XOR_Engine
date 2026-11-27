@@ -109,7 +109,6 @@ static void WriteSpd(yyjson_mut_doc* doc, yyjson_mut_val* obj, const ShaderProgr
 	yyjson_mut_obj_add_bool(doc, obj, "depth_test",     d.depth_test);
 	yyjson_mut_obj_add_bool(doc, obj, "depth_write",    d.depth_write);
 	yyjson_mut_obj_add_int (doc, obj, "depth_compare",  (int)d.depth_compare_op);
-	yyjson_mut_obj_add_bool(doc, obj, "stencil_test",   d.stencil_test);
 	yyjson_mut_obj_add_bool(doc, obj, "color_blend",    d.color_blend);
 	yyjson_mut_obj_add_bool(doc, obj, "bias_enable",    d.rasterizer_bias.enable_depth_bias);
 	yyjson_mut_obj_add_real(doc, obj, "bias_constant",  d.rasterizer_bias.depth_bias_constant_factor);
@@ -179,7 +178,6 @@ static ShaderProgramDescription ReadSpd(yyjson_val* obj) {
 	d.depth_test   = JsonBool(obj, "depth_test",   d.depth_test);
 	d.depth_write  = JsonBool(obj, "depth_write",  d.depth_write);
 	d.depth_compare_op = (SDL_GPUCompareOp)JsonInt(obj, "depth_compare", (int)d.depth_compare_op);
-	d.stencil_test = JsonBool(obj, "stencil_test", d.stencil_test);
 	d.color_blend  = JsonBool(obj, "color_blend",  d.color_blend);
 	d.rasterizer_bias.enable_depth_bias        = JsonBool(obj, "bias_enable",   false);
 	d.rasterizer_bias.depth_bias_constant_factor = (float)JsonReal(obj, "bias_constant", 0.0);
