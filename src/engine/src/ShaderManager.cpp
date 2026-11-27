@@ -233,6 +233,21 @@ namespace {
         Log::Warn("Program '{}': binds {} {}, SDL allows at most {}.", program, bound, resource, limit);
         return false;
     }
+
+    bool IsIntegerFormat(SDL_GPUTextureFormat format)
+    {
+        switch (format) {
+        case SDL_GPU_TEXTUREFORMAT_R8_UINT:  case SDL_GPU_TEXTUREFORMAT_R8G8_UINT:  case SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UINT:
+        case SDL_GPU_TEXTUREFORMAT_R16_UINT: case SDL_GPU_TEXTUREFORMAT_R16G16_UINT: case SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UINT:
+        case SDL_GPU_TEXTUREFORMAT_R32_UINT: case SDL_GPU_TEXTUREFORMAT_R32G32_UINT: case SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT:
+        case SDL_GPU_TEXTUREFORMAT_R8_INT:   case SDL_GPU_TEXTUREFORMAT_R8G8_INT:   case SDL_GPU_TEXTUREFORMAT_R8G8B8A8_INT:
+        case SDL_GPU_TEXTUREFORMAT_R16_INT:  case SDL_GPU_TEXTUREFORMAT_R16G16_INT:  case SDL_GPU_TEXTUREFORMAT_R16G16B16A16_INT:
+        case SDL_GPU_TEXTUREFORMAT_R32_INT:  case SDL_GPU_TEXTUREFORMAT_R32G32_INT:  case SDL_GPU_TEXTUREFORMAT_R32G32B32A32_INT:
+            return true;
+        default:
+            return false;
+        }
+    }
 }
 
 bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderProgram& sp,
@@ -254,6 +269,28 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
     if (!outputs_match) {
         Log::Warn("Program '{}': fragment shader writes {} targets, pass '{}' has {}.",
             sp_name, f.outputs.size(), pm->RenderPassNameOf(sp.render_pass_id), targets);
+        fits = false;
+    }
+
+    if (sp.spd.color_blend) {
+        for (const ColorTarget& target : pass->renderPassTexsData.color_targets) {
+            if (!IsIntegerFormat(target.atlas->format)) continue;
+            Log::Warn("Program '{}': blends, but target atlas '{}' of pass '{}' has an integer format, which cannot blend.",
+                sp_name, target.atlas->name, pm->RenderPassNameOf(sp.render_pass_id));
+            fits = false;
+        }
+    }
+
+    const RasterizerStateBiasParams& bias = sp.spd.rasterizer_bias;
+    if (!std::isfinite(bias.depth_bias_constant_factor) || !std::isfinite(bias.depth_bias_slope_factor)
+        || !std::isfinite(bias.depth_bias_clamp)) {
+        Log::Warn("Program '{}': depth bias is not a finite number.", sp_name);
+        fits = false;
+    }
+
+    if (sp.spd.primitive_type == SDL_GPU_PRIMITIVETYPE_POINTLIST && !v.declares_point_size) {
+        Log::Warn("Program '{}': draws points, but the vertex shader does not write PointSize ([[vk::builtin(\"PointSize\")]]).",
+            sp_name);
         fits = false;
     }
 
@@ -527,29 +564,34 @@ ShaderManager::~ShaderManager()
 
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsShadowCaster() {
     depth_test = true;  depth_write = true;
+    depth_clip = false;
     color_blend = false;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;
 }
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsOpaqueGeometry() {
     depth_test = true;  depth_write = true;
+    depth_clip = true;
     color_blend = false;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;
 }
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsTransparentGeometry() {
     depth_test = true;  depth_write = false;
+    depth_clip = true;
     color_blend = true;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;
 }
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsDepthPrepass() {
     depth_test = true;  depth_write = true;
+    depth_clip = true;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;
 }
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsFullscreenEffect() {
     depth_test = false; depth_write = false;
+    depth_clip = true;
     color_blend = false;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;
@@ -558,6 +600,7 @@ ShaderProgramDescription* ShaderProgramDescription::BehavesAsFullscreenEffect() 
 // пиксели ОТБРАСЫВАЮТСЯ в шейдере (clip) — иначе depth_write запечатал бы дыры.
 ShaderProgramDescription* ShaderProgramDescription::BehavesAsUIOverlay() {
     depth_test = true;  depth_write = true;
+    depth_clip = true;
     color_blend = true;
     cull_mode = SDL_GPU_CULLMODE_NONE;
     return this;

@@ -489,6 +489,7 @@ bool ShaderManager::ReflectGraphicsShader(const Uint8* spv, size_t spv_size, con
     out.resources = metadata->resource_info;
     out.inputs    = stage_vars(metadata->inputs, metadata->num_inputs);
     out.outputs   = stage_vars(metadata->outputs, metadata->num_outputs);
+    out.declares_point_size = metadata->declares_point_size;
     const bool blocks_in_row = UniformBlocksInRow(dbg_name ? dbg_name : "",
         metadata->resource_info.num_uniform_buffers, metadata->uniform_buffer_binding_end);
     SDL_free(metadata);

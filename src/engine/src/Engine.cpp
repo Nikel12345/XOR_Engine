@@ -40,6 +40,8 @@
 #include "DefaultCommandSet.h"
 #include "UI_ImGui.h"
 #include <bit>
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan_core.h>
 
 namespace {
 
@@ -233,8 +235,13 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 		return false;
 	}
 
+	// SDL включает depthBiasClamp только по запросу, а без неё ненулевой depth_bias_clamp у spd - ошибка валидации.
+	VkPhysicalDeviceFeatures vk10_features{};
+	vk10_features.depthBiasClamp = VK_TRUE;
+
 	SDL_GPUVulkanOptions vk_options{};
 	vk_options.vulkan_api_version = (cfg.vulkan_major << 22) | (cfg.vulkan_minor << 12);
+	vk_options.vulkan_10_physical_device_features = &vk10_features;
 
 	const SDL_PropertiesID dev_props = SDL_CreateProperties();
 	SDL_SetBooleanProperty(dev_props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);

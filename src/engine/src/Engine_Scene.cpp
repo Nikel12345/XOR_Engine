@@ -38,17 +38,29 @@ static const char* JsonStr(yyjson_val* obj, const char* key)
 	const char* s = yyjson_get_str(yyjson_obj_get(obj, key));
 	return s ? s : "";
 }
+static bool JsonNum(yyjson_val* v, double& out) {
+	if (yyjson_is_real(v)) { out = yyjson_get_real(v); return true; }
+	if (yyjson_is_sint(v)) { out = (double)yyjson_get_sint(v); return true; }
+	if (yyjson_is_uint(v)) { out = (double)yyjson_get_uint(v); return true; }
+	if (yyjson_is_bool(v)) { out = yyjson_get_bool(v) ? 1.0 : 0.0; return true; }
+	return false;
+}
 static bool JsonBool(yyjson_val* obj, const char* key, bool dflt) {
-	yyjson_val* v = yyjson_obj_get(obj, key);
-	return v ? yyjson_get_bool(v) : dflt;
+	double n = 0.0;
+	return JsonNum(yyjson_obj_get(obj, key), n) ? n != 0.0 : dflt;
 }
 static int JsonInt(yyjson_val* obj, const char* key, int dflt) {
-	yyjson_val* v = yyjson_obj_get(obj, key);
-	return v ? (int)yyjson_get_int(v) : dflt;
+	double n = 0.0;
+	if (!JsonNum(yyjson_obj_get(obj, key), n)) return dflt;
+	if (n != std::floor(n) || n < std::numeric_limits<int>::min() || n > std::numeric_limits<int>::max()) {
+		Log::Warn("Scene manifest: '{}' = {} is not an integer - {} used.", key, n, dflt);
+		return dflt;
+	}
+	return static_cast<int>(n);
 }
 static double JsonReal(yyjson_val* obj, const char* key, double dflt) {
-	yyjson_val* v = yyjson_obj_get(obj, key);
-	return v ? yyjson_get_real(v) : dflt;
+	double n = 0.0;
+	return JsonNum(yyjson_obj_get(obj, key), n) ? n : dflt;
 }
 
 static const char* RoleToStr(TextureSlotRole r) {
@@ -109,18 +121,12 @@ static void WriteSpd(yyjson_mut_doc* doc, yyjson_mut_val* obj, const ShaderProgr
 	yyjson_mut_obj_add_bool(doc, obj, "depth_test",     d.depth_test);
 	yyjson_mut_obj_add_bool(doc, obj, "depth_write",    d.depth_write);
 	yyjson_mut_obj_add_int (doc, obj, "depth_compare",  (int)d.depth_compare_op);
+	yyjson_mut_obj_add_bool(doc, obj, "depth_clip",     d.depth_clip);
 	yyjson_mut_obj_add_bool(doc, obj, "color_blend",    d.color_blend);
 	yyjson_mut_obj_add_bool(doc, obj, "bias_enable",    d.rasterizer_bias.enable_depth_bias);
 	yyjson_mut_obj_add_real(doc, obj, "bias_constant",  d.rasterizer_bias.depth_bias_constant_factor);
 	yyjson_mut_obj_add_real(doc, obj, "bias_slope",     d.rasterizer_bias.depth_bias_slope_factor);
 	yyjson_mut_obj_add_real(doc, obj, "bias_clamp",     d.rasterizer_bias.depth_bias_clamp);
-}
-static bool JsonNum(yyjson_val* v, double& out) {
-	if (yyjson_is_real(v)) { out = yyjson_get_real(v); return true; }
-	if (yyjson_is_sint(v)) { out = (double)yyjson_get_sint(v); return true; }
-	if (yyjson_is_uint(v)) { out = (double)yyjson_get_uint(v); return true; }
-	if (yyjson_is_bool(v)) { out = yyjson_get_bool(v) ? 1.0 : 0.0; return true; }
-	return false;
 }
 static void WriteMaterialParams(yyjson_mut_doc* doc, yyjson_mut_val* obj,
                                 const ParamsSpec& s, const std::vector<uint8_t>& blob)
@@ -178,6 +184,7 @@ static ShaderProgramDescription ReadSpd(yyjson_val* obj) {
 	d.depth_test   = JsonBool(obj, "depth_test",   d.depth_test);
 	d.depth_write  = JsonBool(obj, "depth_write",  d.depth_write);
 	d.depth_compare_op = (SDL_GPUCompareOp)JsonInt(obj, "depth_compare", (int)d.depth_compare_op);
+	d.depth_clip   = JsonBool(obj, "depth_clip",   d.depth_clip);
 	d.color_blend  = JsonBool(obj, "color_blend",  d.color_blend);
 	d.rasterizer_bias.enable_depth_bias        = JsonBool(obj, "bias_enable",   false);
 	d.rasterizer_bias.depth_bias_constant_factor = (float)JsonReal(obj, "bias_constant", 0.0);

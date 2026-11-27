@@ -19,7 +19,8 @@ size_t GraphicsPipelineKeyHash::operator()(const GraphicsPipelineKey& k) const
     mix(k.spd.primitive_type);
     mix(k.spd.depth_compare_op);
     mix((uint64_t{ k.spd.depth_test } << 0) | (uint64_t{ k.spd.depth_write } << 1)
-      | (uint64_t{ k.spd.color_blend } << 2) | (uint64_t{ k.spd.rasterizer_bias.enable_depth_bias } << 3));
+      | (uint64_t{ k.spd.color_blend } << 2) | (uint64_t{ k.spd.rasterizer_bias.enable_depth_bias } << 3)
+      | (uint64_t{ k.spd.depth_clip } << 4));
     for (SDL_GPUTextureFormat f : k.color_formats) mix(f);
     mix(k.depth_format);
     return h;
@@ -116,6 +117,7 @@ std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::CreateGraphicsPipeline(con
     pci.rasterizer_state.depth_bias_constant_factor = spd.rasterizer_bias.depth_bias_constant_factor;
     pci.rasterizer_state.depth_bias_slope_factor = spd.rasterizer_bias.depth_bias_slope_factor;
     pci.rasterizer_state.depth_bias_clamp = spd.rasterizer_bias.depth_bias_clamp;
+    pci.rasterizer_state.enable_depth_clip = spd.depth_clip;
 
     pci.vertex_input_state.num_vertex_buffers = safe_u32(key.vsd->vbs.size());
     pci.vertex_input_state.vertex_buffer_descriptions = key.vsd->vbs.data();

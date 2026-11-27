@@ -358,6 +358,7 @@ target_include_directories(Engine PRIVATE
     "${XOR_Engine_SOURCE_DIR}/external/SDL3_image/include"   # только TextureLoader.cpp
     "${XOR_Engine_SOURCE_DIR}/external/SDL3_ttf/include"     # только FontManager.cpp (растеризация глифов)
     "${XOR_Engine_SOURCE_DIR}/external/yoga"                 # только UI_Manager*.cpp и UI_Style.cpp (#include <yoga/...>)
+    "${XOR_Engine_SOURCE_DIR}/external/SDL3/src/video/khronos"  # только Engine.cpp (VkPhysicalDeviceFeatures для SDL_GPUVulkanOptions)
 )
 
 # Свой PCH: PCH.h + imgui.h (8 из 38 TU зовут ImGui). Отдельный он не ради скорости, а по

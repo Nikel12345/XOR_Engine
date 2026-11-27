@@ -33,6 +33,7 @@ namespace ShaderBase {
         SDL_ShaderCross_GraphicsShaderResourceInfo resources{};
         std::vector<StageVar> inputs;
         std::vector<StageVar> outputs;
+        bool declares_point_size = false;
     };
 }
 

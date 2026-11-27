@@ -1034,6 +1034,7 @@ namespace {
               if (ImGui::Combo("Primitive", &v, names, 5)) d.primitive_type = static_cast<SDL_GPUPrimitiveType>(v); }
             ImGui::Checkbox("Depth test",   &d.depth_test);
             ImGui::Checkbox("Depth write",  &d.depth_write);
+            ImGui::Checkbox("Depth clip",   &d.depth_clip);
             ImGui::Checkbox("Color blend",  &d.color_blend);
             ImGui::Checkbox("Depth bias", &d.rasterizer_bias.enable_depth_bias);
             if (d.rasterizer_bias.enable_depth_bias) {
