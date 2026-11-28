@@ -123,8 +123,8 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
         [pm, bm, tm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
         // Всё — из слепка камер рендеримого СЛОТА (LightDataModule). ECS отсюда не читается;
-        // camera_index совпадает с LIGHT_CAMERA_BUFFER слота: слепок и буфер камер обходят
-        // источники в одном порядке.
+        // camera_index совпадает с LIGHT_CAMERA_BUFFER слота: буфер камер заливается из того же
+        // штампа, что и слепок.
         const uint8_t slot = pm->RenderFrame();
         const std::vector<RenderSnap::ShadowCam>& cams = ldm->AskShadowCameras(slot);
 

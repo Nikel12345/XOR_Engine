@@ -22,11 +22,11 @@ public:
     static constexpr uint32_t SHADOW_LAYER_LIMIT = 8;
 
     LightDataModule();
-    uint32_t CalculateLightSize(ObjectManager* om, SceneData* scene);
-    void StoreLightData(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene);
     void StampShadowCameras(ObjectManager* om, SceneData* scene, uint8_t slot);
+    uint32_t CalculateLightSize(uint8_t slot) const;
+    void StoreLightData(BufferManager* bm, UploadTask* task, uint8_t slot) const;
     uint32_t CalculateLightCamerasSize(uint8_t slot) const;
-    void StoreLightCameras(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene);
+    void StoreLightCameras(BufferManager* bm, UploadTask* task, uint8_t slot) const;
 
     uint32_t AskNumLightCameras(uint8_t slot) const {
         return static_cast<uint32_t>(snapshots[slot].cams.size());
@@ -44,9 +44,8 @@ public:
     }
 
 private:
-    void FitShadowLayers(ObjectManager* om, SceneData* scene);
-
-    uint32_t total_size = 0;
     RenderSnap::LightCams snapshots[BUFFERING_LEVEL];
+    std::vector<LightLayout> light_layouts[BUFFERING_LEVEL];
+    std::vector<LightCamera> light_cameras[BUFFERING_LEVEL];
     std::string unfit_shadow_lights;
 };

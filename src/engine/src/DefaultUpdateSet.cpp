@@ -69,11 +69,10 @@ void DefaultUpdateSet::SetDefaultLightUpdater(EngineContext& ctx, LightDataModul
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
-    auto* om = ctx.GetObjectManager();
 
     bm->CreateUpdateInstruction(DEFAULT_LIGHT_BUFFER,
-        [om, ldm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { if (SceneData* scene = om->GetActiveScene()) ldm->StoreLightData(bm, &task, om, scene); },
-        [om, ldm]() -> uint32_t { SceneData* scene = om->GetActiveScene(); return scene ? ldm->CalculateLightSize(om, scene) : 0u; });
+        [ldm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { ldm->StoreLightData(bm, &task, bm->logic_index.load()); },
+        [ldm, bm]() -> uint32_t { return ldm->CalculateLightSize(bm->logic_index.load()); });
 }
 
 void DefaultUpdateSet::SetDefaultPositionIndexUpdater(EngineContext& ctx, PIB_DataModule* pib_dm)
@@ -98,10 +97,9 @@ void DefaultUpdateSet::SetDefaultLightCamerasUpdater(EngineContext& ctx, LightDa
     inited = true;
 
     auto* bm = ctx.GetBufferManager();
-    auto* om = ctx.GetObjectManager();
 
     bm->CreateUpdateInstruction(DEFAULT_LIGHT_CAMERA_BUFFER,
-        [om, ldm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { if (SceneData* scene = om->GetActiveScene()) ldm->StoreLightCameras(bm, &task, om, scene); },
+        [ldm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { ldm->StoreLightCameras(bm, &task, bm->logic_index.load()); },
         [ldm, bm]() -> uint32_t { return ldm->CalculateLightCamerasSize(bm->logic_index.load()); });
 }
 
