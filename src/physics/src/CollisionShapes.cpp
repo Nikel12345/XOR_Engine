@@ -5,14 +5,13 @@
 
 namespace Collision {
 
-// Базис = столбцы матрицы (row-major): col_k; трансляция = (w,d,h).
 void BuildWorldShapes(const Positions& P, std::size_t i,
 	const std::vector<Collider>& shapes, std::vector<WorldShape>& out)
 {
-	const glm::vec3 c0{ P.x[i], P.a[i], P.e[i] };
-	const glm::vec3 c1{ P.y[i], P.b[i], P.f[i] };
-	const glm::vec3 c2{ P.z[i], P.c[i], P.g[i] };
-	const glm::vec3 t { P.w[i], P.d[i], P.h[i] };
+	const glm::vec3 c0{ P.scale_x[i], P.rot_xy[i],  P.rot_xz[i] };
+	const glm::vec3 c1{ P.rot_yx[i],  P.scale_y[i], P.rot_yz[i] };
+	const glm::vec3 c2{ P.rot_zx[i],  P.rot_zy[i],  P.scale_z[i] };
+	const glm::vec3 t { P.x[i],       P.y[i],       P.z[i] };
 	const float l0 = glm::length(c0), l1 = glm::length(c1), l2 = glm::length(c2);
 	const glm::vec3 a0 = l0 > 1e-6f ? c0 / l0 : glm::vec3(1, 0, 0);
 	const glm::vec3 a1 = l1 > 1e-6f ? c1 / l1 : glm::vec3(0, 1, 0);

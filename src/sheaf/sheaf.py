@@ -9,7 +9,7 @@ C++-писатель на тех же строках и таблицах.
     w = sheaf.Writer()
     t = w.table(rows=2)
     c = t.component("Transform")
-    c.field("w", sheaf.F32, [1.5, -3.0])
+    c.field("x", sheaf.F32, [1.5, -3.0])
     t.component("Shadow")                               # тег: компонент без полей
     m = t.component("Renderable")
     m.field("mat_lod0", sheaf.STR, [["a", None], ["b"]], flags=sheaf.LIST | sheaf.NULLABLE)

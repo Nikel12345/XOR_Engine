@@ -53,35 +53,41 @@ struct VelocityProxy {
 struct Positions : SoAProxyAddable<Positions> {
     using soa_tag = void;
 
-    std::vector<float> x, y, z, w, a, b, c, d, e, f, g, h, i, j, k, l;
+    std::vector<float> scale_x, rot_xy, rot_xz, last_row_x,
+                       rot_yx, scale_y, rot_yz, last_row_y,
+                       rot_zx, rot_zy, scale_z, last_row_z,
+                       x, y, z, last_row_w;
     size_t size() const { return x.size(); }
-    auto columns() { return std::tie(x, y, z, w, a, b, c, d, e, f, g, h, i, j, k, l); }
+    auto columns() {
+        return std::tie(scale_x, rot_xy, rot_xz, last_row_x, rot_yx, scale_y, rot_yz, last_row_y,
+                        rot_zx, rot_zy, scale_z, last_row_z, x, y, z, last_row_w);
+    }
 
     void MoveByVelocities(const std::vector<float>& vx, const std::vector<float>& vy, const std::vector<float>& vz);
 
 };
 struct PositionProxy16 {
-    float x = 1, y = 0, z = 0, w = 0,
-        a = 0, b = 1, c = 0, d = 0,
-        e = 0, f = 0, g = 1, h = 0,
-        i = 0, j = 0, k = 0, l = 1;
+    float scale_x = 1, rot_xy = 0,  rot_xz = 0,  last_row_x = 0,
+          rot_yx = 0,  scale_y = 1, rot_yz = 0,  last_row_y = 0,
+          rot_zx = 0,  rot_zy = 0,  scale_z = 1, last_row_z = 0,
+          x = 0,       y = 0,       z = 0,       last_row_w = 1;
     using related_soa = Positions;
 
     template<class SoA>
     void emplace_to(SoA& soa) const {
-        soa.x.push_back(x);  soa.y.push_back(y);  soa.z.push_back(z);  soa.w.push_back(w);
-        soa.a.push_back(a);  soa.b.push_back(b);  soa.c.push_back(c);  soa.d.push_back(d);
-        soa.e.push_back(e);  soa.f.push_back(f);  soa.g.push_back(g);  soa.h.push_back(h);
-        soa.i.push_back(i);  soa.j.push_back(j);  soa.k.push_back(k);  soa.l.push_back(l);
+        soa.scale_x.push_back(scale_x); soa.rot_xy.push_back(rot_xy);   soa.rot_xz.push_back(rot_xz);   soa.last_row_x.push_back(last_row_x);
+        soa.rot_yx.push_back(rot_yx);   soa.scale_y.push_back(scale_y); soa.rot_yz.push_back(rot_yz);   soa.last_row_y.push_back(last_row_y);
+        soa.rot_zx.push_back(rot_zx);   soa.rot_zy.push_back(rot_zy);   soa.scale_z.push_back(scale_z); soa.last_row_z.push_back(last_row_z);
+        soa.x.push_back(x);             soa.y.push_back(y);             soa.z.push_back(z);             soa.last_row_w.push_back(last_row_w);
     }
 
 };
 
 struct Positions16 {
-    float x = 1, y = 0, z = 0, w = 0,
-        a = 0, b = 1, c = 0, d = 0,
-        e = 0, f = 0, g = 1, h = 0,
-        i = 0, j = 0, k = 0, l = 1;
+    float scale_x = 1, rot_xy = 0,  rot_xz = 0,  last_row_x = 0,
+          rot_yx = 0,  scale_y = 1, rot_yz = 0,  last_row_y = 0,
+          rot_zx = 0,  rot_zy = 0,  scale_z = 1, last_row_z = 0,
+          x = 0,       y = 0,       z = 0,       last_row_w = 1;
 };
 
 struct Parents : SoAProxyAddable<Parents> {
@@ -104,7 +110,6 @@ struct ParentProxy {
 // Иерархия: родитель сущности лежит здесь, а её матрица ОТНОСИТЕЛЬНО него — в LocalMatrices,
 // разложенных column-major как есть (m12..m14 — трансляция). Каждый кадр
 // TransformDataModule::UpdateLocalTransforms пишет Positions = матрица_родителя x эта.
-// У Positions раскладка ДРУГАЯ: буквы идут по строкам, поэтому трансляция там в w, d, h.
 struct ParentComponent {
     Entity parent;
 };

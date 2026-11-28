@@ -212,14 +212,15 @@ void RegisterBuiltinComponentSpecs()
     reg.Register({ .name = "Transform", .sig_type = typeid(Positions),
         .add_default = AddDefaultSoA<Positions, PositionProxy16>,
         .fields = {
-            FieldSpec::Num("x", F32, SOA_NUM(Positions, x)).Group(FieldGroup::Mat4), FieldSpec::Num("y", F32, SOA_NUM(Positions, y)),
-            FieldSpec::Num("z", F32, SOA_NUM(Positions, z)), FieldSpec::Num("w", F32, SOA_NUM(Positions, w)),
-            FieldSpec::Num("a", F32, SOA_NUM(Positions, a)), FieldSpec::Num("b", F32, SOA_NUM(Positions, b)),
-            FieldSpec::Num("c", F32, SOA_NUM(Positions, c)), FieldSpec::Num("d", F32, SOA_NUM(Positions, d)),
-            FieldSpec::Num("e", F32, SOA_NUM(Positions, e)), FieldSpec::Num("f", F32, SOA_NUM(Positions, f)),
-            FieldSpec::Num("g", F32, SOA_NUM(Positions, g)), FieldSpec::Num("h", F32, SOA_NUM(Positions, h)),
-            FieldSpec::Num("i", F32, SOA_NUM(Positions, i)), FieldSpec::Num("j", F32, SOA_NUM(Positions, j)),
-            FieldSpec::Num("k", F32, SOA_NUM(Positions, k)), FieldSpec::Num("l", F32, SOA_NUM(Positions, l)),
+            FieldSpec::Num("scale_x", F32, SOA_NUM(Positions, scale_x)).Group(FieldGroup::Mat4),
+            FieldSpec::Num("rot_xy", F32, SOA_NUM(Positions, rot_xy)), FieldSpec::Num("rot_xz", F32, SOA_NUM(Positions, rot_xz)),
+            FieldSpec::Num("last_row_x", F32, SOA_NUM(Positions, last_row_x)),
+            FieldSpec::Num("rot_yx", F32, SOA_NUM(Positions, rot_yx)), FieldSpec::Num("scale_y", F32, SOA_NUM(Positions, scale_y)),
+            FieldSpec::Num("rot_yz", F32, SOA_NUM(Positions, rot_yz)), FieldSpec::Num("last_row_y", F32, SOA_NUM(Positions, last_row_y)),
+            FieldSpec::Num("rot_zx", F32, SOA_NUM(Positions, rot_zx)), FieldSpec::Num("rot_zy", F32, SOA_NUM(Positions, rot_zy)),
+            FieldSpec::Num("scale_z", F32, SOA_NUM(Positions, scale_z)), FieldSpec::Num("last_row_z", F32, SOA_NUM(Positions, last_row_z)),
+            FieldSpec::Num("x", F32, SOA_NUM(Positions, x)), FieldSpec::Num("y", F32, SOA_NUM(Positions, y)),
+            FieldSpec::Num("z", F32, SOA_NUM(Positions, z)), FieldSpec::Num("last_row_w", F32, SOA_NUM(Positions, last_row_w)),
         } });
 
     reg.Register({ .name = "Shadow", .sig_type = typeid(ShadowComponent),

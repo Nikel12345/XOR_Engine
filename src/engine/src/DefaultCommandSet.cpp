@@ -71,10 +71,10 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 				Positions& P = el.container();
 				const size_t i = el.i();
 				const float* m = c.matrix;   // ImGuizmo даёт column-major: m[col*4 + row]
-				P.x[i] = m[0]; P.y[i] = m[4]; P.z[i] = m[8];  P.w[i] = m[12];
-				P.a[i] = m[1]; P.b[i] = m[5]; P.c[i] = m[9];  P.d[i] = m[13];
-				P.e[i] = m[2]; P.f[i] = m[6]; P.g[i] = m[10]; P.h[i] = m[14];
-				P.i[i] = m[3]; P.j[i] = m[7]; P.k[i] = m[11]; P.l[i] = m[15];
+				P.scale_x[i] = m[0];  P.rot_xy[i]  = m[1];  P.rot_xz[i]  = m[2];  P.last_row_x[i] = m[3];
+				P.rot_yx[i]  = m[4];  P.scale_y[i] = m[5];  P.rot_yz[i]  = m[6];  P.last_row_y[i] = m[7];
+				P.rot_zx[i]  = m[8];  P.rot_zy[i]  = m[9];  P.scale_z[i] = m[10]; P.last_row_z[i] = m[11];
+				P.x[i]       = m[12]; P.y[i]       = m[13]; P.z[i]       = m[14]; P.last_row_w[i] = m[15];
 			}
 		});
 

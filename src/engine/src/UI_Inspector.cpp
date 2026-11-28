@@ -236,10 +236,10 @@ namespace {
     glm::mat4 ReadPositionsMatrix(const Positions& P, size_t i)
     {
         glm::mat4 m;
-        m[0][0] = P.x[i]; m[1][0] = P.y[i]; m[2][0] = P.z[i]; m[3][0] = P.w[i];
-        m[0][1] = P.a[i]; m[1][1] = P.b[i]; m[2][1] = P.c[i]; m[3][1] = P.d[i];
-        m[0][2] = P.e[i]; m[1][2] = P.f[i]; m[2][2] = P.g[i]; m[3][2] = P.h[i];
-        m[0][3] = P.i[i]; m[1][3] = P.j[i]; m[2][3] = P.k[i]; m[3][3] = P.l[i];
+        m[0] = glm::vec4(P.scale_x[i], P.rot_xy[i],  P.rot_xz[i],  P.last_row_x[i]);
+        m[1] = glm::vec4(P.rot_yx[i],  P.scale_y[i], P.rot_yz[i],  P.last_row_y[i]);
+        m[2] = glm::vec4(P.rot_zx[i],  P.rot_zy[i],  P.scale_z[i], P.last_row_z[i]);
+        m[3] = glm::vec4(P.x[i],       P.y[i],       P.z[i],       P.last_row_w[i]);
         return m;
     }
 
@@ -1583,7 +1583,6 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
     const size_t i = el.i();
 
     glm::mat4 model = ReadPositionsMatrix(P, i);
-    const glm::mat4 model_before = model;
 
     ImGuiIO& io = ImGui::GetIO();
     ImGuizmo::SetOrthographic(false);
@@ -1595,9 +1594,6 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
                              g_gizmo_op, g_gizmo_mode,
                              glm::value_ptr(model)))
     {
-        if (g_gizmo_op == ImGuizmo::ROTATE)
-            model = model_before * glm::inverse(model) * model_before;
-
         SetTransformCmd payload{ selected };
         std::memcpy(payload.matrix, glm::value_ptr(model), sizeof(payload.matrix));
         cmd::Push<CommandId::SetTransform>(ctx->GetInputManager(), payload);

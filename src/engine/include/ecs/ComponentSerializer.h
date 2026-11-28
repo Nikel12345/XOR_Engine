@@ -14,8 +14,7 @@
 // у него задают в ГРАДУСАХ.
 enum class FieldKind : uint8_t { F32, U32, Bool, Str, AssetModel, Angle };
 
-// Сколько ПОДРЯД идущих полей рисуются одним виджетом; ставится на первое поле группы. Явно, а не
-// по именам колонок: у Transform x,y,z — это m00,m01,m02, а перенос лежит в w,d,h.
+// Сколько ПОДРЯД идущих полей рисуются одним виджетом; ставится на первое поле группы.
 enum class FieldGroup : uint8_t { None, Vec3, Color3, Mat4 };
 
 constexpr size_t FieldGroupSize(FieldGroup g)

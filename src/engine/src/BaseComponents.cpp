@@ -23,8 +23,8 @@ void Positions::MoveByVelocities(const std::vector<float>& vx, const std::vector
 		return;
     }
     for (size_t i = 0; i < count; ++i) {
-        w[i] += vx[i];
-        d[i] += vy[i];
-        h[i] += vz[i];
+        x[i] += vx[i];
+        y[i] += vy[i];
+        z[i] += vz[i];
     }
 }

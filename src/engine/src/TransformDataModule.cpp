@@ -18,21 +18,20 @@
     #include <immintrin.h>
 #endif
 
-// 16 float'ов GPU-матрицы, column-major: столбцы (x,y,z,i), (a,b,c,j), (e,f,g,k), (w,d,h,l).
 static void LoadPositionMatrix(const Positions& P, size_t i, float* m)
 {
-    m[0]  = P.x[i]; m[1]  = P.y[i]; m[2]  = P.z[i]; m[3]  = P.i[i];
-    m[4]  = P.a[i]; m[5]  = P.b[i]; m[6]  = P.c[i]; m[7]  = P.j[i];
-    m[8]  = P.e[i]; m[9]  = P.f[i]; m[10] = P.g[i]; m[11] = P.k[i];
-    m[12] = P.w[i]; m[13] = P.d[i]; m[14] = P.h[i]; m[15] = P.l[i];
+    m[0]  = P.scale_x[i]; m[1]  = P.rot_xy[i];  m[2]  = P.rot_xz[i];  m[3]  = P.last_row_x[i];
+    m[4]  = P.rot_yx[i];  m[5]  = P.scale_y[i]; m[6]  = P.rot_yz[i];  m[7]  = P.last_row_y[i];
+    m[8]  = P.rot_zx[i];  m[9]  = P.rot_zy[i];  m[10] = P.scale_z[i]; m[11] = P.last_row_z[i];
+    m[12] = P.x[i];       m[13] = P.y[i];       m[14] = P.z[i];       m[15] = P.last_row_w[i];
 }
 
 static void StorePositionMatrix(Positions& P, size_t i, const float* m)
 {
-    P.x[i] = m[0];  P.y[i] = m[1];  P.z[i] = m[2];  P.i[i] = m[3];
-    P.a[i] = m[4];  P.b[i] = m[5];  P.c[i] = m[6];  P.j[i] = m[7];
-    P.e[i] = m[8];  P.f[i] = m[9];  P.g[i] = m[10]; P.k[i] = m[11];
-    P.w[i] = m[12]; P.d[i] = m[13]; P.h[i] = m[14]; P.l[i] = m[15];
+    P.scale_x[i] = m[0];  P.rot_xy[i]  = m[1];  P.rot_xz[i]  = m[2];  P.last_row_x[i] = m[3];
+    P.rot_yx[i]  = m[4];  P.scale_y[i] = m[5];  P.rot_yz[i]  = m[6];  P.last_row_y[i] = m[7];
+    P.rot_zx[i]  = m[8];  P.rot_zy[i]  = m[9];  P.scale_z[i] = m[10]; P.last_row_z[i] = m[11];
+    P.x[i]       = m[12]; P.y[i]       = m[13]; P.z[i]       = m[14]; P.last_row_w[i] = m[15];
 }
 
 static void LoadLocalMatrix(const LocalMatrices& L, size_t i, float* m)
@@ -129,10 +128,10 @@ uint32_t TransformDataModule::CalculateTransformSize(ObjectManager* om, SceneDat
 
 static void GatherPositionStreams(const Positions& P, const float* src[16])
 {
-    src[0]  = P.x.data(); src[1]  = P.y.data(); src[2]  = P.z.data(); src[3]  = P.i.data();
-    src[4]  = P.a.data(); src[5]  = P.b.data(); src[6]  = P.c.data(); src[7]  = P.j.data();
-    src[8]  = P.e.data(); src[9]  = P.f.data(); src[10] = P.g.data(); src[11] = P.k.data();
-    src[12] = P.w.data(); src[13] = P.d.data(); src[14] = P.h.data(); src[15] = P.l.data();
+    src[0]  = P.scale_x.data(); src[1]  = P.rot_xy.data();  src[2]  = P.rot_xz.data();  src[3]  = P.last_row_x.data();
+    src[4]  = P.rot_yx.data();  src[5]  = P.scale_y.data(); src[6]  = P.rot_yz.data();  src[7]  = P.last_row_y.data();
+    src[8]  = P.rot_zx.data();  src[9]  = P.rot_zy.data();  src[10] = P.scale_z.data(); src[11] = P.last_row_z.data();
+    src[12] = P.x.data();       src[13] = P.y.data();       src[14] = P.z.data();       src[15] = P.last_row_w.data();
 }
 
 static void TransposeScalar(const float* const src[16], float* dst, size_t first, size_t last)

@@ -54,9 +54,9 @@ void LightDataModule::StoreLightData(BufferManager* bm, UploadTask* task, Object
             light.light_data.ResolveDistance();
 
 			LightLayout light_layout{};
-			light_layout.x = P.w[i];
-			light_layout.y = P.d[i];
-			light_layout.z = P.h[i];
+			light_layout.x = P.x[i];
+			light_layout.y = P.y[i];
+			light_layout.z = P.z[i];
 			light_layout.w = light.light_data.source_radius;
 			light_layout.dir_x = light.light_data.dir_x;
 			light_layout.dir_y = light.light_data.dir_y;
@@ -91,9 +91,9 @@ void LightDataModule::StoreLightData(BufferManager* bm, UploadTask* task, Object
             light.light_data.ResolveDistance();
 
 			LightLayout light_layout{};
-			light_layout.x = P.w[i];
-			light_layout.y = P.d[i];
-			light_layout.z = P.h[i];
+			light_layout.x = P.x[i];
+			light_layout.y = P.y[i];
+			light_layout.z = P.z[i];
 			light_layout.w = light.light_data.source_radius;
 			light_layout.dir_x = 0.0f;
 			light_layout.dir_y = 0.0f;
@@ -202,7 +202,7 @@ void LightDataModule::StampShadowCameras(ObjectManager* om, SceneData* scene, ui
 
 inline void StoreSpotLightCamera(BufferManager* bm, UploadTask* task, Positions& P, size_t i, SpotLightComponent::SpotLightData& light) {
 
-    glm::vec3 position = glm::vec3(P.w[i], P.d[i], P.h[i]);
+    glm::vec3 position = glm::vec3(P.x[i], P.y[i], P.z[i]);
 
     glm::vec3 dir = glm::normalize(glm::vec3(
         light.dir_x, light.dir_y, light.dir_z));
@@ -241,7 +241,7 @@ static const glm::vec3 cubeUps[6] = {
 
 
 inline void StoreSphereLightCameras(BufferManager* bm, UploadTask* task, Positions& P, size_t i, SphereLightComponent::SphereLightData& light) {
-	glm::vec3 position = glm::vec3(P.w[i], P.d[i], P.h[i]);
+	glm::vec3 position = glm::vec3(P.x[i], P.y[i], P.z[i]);
     glm::mat4 proj = glm::perspectiveZO(
 		glm::radians(91.0f), 1.0f, 0.05f, light.GetMaxDistance());
     for (int face = 0; face < 6; ++face)

@@ -12,10 +12,10 @@ static void WritePositions(ObjectManager* object_manager, SceneData* scene, Enti
     SoAElement<Positions> element = object_manager->GetComponent<Positions>(scene, entity);
     Positions& columns = element.container();
     const size_t row = element.i();
-    columns.x[row] = matrix.x;  columns.y[row] = matrix.y;  columns.z[row] = matrix.z;  columns.w[row] = matrix.w;
-    columns.a[row] = matrix.a;  columns.b[row] = matrix.b;  columns.c[row] = matrix.c;  columns.d[row] = matrix.d;
-    columns.e[row] = matrix.e;  columns.f[row] = matrix.f;  columns.g[row] = matrix.g;  columns.h[row] = matrix.h;
-    columns.i[row] = matrix.i;  columns.j[row] = matrix.j;  columns.k[row] = matrix.k;  columns.l[row] = matrix.l;
+    columns.scale_x[row] = matrix.scale_x; columns.rot_xy[row]  = matrix.rot_xy;  columns.rot_xz[row]  = matrix.rot_xz;  columns.last_row_x[row] = matrix.last_row_x;
+    columns.rot_yx[row]  = matrix.rot_yx;  columns.scale_y[row] = matrix.scale_y; columns.rot_yz[row]  = matrix.rot_yz;  columns.last_row_y[row] = matrix.last_row_y;
+    columns.rot_zx[row]  = matrix.rot_zx;  columns.rot_zy[row]  = matrix.rot_zy;  columns.scale_z[row] = matrix.scale_z; columns.last_row_z[row] = matrix.last_row_z;
+    columns.x[row]       = matrix.x;       columns.y[row]       = matrix.y;       columns.z[row]       = matrix.z;       columns.last_row_w[row] = matrix.last_row_w;
 }
 
 static UITextComponent MakeTextComponent(const UITextData& text, float width, float height)
@@ -42,10 +42,11 @@ static glm::mat4 NodeMatrix(const glm::mat4& local, float left, float top, float
 
 static PositionProxy16 PositionsOf(const glm::mat4& transform)
 {
-    return PositionProxy16{ transform[0][0], transform[0][1], transform[0][2], transform[3][0],
-                            transform[1][0], transform[1][1], transform[1][2], transform[3][1],
-                            transform[2][0], transform[2][1], transform[2][2], transform[3][2],
-                            transform[0][3], transform[1][3], transform[2][3], transform[3][3] };
+    return PositionProxy16{
+        .scale_x = transform[0][0], .rot_xy  = transform[0][1], .rot_xz  = transform[0][2], .last_row_x = transform[0][3],
+        .rot_yx  = transform[1][0], .scale_y = transform[1][1], .rot_yz  = transform[1][2], .last_row_y = transform[1][3],
+        .rot_zx  = transform[2][0], .rot_zy  = transform[2][1], .scale_z = transform[2][2], .last_row_z = transform[2][3],
+        .x       = transform[3][0], .y       = transform[3][1], .z       = transform[3][2], .last_row_w = transform[3][3] };
 }
 
 struct UIClipArea {
