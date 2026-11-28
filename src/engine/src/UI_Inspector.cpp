@@ -291,6 +291,8 @@ namespace {
             return;
         }
 
+        // row и find по таблицам сцены — на весь кадр, а удаление и рост сцены на sim их сдвигают
+        // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
         auto arch_it = scene->entity_to_archetype.find(e);
         auto idx_it  = scene->entity_to_index.find(e);
         if (arch_it == scene->entity_to_archetype.end() || idx_it == scene->entity_to_index.end()) return;
@@ -355,6 +357,8 @@ namespace {
         }
         std::sort(texNames.begin(), texNames.end());
 
+        // Ссылки в материал и программу живут весь блок, а sim перестраивает их посреди кадра
+        // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
         for (size_t si = 0; si < mat->shader_programs.size(); ++si) {
             SpBinding& binding = mat->shader_programs[si];
             const std::string spName = sm->ShaderProgramNameOf(binding.sp);

@@ -301,6 +301,8 @@ void DrawVariants(const EditTarget& t, MaterialSlot& part, const Material& mat, 
 void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
 {
     Renderable& rend = arch.get_array<Renderable>()->data;
+    // Ссылка в колонку архетипа на всю секцию: рост архетипа на sim переносит колонку
+    // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
     std::vector<MaterialSlot>& parts = rend.materials[row];
     ModelManager* mdm = t.ctx->GetModelManager();
 

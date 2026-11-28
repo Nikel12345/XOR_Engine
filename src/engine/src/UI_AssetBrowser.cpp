@@ -53,6 +53,8 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
             pv.uv1 = ImVec2(uv.u1, uv.v1);
             return pv;
         };
+        // Обходит материал вживую, пока команды материала перестраивают его на sim
+        // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
         auto material_preview = [&](const std::string& matName) -> TilePreview
         {
             TilePreview pv{};
@@ -99,6 +101,8 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                 step();
             }
 
+            // name — строка ячейки реестра: переименование и удаление ресурса на sim меняют её посреди
+            // плитки (WARNINGS.md, «Панель держит ссылку в живое состояние»).
             for_each_name([&](const std::string& name)
             {
                 bool selected = (g_sel.kind == kind && g_sel.name == name);

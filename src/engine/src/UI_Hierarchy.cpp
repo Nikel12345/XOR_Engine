@@ -230,6 +230,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
         struct EntRange { Archetype* arch; int base; };
         std::vector<EntRange> ranges;
         int total = 0;
+        // Новый архетип на sim вставляется посреди обхода (WARNINGS.md, «Панель держит ссылку в живое состояние»).
         for (auto& [sig, arch] : scene->archetypes) {
             if (!arch.get_array<Positions>() || !arch.get_array<Renderable>()) continue;
             if (arch.get_array<EditorHiddenComponent>()) continue;
