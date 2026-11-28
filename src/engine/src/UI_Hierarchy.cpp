@@ -177,12 +177,6 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
     ObjectManager* om = ctx->GetObjectManager();
     SceneData* scene = om->GetActiveScene();
 
-    if (!scene) {
-        ImGui::TextDisabled("No active scene");
-        ImGui::End();
-        return;
-    }
-
     if (ImGui::CollapsingHeader("Scenes", ImGuiTreeNodeFlags_DefaultOpen))
     {
         const SceneName active = om->GetActiveSceneName();
@@ -201,7 +195,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             ImGui::PopID();
         }
 
-        if (std::find(g_scene_dirs.begin(), g_scene_dirs.end(), active) == g_scene_dirs.end()) {
+        if (!active.empty() && std::find(g_scene_dirs.begin(), g_scene_dirs.end(), active) == g_scene_dirs.end()) {
             ImGui::PushID(active.c_str());
             if (ImGui::SmallButton("Save")) {
                 cmd::Push<CommandId::SaveScene>(im, active, kScenesRoot);
@@ -211,6 +205,12 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             ImGui::Selectable(active.c_str(), true);
             ImGui::PopID();
         }
+    }
+
+    if (!scene) {
+        ImGui::TextDisabled("No active scene");
+        ImGui::End();
+        return;
     }
 
     if (ImGui::CollapsingHeader("Entities", ImGuiTreeNodeFlags_DefaultOpen))
