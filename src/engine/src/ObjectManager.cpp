@@ -73,18 +73,20 @@ void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
     scene->entity_to_index.erase(e);
     scene->entity_to_archetype.erase(e);
 
+    if (scene->is_active) ++entity_revision;
+}
+
+void ObjectManager::ClearScene(SceneData* scene)
+{
+    scene->clear();
     ++entity_revision;
 }
 
-void ObjectManager::SetSceneState(const SceneName& scene_name, bool is_active)
+void ObjectManager::ClearScenes()
 {
-    auto scene = (*this)[scene_name];
-    if (scene) {
-        scene->is_active = is_active;
-    }
-    else {
-        Log::Warn("Scene '{}' not found!", scene_name);
-	}
+    for (auto& [name, scene] : scenes_data) scene->clear();
+    if (SceneData* active = GetActiveScene()) active->is_active = false;
+    ++entity_revision;
 }
 
 void ObjectManager::SetActiveScene(const SceneName& scene_name)
@@ -312,8 +314,7 @@ std::expected<std::vector<Entity>, std::string> ObjectManager::LoadScene(const S
     }
     if (!read) {
         // Таблицы до ошибки уже залиты: наполовину загруженной сцена не остаётся.
-        scene->clear();
-        ++entity_revision;
+        ClearScene(scene);
         return std::unexpected("scene.sheaf: " + read.error() + " - scene cleared");
     }
     const double pass1_ms = Prof::MsSince(t_pass1);
@@ -369,6 +370,7 @@ Entity ObjectManager::CreateEntityFromSpecs(SceneData* scene, const std::vector<
 
     for (const ComponentSpec* s : specs) s->LoadDefaults(arch, 1);
 
+    if (scene->is_active) ++entity_revision;
     return e;
 }
 

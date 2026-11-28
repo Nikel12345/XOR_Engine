@@ -17,8 +17,9 @@
 
 using namespace ui;
 
-// Черновик формы — НАСТОЯЩАЯ энтити в сцене "staging": она никогда не активна, дата-модули и
-// батчи её не видят, поэтому UI-поток правит её монопольно. Create уходит командой в sim.
+// Черновик формы — НАСТОЯЩАЯ энтити в собственной сцене формы, которой нет в ObjectManager: её не
+// видят ни дата-модули с батчами, ни снос сцен в LoadScene, поэтому UI-поток правит её монопольно.
+// Create уходит командой в sim.
 namespace {
     constexpr Entity kNoEntity = static_cast<Entity>(-1);
 
@@ -36,8 +37,9 @@ namespace {
         g_scene_dirs_time = ImGui::GetTime();
     }
 
-    bool   g_ce_open   = false;
-    Entity g_ce_entity = kNoEntity;
+    bool      g_ce_open   = false;
+    SceneData g_ce_scene;
+    Entity    g_ce_entity = kNoEntity;
     std::set<std::string> g_ce_checked;
 
     constexpr int kEntWindow = 10;
@@ -87,8 +89,7 @@ namespace {
 
     void DrawCreateEntityForm(EngineContext* ctx, ObjectManager* om)
     {
-        SceneData* stg = om->GetScene("staging");
-        if (!stg) return;
+        SceneData* stg = &g_ce_scene;
 
         ImGui::BeginChild("create_entity_form", ImVec2(0, 0),
                           ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_Borders);
@@ -219,7 +220,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             if (g_ce_open) {
                 if (g_ce_checked.empty())
                     g_ce_checked = { "Transform", "Renderable" };
-                if (g_ce_entity == kNoEntity) RebuildStaging(om, om->GetScene("staging"));
+                if (g_ce_entity == kNoEntity) RebuildStaging(om, &g_ce_scene);
             }
         }
         if (g_ce_open) DrawCreateEntityForm(ctx, om);

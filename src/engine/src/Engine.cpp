@@ -333,7 +333,6 @@ Engine::Engine(const EngineConfig& cfg)
 	RegisterBuiltinComponentSpecs();
 	RegisterResourceComponentSpecs(material_manager, model_manager);
 	RegisterBuiltinMaterialParamsSpecs();
-	object_manager->CreateScene("staging");
 
 	thread_controller->SetPrepareCallback([this](uint8_t slot){this->PrepareFunc(slot);});
 	thread_controller->SetUploadCallback([this](uint8_t slot) {this->UploadFunc(slot); });

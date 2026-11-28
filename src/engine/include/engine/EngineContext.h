@@ -110,7 +110,6 @@ public:
 	void DeleteEntity(const SceneName& scene_name, Entity e);
 	// Строка трансформа остаётся на месте, индексы соседей не сдвигаются.
 	void HideEntity(const SceneName& scene_name, Entity e, bool visible);
-	void SetActiveScene(const SceneName& name);
 
 	void SaveScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot);
 	void LoadScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot);
@@ -118,8 +117,6 @@ public:
 	void SaveUI();
 	void ExecuteSceneGenerators();
 	void ExecuteSceneDestructors();
-	// Сущности сносятся у названной сцены.
-	void ClearScene(const SceneName& scene_name);
 
 	void RegisterSceneGenerator(const SceneName& scene_name, SceneGenerator generator);
 	void RegisterSceneDestructor(const SceneName& scene_name, SceneDestructor destructor);

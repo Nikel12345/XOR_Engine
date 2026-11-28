@@ -59,7 +59,7 @@ Entity ObjectManager::CreateEntity(const std::string& scene_name, Components&&..
     if (has_parent)
         scene->children[parent_id].push_back(e);
 
-	++entity_revision;
+	if (scene->is_active) ++entity_revision;
 
     return e;
 }

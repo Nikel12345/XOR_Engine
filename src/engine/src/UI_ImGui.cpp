@@ -73,6 +73,11 @@ void UI_ImGui::SetSelectedEntities(const std::vector<uint32_t>& entities)
     g_sel.kind   = SelKind::Entity;
 }
 
+void UI_ImGui::ClearSelection()
+{
+    ui::g_sel = ui::Selection{};
+}
+
 bool UI_ImGui::WantCaptureMouse()    { return ImGui::GetIO().WantCaptureMouse; }
 bool UI_ImGui::WantCaptureKeyboard() { return ImGui::GetIO().WantCaptureKeyboard; }
 bool UI_ImGui::WantTextInput()       { return ImGui::GetIO().WantTextInput; }

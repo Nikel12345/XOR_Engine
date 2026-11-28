@@ -141,6 +141,10 @@ public:
     ~Engine();
 
 private:
+    // Шаг LoadScene: сносит всё загруженное — ресурсы без CodeOwned, сущности всех сцен, активность
+    // сцены, дерево UI с ui_path и выделение редактора.
+    void ClearScenes();
+
     void UpdateTextInput();
 
     bool InitPlatform(const EngineConfig& cfg);

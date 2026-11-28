@@ -84,8 +84,10 @@ void TransformDataModule::UpdateLocalTransforms(ObjectManager* om, SceneData* sc
         links_revision_ = rev;
         local_links_.clear();
         om->ForEach<Positions, ParentComponent, LocalMatrices>(scene,
-            [&](SoAElement<Positions> pos_el, ParentComponent& parentComp, SoAElement<LocalMatrices> local_el)
+            [&](Entity e, SoAElement<Positions> pos_el, ParentComponent& parentComp, SoAElement<LocalMatrices> local_el)
         {
+            // Ссылка на себя — метка «без родителя» из загрузки сцены; звеном она дала бы P = P x L каждый кадр.
+            if (parentComp.parent == e) return;
             auto arch_it = scene->entity_to_archetype.find(parentComp.parent);
             if (arch_it == scene->entity_to_archetype.end() || !arch_it->second) return;
             auto* parentPosArr = arch_it->second->get_array<Positions>();

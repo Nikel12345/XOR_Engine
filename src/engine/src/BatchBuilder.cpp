@@ -349,7 +349,8 @@ void BatchBuilder::UpdateRenderBatches(PipeManager* pm, PassManager* pass_manage
     TextureManager* tm, ShaderManager* sm, BufferManager* bm,
     ModelManager* mdm, MaterialManager* mtm, DrawPopulation* population, SceneData* scene)
 {
-    if (!scene || !population) return;
+    // Без сцены дерево собирается пустым: выход здесь оставил бы рисоваться дерево снесённой сцены.
+    if (!population) return;
 
     const bool resources_changed = dirty_batches.exchange(false);
     const bool population_changed = population->TakeChanged(om);

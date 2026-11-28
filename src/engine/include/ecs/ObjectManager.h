@@ -88,11 +88,12 @@ public:
     std::expected<std::vector<Entity>, std::string> LoadScene(const SceneName& scene_name, std::span<const uint8_t> bytes);
 
     // Сущность по набору спецификаций, известному только в рантайме (форма создания в UI): тот же
-    // путь, что проход 1 LoadScene, с дефолтным рядом каждого компонента. EntityRevision НЕ
-    // двигает — это решает вызывающий: черновику формы, живущему в своей сцене, ревизия не нужна.
+    // путь, что проход 1 LoadScene, с дефолтным рядом каждого компонента.
     Entity CreateEntityFromSpecs(SceneData* scene, const std::vector<const ComponentSpec*>& specs);
 
-	void SetSceneState(const SceneName& scene_name, bool is_active);
+    void ClearScene(SceneData* scene);
+    // И гасит активную: снесённая сцена активной не остаётся, следующую включает SetActiveScene.
+    void ClearScenes();
     void SetActiveScene(const SceneName& scene_name);
     SceneData* GetActiveScene();
     SceneName GetActiveSceneName();
@@ -102,9 +103,11 @@ public:
     void DeleteEntity(SceneData* scene, Entity e);
 
 
-    // Монотонная ревизия СОСТАВА сущностей и их геометрических ссылок: ++ на создание/удаление,
-    // загрузку, смену активной сцены и смену модели. Не флаг: её сравнивают со своей копией
-    // сколько угодно потребителей и послотно, никто её не «потребляет».
+    // Монотонная ревизия СОСТАВА сущностей и их геометрических ссылок: ++ на создание/удаление в
+    // активной сцене, загрузку, очистку сцены, смену активной сцены и смену модели. Правку
+    // неактивной сцены она не видит — её покажет включение сцены; читатель, идущий по неактивной
+    // сцене, по ревизии изменений не заметит. Не флаг: её сравнивают со своей копией сколько угодно
+    // потребителей и послотно, никто её не «потребляет».
     uint64_t EntityRevision() const { return entity_revision; }
     // Для правки СОДЕРЖИМОГО, меняющей геометрию сущности без структурного изменения — сейчас
     // это только смена модели (EngineContext::ChangeModel).

@@ -208,6 +208,25 @@ void DefaultCommandSet::SetMaterialCommands(InputManager& im)
 			}
 		});
 
+	cmd::Register<CommandId::SetMaterialParamsType>(im,
+		[](EngineContext* ctx, const MaterialParamsTypeCmd& c)
+		{
+			Material* m = ctx->GetMaterialManager()->GetMaterial(c.material);
+			if (!m) return;
+			const ShaderProgramId sp_id = ctx->GetShaderManager()->ShaderProgramIdOf(c.shader);
+			for (SpBinding& b : m->shader_programs) if (b.sp == sp_id) {
+				if (c.params_type.empty()) ClearMaterialParams(&b);
+				else if (const ParamsSpec* s = ParamsSpecRegistry::Materials().ByName(c.params_type)) ApplyMaterialParamsSpec(&b, *s);
+				else {
+					Log::Warn("SetMaterialParamsType: params type '{}' is not registered, material '{}' shader '{}' unchanged",
+						c.params_type, c.material, c.shader);
+					return;
+				}
+				ctx->GetBatchBuilder()->SetDirtyBatches(true);
+				return;
+			}
+		});
+
 	// Потолок MAX_UVL_BLOCKS не здесь: он на пару (материал, sp), и считает его BatchBuilder.
 	cmd::Register<CommandId::AddMaterialTextureVariant>(im,
 		[](EngineContext* ctx, const MaterialVariantCmd& c)

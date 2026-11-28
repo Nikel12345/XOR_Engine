@@ -19,6 +19,7 @@ enum class CommandId : uint32_t {
     CreateMaterial,
     AddMaterialShader,
     RemoveMaterialShader,
+    SetMaterialParamsType,
     AddMaterialTextureVariant,
     RemoveMaterialTextureVariant,
     SetEntityTextureVariant,

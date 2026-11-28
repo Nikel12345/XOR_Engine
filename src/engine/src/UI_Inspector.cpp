@@ -453,16 +453,12 @@ namespace {
             const bool unknown_type = !binding.params_type.empty() && !cur;
             if (ImGui::BeginCombo("Params", cur ? cur->name.c_str()
                                                 : (unknown_type ? binding.params_type.c_str() : "(none)"))) {
-                if (ImGui::Selectable("(none)", binding.params_type.empty()) && !binding.params_type.empty()) {
-                    ClearMaterialParams(&binding);
-                    ctx->GetBatchBuilder()->SetDirtyBatches(true);
-                }
+                if (ImGui::Selectable("(none)", binding.params_type.empty()) && !binding.params_type.empty())
+                    cmd::Push<CommandId::SetMaterialParamsType>(im, matName, spName, std::string{});
                 for (const ParamsSpec& s : specs) {
                     const bool is_cur = (&s == cur);
-                    if (ImGui::Selectable(s.name.c_str(), is_cur) && !is_cur) {
-                        ApplyMaterialParamsSpec(&binding, s);
-                        ctx->GetBatchBuilder()->SetDirtyBatches(true);
-                    }
+                    if (ImGui::Selectable(s.name.c_str(), is_cur) && !is_cur)
+                        cmd::Push<CommandId::SetMaterialParamsType>(im, matName, spName, s.name);
                     if (is_cur) ImGui::SetItemDefaultFocus();
                 }
                 ImGui::EndCombo();

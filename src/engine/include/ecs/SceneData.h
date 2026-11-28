@@ -23,6 +23,10 @@ struct SceneData {
     std::vector<SceneGenerator>  generators;
     std::vector<SceneDestructor> destructors;
 
+private:
+    friend class ObjectManager;
+    // Только через ObjectManager::ClearScene/ClearScenes: очистка без подъёма EntityRevision оставляет кэшам
+    // (TransformDataModule::local_links_) указатели в снесённые архетипы.
     void clear() {
         archetypes.clear();
         entity_to_archetype.clear();

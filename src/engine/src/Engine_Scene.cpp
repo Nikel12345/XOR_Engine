@@ -15,6 +15,7 @@
 #include "BatchBuilder.h"
 #include "EngineContext.h"
 #include "UI_Manager.h"
+#include "UI_ImGui.h"
 #include <fstream>
 #include <filesystem>
 #include "yyjson.h"
@@ -690,13 +691,28 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 	Log::Info("LoadScene: {}/{} materials from manifest", n, entries.size());
 }
 
+void Engine::ClearScenes()
+{
+	const size_t mat = material_manager->ClearSceneMaterials();
+	const size_t shd = shader_manager->ClearSceneShaders();
+	const size_t mdl = model_manager->ClearSceneModels();
+	const size_t tex = texture_manager->ClearSceneTextures();
+	Log::Info("ClearScenes: wiped {} materials, {} shader records, {} models, {} textures", mat, shd, mdl, tex);
+
+	object_manager->ClearScenes();
+	if (ui_manager) ui_manager->Reset();
+	ui_path.clear();
+	UI_ImGui::ClearSelection();
+	batch_builder->SetDirtyBatches(true);
+}
+
 void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_root)
 {
 	std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
 
 	const std::string dir = scenes_root + "/" + scene_name;
 
-	double read_ms = 0, wipe_ms = 0, tex_ms = 0, mdl_ms = 0, shd_ms = 0, mat_ms = 0, clear_ms = 0, ecs_ms = 0;
+	double read_ms = 0, wipe_ms = 0, tex_ms = 0, mdl_ms = 0, shd_ms = 0, mat_ms = 0, ecs_ms = 0;
 
 	std::vector<uint8_t> bytes;
 	{
@@ -715,7 +731,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 
 	engine_context->ExecuteSceneDestructors();
 
-	{ PhaseTimer t(wipe_ms); engine_context->ClearScene(scene_name); }
+	{ PhaseTimer t(wipe_ms); ClearScenes(); }
 
 	{ PhaseTimer t(tex_ms); LoadTextures (dir, texture_manager, engine_context); }
 	{ PhaseTimer t(mdl_ms); LoadModels   (dir, model_manager); }
@@ -725,17 +741,11 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 	size_t loaded_count = 0;
 	{
 		{
-			PhaseTimer t(clear_ms);
-			if (SceneData* prev_active = object_manager->GetActiveScene())
-				prev_active->clear();
-		}
-
-		{
 			PhaseTimer t(ecs_ms);
 			const auto loaded = object_manager->LoadScene(scene_name, bytes);
 			if (!loaded) {
 				Log::Warn("LoadScene: {}", loaded.error());
-				engine_context->ClearScene(scene_name);
+				ClearScenes();
 				return;
 			}
 			loaded_count = loaded->size();
@@ -745,10 +755,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 			object_manager->SetActiveScene(scene_name);
 
 			ui_path = dir + "/ui.html";
-			if (ui_manager) {
-				ui_manager->Reset();
-				if (std::filesystem::exists(ui_path)) ui_manager->Load(font_manager, ui_path);
-			}
+			if (ui_manager && std::filesystem::exists(ui_path)) ui_manager->Load(font_manager, ui_path);
 
 			engine_context->ExecuteSceneGenerators();
 		}
@@ -758,10 +765,10 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 
 	batch_builder->SetDirtyBatches(true);
 	Log::Info("LoadScene: loaded scene '{}' from '{}'", scene_name, dir);
-	Log::Info("LoadScene TIMING [{} ent, {:.1f} MB]: read={:.1f}  wipe={:.1f}  tex={:.1f}  mdl={:.1f}  shd={:.1f}  mat={:.1f}  clear={:.1f}  ecs={:.1f}  | total={:.1f} ms",
+	Log::Info("LoadScene TIMING [{} ent, {:.1f} MB]: read={:.1f}  wipe={:.1f}  tex={:.1f}  mdl={:.1f}  shd={:.1f}  mat={:.1f}  ecs={:.1f}  | total={:.1f} ms",
 		loaded_count, bytes.size() / (1024.0 * 1024.0),
-		read_ms, wipe_ms, tex_ms, mdl_ms, shd_ms, mat_ms, clear_ms, ecs_ms,
-		read_ms + wipe_ms + tex_ms + mdl_ms + shd_ms + mat_ms + clear_ms + ecs_ms);
+		read_ms, wipe_ms, tex_ms, mdl_ms, shd_ms, mat_ms, ecs_ms,
+		read_ms + wipe_ms + tex_ms + mdl_ms + shd_ms + mat_ms + ecs_ms);
 }
 
 void Engine::LoadUI()

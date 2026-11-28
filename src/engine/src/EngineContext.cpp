@@ -323,12 +323,6 @@ void EngineContext::HideEntity(const SceneName& scene_name, Entity e, bool visib
 	if (target_scene == object_manager->GetActiveScene()) draw_population->MarkDirty();
 }
 
-void EngineContext::SetActiveScene(const SceneName& name)
-{
-	object_manager->SetActiveScene(name);
-	batch_builder->SetDirtyBatches(true);
-}
-
 void EngineContext::RegisterSceneGenerator(const SceneName& scene_name, SceneGenerator generator)
 {
 	SceneData* scene = object_manager->GetScene(scene_name, true);
@@ -352,18 +346,6 @@ bool EngineContext::WantCaptureMouse() const
 bool EngineContext::WantCaptureKeyboard() const
 {
 	return UI_ImGui::WantCaptureKeyboard() || ui_manager->WantCaptureKeyboard();
-}
-
-void EngineContext::ClearScene(const SceneName& scene_name)
-{
-	const size_t mat = material_manager->ClearSceneMaterials();
-	const size_t shd = shader_manager->ClearSceneShaders();
-	const size_t mdl = model_manager->ClearSceneModels();
-	const size_t tex = texture_manager->ClearSceneTextures();
-	Log::Info("ClearScene: wiped {} materials, {} shader records, {} models, {} textures", mat, shd, mdl, tex);
-
-	if (SceneData* scene = object_manager->GetScene(scene_name)) scene->clear();
-	batch_builder->SetDirtyBatches(true);
 }
 
 void EngineContext::SaveScene(const SceneName& scene_name, const std::string& scenes_root)

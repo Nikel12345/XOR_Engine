@@ -125,6 +125,13 @@ struct MaterialShaderCmd {
 template<> struct CommandPayload<CommandId::AddMaterialShader>    { using type = MaterialShaderCmd; };
 template<> struct CommandPayload<CommandId::RemoveMaterialShader> { using type = MaterialShaderCmd; };
 
+struct MaterialParamsTypeCmd {
+    std::string material;
+    std::string shader;
+    std::string params_type;   // пусто — снять тип вместе с блобом
+};
+template<> struct CommandPayload<CommandId::SetMaterialParamsType> { using type = MaterialParamsTypeCmd; };
+
 struct UpsertTextureCmd {
     std::string name;
     std::string atlas;

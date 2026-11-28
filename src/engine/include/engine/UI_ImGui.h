@@ -19,6 +19,9 @@ public:
     // Трогаются только выровненные POD-поля, поэтому гонка сдвигает выбор максимум на кадр.
     static std::vector<uint32_t> GetSelectedEntities();
     static void SetSelectedEntities(const std::vector<uint32_t>& entities);
+    // Только под Engine::scene_swap_mutex: гасит выбор целиком, вместе со строками имён, которые
+    // панели читают без замка.
+    static void ClearSelection();
 
     // Кадр ImGui идёт на рендер-потоке, а спрашивает игра с sim: ответ отстаёт на кадр.
     static bool WantCaptureMouse();
