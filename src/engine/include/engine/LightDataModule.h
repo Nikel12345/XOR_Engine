@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <vector>
 #include <glm/glm.hpp>
 #include "LightStruct.h"
@@ -18,6 +19,8 @@ struct LightCamera {
 
 class LightDataModule {
 public:
+    static constexpr uint32_t SHADOW_LAYER_LIMIT = 8;
+
     LightDataModule();
     uint32_t CalculateLightSize(ObjectManager* om, SceneData* scene);
     void StoreLightData(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene);
@@ -41,6 +44,9 @@ public:
     }
 
 private:
+    void FitShadowLayers(ObjectManager* om, SceneData* scene);
+
     uint32_t total_size = 0;
     RenderSnap::LightCams snapshots[BUFFERING_LEVEL];
+    std::string unfit_shadow_lights;
 };

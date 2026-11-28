@@ -110,7 +110,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
 
     auto shadow_sampler = tm->GetSampler(DefaultSamplersNames::DEFAULT_SHADOW_SAMPLER);
     auto shadow_tci = TexturePresets::GetCreateInfo(TexturePreset::Depth_FlatArray1024_8Layers);
-    uint32_t max_layers = shadow_tci.layer_count_or_depth;
+    shadow_tci.layer_count_or_depth = LightDataModule::SHADOW_LAYER_LIMIT;
 
     shadow_depth_flat_array = tm->CreateTextureAtlas(SHADOW_DEPTH_FLAT_ARRAY, shadow_tci, shadow_sampler, ResourceTag::Default | ResourceTag::System);
     TextureAtlas* shadow_temp = tm->CreateTextureAtlas("shadow_depth_single_temp", TexturePresets::GetCreateInfo(TexturePreset::TempDepth1024), shadow_sampler, ResourceTag::Default | ResourceTag::System);
@@ -120,20 +120,18 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
 
     auto shadowPass = pm->CreateRenderPass(
         SHADOW_PASS,
-        [pm, bm, tm, ldm, max_layers](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
+        [pm, bm, tm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, RenderPassStep& rp)
     {
         // Всё — из слепка камер рендеримого СЛОТА (LightDataModule). ECS отсюда не читается;
-        // camera_index совпадает с LIGHT_CAMERA_BUFFER слота по построению слепка (один проход в
-        // prepare пишет оба).
+        // camera_index совпадает с LIGHT_CAMERA_BUFFER слота: слепок и буфер камер обходят
+        // источники в одном порядке.
         const uint8_t slot = pm->RenderFrame();
         const std::vector<RenderSnap::ShadowCam>& cams = ldm->AskShadowCameras(slot);
 
         auto flat_array = tm->GetTextureAtlas(SHADOW_DEPTH_FLAT_ARRAY);
 
-        // Клэмп ТОЛЬКО для цикла отрисовки (слоёв в атласе меньше, чем камер): регион считается
-        // по полному числу камер, иначе базы разъедутся с теми, по которым залит буфер.
-        uint32_t num_cams = safe_u32(cams.size());
-        if (num_cams > max_layers) num_cams = max_layers;
+        // Камер в слепке не больше LightDataModule::SHADOW_LAYER_LIMIT — слоёв в атласе столько же.
+        const uint32_t num_cams = safe_u32(cams.size());
 
         // Состояние прохода — в самом шаге, а не локальной структурой: тело переписывает его поля
         // в каждом витке (они целиком покадровые, схемы у прохода поэтому нет).

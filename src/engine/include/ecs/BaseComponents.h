@@ -230,7 +230,7 @@ struct SpotLightComponent {
 
         SpotLightData(
             float source_radius = 0,
-            float dir_x = 0, float dir_y = 0, float dir_z = 0,
+            float dir_x = 0, float dir_y = 0, float dir_z = 1,
             float source_angle = 0.3f,
             float r = 1, float g = 1, float b = 1,
             float power = 1,
@@ -256,12 +256,15 @@ struct SpotLightComponent {
         }
 
         float GetMaxDistance() const { return max_distance; }
+        bool HasShadowLayers() const { return has_shadow_layers; }
 
     private:
+        friend class LightDataModule;
         float max_distance = 0.0f;
         float cached_attenuation = -1.0f;
         float cached_power = -1.0f;
         float cached_source_angle = -1.0f;
+        bool has_shadow_layers = false;
     } light_data;
     bool needsUpdate = true;
 };
@@ -294,11 +297,14 @@ struct SphereLightComponent {
         }
 
         float GetMaxDistance() const { return max_distance; }
+        bool HasShadowLayers() const { return has_shadow_layers; }
 
     private:
+        friend class LightDataModule;
         float max_distance = 0.0f;
         float cached_attenuation = -1.0f;
         float cached_power = -1.0f;
+        bool has_shadow_layers = false;
     } light_data;
     bool needsUpdate = true;
 };
@@ -330,6 +336,7 @@ struct DirectLightComponent {
         }
 
         float CascadeFar(int c) const { return 2.0f * CascadeDepth(c); }
+        bool HasShadowLayers() const { return has_shadow_layers; }
 
         DirectLightData(
             float dir_x = 0, float dir_y = -1, float dir_z = 0,
@@ -347,6 +354,10 @@ struct DirectLightComponent {
             half_extent(half_extent), half_depth(half_depth),
             cascade_count(cascade_count), cascade_ratio(cascade_ratio) {
         }
+
+    private:
+        friend class LightDataModule;
+        bool has_shadow_layers = false;
     } light_data;
     bool needsUpdate = true;
 };

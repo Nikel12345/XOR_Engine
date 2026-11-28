@@ -6,6 +6,9 @@
 #include "CameraStruct.h"
 #include "ObjectManager.h"
 
+static constexpr int SPOT_LIGHT_CAMERAS = 1;
+static constexpr int SPHERE_LIGHT_CAMERAS = 6;
+
 LightDataModule::LightDataModule()
 {
 }
@@ -43,84 +46,11 @@ uint32_t LightDataModule::CalculateLightSize(ObjectManager* om, SceneData* scene
 }
 
 void LightDataModule::StoreLightData(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene) {
-    int spot_light_cameras = 1;
+    // Порядок типов или отбор не как в StampShadowCameras — смещение укажет на чужой слой тени.
+    constexpr int no_camera = -1;
     int offset = 0;
-    int no_camera = -1;
-    om->ForEach<Positions, SpotLightComponent>(scene,
-        [&](Entity e, SoAElement<Positions> pos_el, SpotLightComponent& light) {
-            Positions& P = pos_el.container();
-            size_t i = pos_el.i();
-
-            light.light_data.ResolveDistance();
-
-			LightLayout light_layout{};
-			light_layout.x = P.x[i];
-			light_layout.y = P.y[i];
-			light_layout.z = P.z[i];
-			light_layout.w = light.light_data.source_radius;
-			light_layout.dir_x = light.light_data.dir_x;
-			light_layout.dir_y = light.light_data.dir_y;
-			light_layout.dir_z = light.light_data.dir_z;
-			light_layout.angle_tan = light.light_data.source_angle;
-			light_layout.r = light.light_data.r;
-			light_layout.g = light.light_data.g;
-			light_layout.b = light.light_data.b;
-			light_layout.power = light.light_data.power;
-            light_layout.max_range = light.light_data.GetMaxDistance();
-
-            if (om->Has<ShadowCasterComponent>(scene, e)) {
-                light_layout.type = static_cast<int>(LightTypes::SPOT);
-                light_layout.offset = offset;
-				light_layout.padding = 0;
-                offset += spot_light_cameras;
-            }
-            else {
-                light_layout.type = static_cast<int>(LightTypes::SPOT);
-                light_layout.offset = no_camera;
-                light_layout.padding = 0;
-            };
-			bm->UploadToTransferBuffer(task, sizeof(LightLayout), &light_layout);
-        });
-
-	int sphere_light_cameras = 6;
-    om->ForEach<Positions, SphereLightComponent>(scene,
-        [&](Entity e, SoAElement<Positions> pos_el, SphereLightComponent& light) {
-            Positions& P = pos_el.container();
-            size_t i = pos_el.i();
-
-            light.light_data.ResolveDistance();
-
-			LightLayout light_layout{};
-			light_layout.x = P.x[i];
-			light_layout.y = P.y[i];
-			light_layout.z = P.z[i];
-			light_layout.w = light.light_data.source_radius;
-			light_layout.dir_x = 0.0f;
-			light_layout.dir_y = 0.0f;
-			light_layout.dir_z = 0.0f;
-			light_layout.angle_tan = 0.0f;
-			light_layout.r = light.light_data.r;
-			light_layout.g = light.light_data.g;
-			light_layout.b = light.light_data.b;
-            light_layout.power = light.light_data.power;
-            light_layout.max_range = light.light_data.GetMaxDistance();
-
-            if (om->Has<ShadowCasterComponent>(scene, e)) {
-                light_layout.type = static_cast<int>(LightTypes::SPHERE);
-                light_layout.offset = offset;
-                light_layout.padding = 0;
-                offset += sphere_light_cameras;
-            }
-            else {
-                light_layout.type = static_cast<int>(LightTypes::SPHERE);
-                light_layout.offset = no_camera;
-                light_layout.padding = 0;
-			};
-			bm->UploadToTransferBuffer(task, sizeof(LightLayout), &light_layout);
-        });
-
     om->ForEach<DirectLightComponent>(scene,
-        [&](Entity e, DirectLightComponent& light) {
+        [&](DirectLightComponent& light) {
             DirectLightComponent::DirectLightData& d = light.light_data;
 
             glm::vec3 dir = glm::normalize(glm::vec3(d.dir_x, d.dir_y, d.dir_z));
@@ -141,26 +71,97 @@ void LightDataModule::StoreLightData(BufferManager* bm, UploadTask* task, Object
             light_layout.b = d.b;
             light_layout.power = d.power;
             light_layout.max_range = 0.0f;
-
-            if (om->Has<ShadowCasterComponent>(scene, e)) {
-                light_layout.type = static_cast<int>(LightTypes::DIRECT);
-                light_layout.offset = offset;
-                light_layout.padding = 0;
-                offset += d.cascade_count;
-            }
-            else {
-                light_layout.type = static_cast<int>(LightTypes::DIRECT);
-                light_layout.offset = no_camera;
-                light_layout.padding = 0;
-            };
+            light_layout.type = static_cast<int>(LightTypes::DIRECT);
+            light_layout.offset = d.HasShadowLayers() ? offset : no_camera;
+            light_layout.padding = 0;
+            if (d.HasShadowLayers()) offset += d.cascade_count;
             bm->UploadToTransferBuffer(task, sizeof(LightLayout), &light_layout);
         });
 
+    om->ForEach<Positions, SpotLightComponent>(scene,
+        [&](SoAElement<Positions> pos_el, SpotLightComponent& light) {
+            Positions& P = pos_el.container();
+            size_t i = pos_el.i();
+
+            LightLayout light_layout{};
+            light_layout.x = P.x[i];
+            light_layout.y = P.y[i];
+            light_layout.z = P.z[i];
+            light_layout.w = light.light_data.source_radius;
+            light_layout.dir_x = light.light_data.dir_x;
+            light_layout.dir_y = light.light_data.dir_y;
+            light_layout.dir_z = light.light_data.dir_z;
+            light_layout.angle_tan = light.light_data.source_angle;
+            light_layout.r = light.light_data.r;
+            light_layout.g = light.light_data.g;
+            light_layout.b = light.light_data.b;
+            light_layout.power = light.light_data.power;
+            light_layout.max_range = light.light_data.GetMaxDistance();
+            light_layout.type = static_cast<int>(LightTypes::SPOT);
+            light_layout.offset = light.light_data.HasShadowLayers() ? offset : no_camera;
+            light_layout.padding = 0;
+            if (light.light_data.HasShadowLayers()) offset += SPOT_LIGHT_CAMERAS;
+            bm->UploadToTransferBuffer(task, sizeof(LightLayout), &light_layout);
+        });
+
+    om->ForEach<Positions, SphereLightComponent>(scene,
+        [&](SoAElement<Positions> pos_el, SphereLightComponent& light) {
+            Positions& P = pos_el.container();
+            size_t i = pos_el.i();
+
+            LightLayout light_layout{};
+            light_layout.x = P.x[i];
+            light_layout.y = P.y[i];
+            light_layout.z = P.z[i];
+            light_layout.w = light.light_data.source_radius;
+            light_layout.dir_x = 0.0f;
+            light_layout.dir_y = 0.0f;
+            light_layout.dir_z = 0.0f;
+            light_layout.angle_tan = 0.0f;
+            light_layout.r = light.light_data.r;
+            light_layout.g = light.light_data.g;
+            light_layout.b = light.light_data.b;
+            light_layout.power = light.light_data.power;
+            light_layout.max_range = light.light_data.GetMaxDistance();
+            light_layout.type = static_cast<int>(LightTypes::SPHERE);
+            light_layout.offset = light.light_data.HasShadowLayers() ? offset : no_camera;
+            light_layout.padding = 0;
+            if (light.light_data.HasShadowLayers()) offset += SPHERE_LIGHT_CAMERAS;
+            bm->UploadToTransferBuffer(task, sizeof(LightLayout), &light_layout);
+        });
 }
 
 uint32_t LightDataModule::CalculateLightCamerasSize(uint8_t slot) const
 {
     return safe_u32(snapshots[slot].cams.size()) * safe_u32(sizeof(LightCamera));
+}
+
+void LightDataModule::FitShadowLayers(ObjectManager* om, SceneData* scene)
+{
+    const int limit = safe_u32t_i(SHADOW_LAYER_LIMIT);
+    int used = 0;
+    std::string unfit;
+    auto fit = [&](Entity e, bool& has_layers, int cameras, const char* kind) {
+        has_layers = false;
+        if (!om->Has<ShadowCasterComponent>(scene, e)) return;
+        if (used + cameras > limit) {
+            unfit += std::format("{}{} {} needs {}, {} free", unfit.empty() ? "" : "; ", kind, e, cameras, limit - used);
+            return;
+        }
+        has_layers = true;
+        used += cameras;
+    };
+    om->ForEach<DirectLightComponent>(scene,
+        [&](Entity e, DirectLightComponent& light) { fit(e, light.light_data.has_shadow_layers, light.light_data.cascade_count, "sun"); });
+    om->ForEach<Positions, SpotLightComponent>(scene,
+        [&](Entity e, SoAElement<Positions>, SpotLightComponent& light) { fit(e, light.light_data.has_shadow_layers, SPOT_LIGHT_CAMERAS, "spot"); });
+    om->ForEach<Positions, SphereLightComponent>(scene,
+        [&](Entity e, SoAElement<Positions>, SphereLightComponent& light) { fit(e, light.light_data.has_shadow_layers, SPHERE_LIGHT_CAMERAS, "sphere"); });
+
+    if (unfit == unfit_shadow_lights) return;
+    unfit_shadow_lights = unfit;
+    if (!unfit.empty())
+        Log::Warn("LightDataModule: not enough shadow layers ({} in total), lit without shadow: {}.", limit, unfit);
 }
 
 void LightDataModule::StampShadowCameras(ObjectManager* om, SceneData* scene, uint8_t slot)
@@ -170,6 +171,12 @@ void LightDataModule::StampShadowCameras(ObjectManager* om, SceneData* scene, ui
     uint32_t& num_lights = snapshots[slot].num_lights;
     num_lights = 0;
     if (!scene) return;
+
+    // Дальность читают и этот слепок, и StoreLightData того же кадра — пересчёт до обоих.
+    om->ForEach<SpotLightComponent>(scene, [](SpotLightComponent& light) { light.light_data.ResolveDistance(); });
+    om->ForEach<SphereLightComponent>(scene, [](SphereLightComponent& light) { light.light_data.ResolveDistance(); });
+
+    FitShadowLayers(om, scene);
 
     om->ForEachArchetype<Positions, SpotLightComponent>(scene,
         [&](ComponentArray<Positions, void>* posArr, ComponentArray<SpotLightComponent, void>*) {
@@ -184,19 +191,22 @@ void LightDataModule::StampShadowCameras(ObjectManager* om, SceneData* scene, ui
             num_lights += safe_u32(arr->size());
         });
 
+    om->ForEach<DirectLightComponent, ShadowCasterComponent>(scene,
+        [&](DirectLightComponent& light, ShadowCasterComponent&) {
+            if (!light.light_data.HasShadowLayers()) return;
+            for (int c = 0; c < light.light_data.cascade_count; ++c)
+                cams.push_back({ light.light_data.CascadeFar(c), 1 });
+        });
     om->ForEach<Positions, SpotLightComponent, ShadowCasterComponent>(scene,
         [&](SoAElement<Positions>, SpotLightComponent& light, ShadowCasterComponent) {
+            if (!light.light_data.HasShadowLayers()) return;
             cams.push_back({ light.light_data.GetMaxDistance(), 0 });
         });
     om->ForEach<Positions, SphereLightComponent, ShadowCasterComponent>(scene,
         [&](SoAElement<Positions>, SphereLightComponent& light, ShadowCasterComponent) {
-            for (int face = 0; face < 6; ++face)
+            if (!light.light_data.HasShadowLayers()) return;
+            for (int face = 0; face < SPHERE_LIGHT_CAMERAS; ++face)
                 cams.push_back({ light.light_data.GetMaxDistance(), 0 });
-        });
-    om->ForEach<DirectLightComponent, ShadowCasterComponent>(scene,
-        [&](DirectLightComponent& light, ShadowCasterComponent&) {
-            for (int c = 0; c < light.light_data.cascade_count; ++c)
-                cams.push_back({ light.light_data.CascadeFar(c), 1 });
         });
 }
 
@@ -281,21 +291,22 @@ inline void StoreDirectionalCascades(BufferManager* bm, UploadTask* task,
 }
 
 void LightDataModule::StoreLightCameras(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene) {
-    om->ForEach<Positions, SpotLightComponent, ShadowCasterComponent>(scene,
-        [&](SoAElement<Positions> pos_el, SpotLightComponent& light, ShadowCasterComponent) {
-            Positions& P = pos_el.container();
-            size_t i = pos_el.i();
-			StoreSpotLightCamera(bm, task, P, i, light.light_data);
-	});
-    om->ForEach<Positions, SphereLightComponent, ShadowCasterComponent>(scene,
-        [&](SoAElement<Positions> pos_el, SphereLightComponent& light, ShadowCasterComponent) {
-            Positions& P = pos_el.container();
-            size_t i = pos_el.i();
-            StoreSphereLightCameras(bm, task, P, i, light.light_data);
-	});
+    // Порядок или отбор не как в StampShadowCameras — камеры следующих источников съедут на чужие
+    // слои, а лишние не влезут в буфер (его размер — число камер слепка).
     om->ForEach<DirectLightComponent, ShadowCasterComponent>(scene,
         [&](DirectLightComponent& light, ShadowCasterComponent) {
+            if (!light.light_data.HasShadowLayers()) return;
             StoreDirectionalCascades(bm, task, light.light_data);
+        });
+    om->ForEach<Positions, SpotLightComponent, ShadowCasterComponent>(scene,
+        [&](SoAElement<Positions> pos_el, SpotLightComponent& light, ShadowCasterComponent) {
+            if (!light.light_data.HasShadowLayers()) return;
+            StoreSpotLightCamera(bm, task, pos_el.container(), pos_el.i(), light.light_data);
+        });
+    om->ForEach<Positions, SphereLightComponent, ShadowCasterComponent>(scene,
+        [&](SoAElement<Positions> pos_el, SphereLightComponent& light, ShadowCasterComponent) {
+            if (!light.light_data.HasShadowLayers()) return;
+            StoreSphereLightCameras(bm, task, pos_el.container(), pos_el.i(), light.light_data);
         });
 }
 

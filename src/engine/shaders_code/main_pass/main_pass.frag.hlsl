@@ -140,7 +140,9 @@ PSOutput main(PSInput input, bool isFrontFace : SV_IsFrontFace)
 
                     float he_c       = 1.0 / ShadowCameras[slot].proj[0][0];
                     float far_c      = -1.0 / ShadowCameras[slot].proj[2][2];
-                    float worldTexel = 2.0 * he_c / 1024.0;
+                    float shadow_w, shadow_h, shadow_layers;
+                    u_shadowDepthArray.GetDimensions(shadow_w, shadow_h, shadow_layers);
+                    float worldTexel = 2.0 * he_c / shadow_w;
 
                     float3 sampPos  = input.v_worldPos + n * (worldTexel * CSM_NORMAL_OFFSET);
                     float4 sampClip = worldToLightClip(sampPos, slot);
