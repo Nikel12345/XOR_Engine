@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(XOR_Engine)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RuntimeDlls.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Asan.cmake")
 
 # /MP: параллельная компиляция TU ВНУТРИ одного таргета (MSBuild сам параллелит только
 # проекты между собой; без /MP ~25 cpp Engine собираются по одному → это и было главным

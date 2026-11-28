@@ -58,6 +58,10 @@ add_executable(MyGame main.cpp)
 target_link_libraries(MyGame PRIVATE Engine Physics)
 copy_runtime_dlls(MyGame)
 ```
+
+With the Visual Studio generator the tree also has an `Asan` configuration — Debug with MSVC
+AddressSanitizer on every target, the game's included: `cmake --build build --config Asan`.
+`copy_runtime_dlls` puts the ASan runtime DLL next to the exe.
 ---
 
 ## Documentation
