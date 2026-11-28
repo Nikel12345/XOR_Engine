@@ -126,6 +126,9 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
             auto t = Prof::Clock::now();
             instr.updater(cp, this, task);
             Prof::Sim().Pop(ph, Prof::MsSince(t));
+            if (task.written_size < task.size)
+                Log::Warn("Buffer '{}': size function promised {} bytes, store wrote {} - only the written bytes are uploaded.",
+                    nm, task.size, task.written_size);
         }
     }
     return tbd;
@@ -165,12 +168,12 @@ TransferBufferData* BufferManager::_BuildUploadTasks(SDL_GPUCopyPass* cp, std::v
 void BufferManager::_ExecuteUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadTask>& target_vector, uint8_t idx)
 {
     for (auto task : target_vector) {
-        if (task.size == 0 || task.resize_dst_buf_only || !task.tbd) continue;
+        if (task.written_size == 0 || task.resize_dst_buf_only || !task.tbd) continue;
         BufferData* buffer_data = task.dst_buffer_data;
         SDL_GPUBuffer* target_buffer = _GetGPUBufferForFrame(buffer_data, idx);
         if (!target_buffer) continue;
         SDL_GPUTransferBufferLocation src = { task.tbd->tb, task.tb_offset };
-        SDL_GPUBufferRegion dstReg = { target_buffer, task.dst_offset, task.size };
+        SDL_GPUBufferRegion dstReg = { target_buffer, task.dst_offset, task.written_size };
         SDL_UploadToGPUBuffer(cp, &src, &dstReg, false);
     }
     target_vector.clear();
@@ -178,19 +181,17 @@ void BufferManager::_ExecuteUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadT
 
 void* BufferManager::AcquireTransferWritePtr(UploadTask* task, Uint32 size)
 {
-    if (!task->tbd || !task->tbd->mapped) {
-        Log::Warn("AcquireTransferWritePtr: task has no mapped transfer buffer");
-        return nullptr;
-    }
-
-    uint8_t li = logic_index.load();
-
-    if (size > task->size - task->written_size) {
-        Log::Warn("AcquireTransferWritePtr: size exceeds task size");
-        return nullptr;
-    }
+    if (size == 0) return nullptr;
 
     BufferData* dst_data = task->dst_buffer_data;
+    if (size > task->size - task->written_size)
+        Log::Error("Buffer '{}': store asks for {} more bytes, but its size function promised {} and {} are already written.",
+            dst_data->debug_name, size, task->size, task->written_size);
+    if (!task->tbd || !task->tbd->mapped)
+        Log::Error("Buffer '{}': no mapped transfer buffer for its {} bytes - the transfer buffer of this upload phase was not created or mapped.",
+            dst_data->debug_name, task->size);
+
+    uint8_t li = logic_index.load();
     const uint8_t body = dst_data->type == BufferDataType::Static ? 0 : li;
     const Uint32 dst_capacity = dst_data->buffer_size[body];
     if (task->dst_offset + task->written_size + size > dst_capacity) {

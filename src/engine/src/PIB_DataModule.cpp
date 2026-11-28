@@ -19,13 +19,9 @@ void PIB_DataModule::StorePIB(BufferManager* bm, UploadTask* task, const DrawPop
                               uint64_t revision, uint8_t slot)
 {
     if (revision == pib_last_revision[slot]) return;
-
-    const std::vector<uint32_t>& rows = population->PibRows();
-    const uint32_t bytes = safe_u32(rows.size() * sizeof(uint32_t));
-    void* dst = bm->AcquireTransferWritePtr(task, bytes);
-    if (!dst) return;
     pib_last_revision[slot] = revision;
 
+    const std::vector<uint32_t>& rows = population->PibRows();
     PROF_SCOPE(Sim, "     pib_copy");
-    SDL_memcpy(dst, rows.data(), bytes);
+    bm->UploadToTransferBuffer(task, safe_u32(rows.size() * sizeof(uint32_t)), rows.data());
 }
