@@ -9,7 +9,11 @@ void BufferManager::CreatePrePassUpdateInstruction(BufferData& buffer_data, Upda
 
 void BufferManager::CreatePrePassUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr)
 {
-    BufferData* bd = this->GetBufferData(name);
+    BufferData* bd = this->GetBufferData(name, true);
+    if (!bd) {
+        Log::Warn("CreatePrePassUpdateInstruction: buffer '{}' not found - instruction not created.", name);
+        return;
+    }
     _CreateUpdateInstruction(bd, prepass_update_instructions, fn, size_fn);
 }
 
@@ -20,7 +24,11 @@ void BufferManager::CreateUpdateInstruction(BufferData& buffer_data, UpdateInstr
 
 void BufferManager::CreateUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr, UpdateInstructionOffsetFunc offset_fn)
 {
-    BufferData* bd = this->GetBufferData(name);
+    BufferData* bd = this->GetBufferData(name, true);
+    if (!bd) {
+        Log::Warn("CreateUpdateInstruction: buffer '{}' not found - instruction not created.", name);
+        return;
+    }
     _CreateUpdateInstruction(bd, update_instructions, fn, size_fn, offset_fn);
 }
 
@@ -35,7 +43,11 @@ void BufferManager::CreateReadBackInstruction(BufferData& buffer_data, ReadBackI
 
 void BufferManager::CreateReadBackInstruction(const BufferDataName& name, ReadBackInstructionReaderFunc fn = nullptr, ReadBackInstructionSizeFunc size_fn = nullptr)
 {
-    BufferData* bd = this->GetBufferData(name);
+    BufferData* bd = this->GetBufferData(name, true);
+    if (!bd) {
+        Log::Warn("CreateReadBackInstruction: buffer '{}' not found - instruction not created.", name);
+        return;
+    }
     CreateReadBackInstruction(*bd, std::move(fn), std::move(size_fn));
 }
 
@@ -46,7 +58,11 @@ void BufferManager::CreatePostReadbackUpdateInstruction(BufferData& buffer_data,
 
 void BufferManager::CreatePostReadbackUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn)
 {
-    BufferData* bd = this->GetBufferData(name);
+    BufferData* bd = this->GetBufferData(name, true);
+    if (!bd) {
+        Log::Warn("CreatePostReadbackUpdateInstruction: buffer '{}' not found - instruction not created.", name);
+        return;
+    }
     CreatePostReadbackUpdateInstruction(*bd, fn, size_fn);
 }
 
@@ -89,8 +105,6 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
         UploadTask task{};
         task.dst_buffer_data = instr.buffer_data;
         if (!_GetGPUBufferForFrame(instr.buffer_data, li)) {
-            task.size = 0;
-            task.dst_absent = true;
             target_task_vector.push_back(task);
             continue;
         }
@@ -101,7 +115,7 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
             task.size = instr.size_fn ? instr.size_fn() : 0;
             Prof::Sim().Pop(ph, Prof::MsSince(t), task.size);
         }
-        task.additional_offset = instr.offset_fn ? instr.offset_fn() : 0;
+        task.dst_offset = instr.offset_fn ? instr.offset_fn() : 0;
         if (!instr.updater) {
             task.resize_dst_buf_only = true;
         }
@@ -120,7 +134,7 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
     for (size_t i = 0; i < target_instr_vector.size(); ++i) {
         auto& instr = target_instr_vector[i];
         auto& task = target_task_vector[i];
-        if (instr.updater && !task.dst_absent) {
+        if (instr.updater && _GetGPUBufferForFrame(instr.buffer_data, li)) {
             const char* nm = instr.buffer_data ? instr.buffer_data->debug_name.c_str() : "?";
             const size_t ph = Prof::Sim().Push((std::string(nm) + " .store").c_str());
             auto t = Prof::Clock::now();
@@ -136,16 +150,23 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
 TransferBufferData* BufferManager::_BuildUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadTask>& target_vector)
 {
     uint8_t li = logic_index.load();
-    std::unordered_map<BufferData*, uint32_t> buffers_written;
+    std::unordered_map<BufferData*, std::vector<std::pair<uint32_t, uint32_t>>> buffers_pieces;
     std::unordered_map<BufferData*, uint32_t> buffers_req_size;
     uint32_t tb_size = 0;
 
     for (auto& task : target_vector) {
-        task.dst_offset = task.additional_offset + buffers_written[task.dst_buffer_data];
-        uint32_t end = task.dst_offset + task.size;
-        buffers_written[task.dst_buffer_data] += task.size;
+        const uint32_t end = task.dst_offset + task.size;
         uint32_t& req = buffers_req_size[task.dst_buffer_data];
         if (end > req) req = end;
+
+        if (task.size > 0) {
+            std::vector<std::pair<uint32_t, uint32_t>>& pieces = buffers_pieces[task.dst_buffer_data];
+            for (const auto& [begin, piece_end] : pieces)
+                if (task.dst_offset < piece_end && begin < end)
+                    Log::Warn("Buffer '{}': bytes [{}, {}) overlap bytes [{}, {}) of an earlier task this frame.",
+                        task.dst_buffer_data->debug_name, task.dst_offset, end, begin, piece_end);
+            pieces.emplace_back(task.dst_offset, end);
+        }
 
         if (task.resize_dst_buf_only) {
             task.tb_offset = 0;
@@ -222,10 +243,11 @@ TransferBufferData* BufferManager::ExecuteReadBackInstructionsSize()
     download_tasks.clear();
     download_tasks.reserve(readback_instructions.size());
 
+    const uint8_t li = logic_index.load();
     for (auto& instr : readback_instructions) {
         ReadBackTask task{};
         task.src_buffer_data = instr.buffer_data;
-        task.size = instr.size_fn ? instr.size_fn() : 0;
+        task.size = instr.size_fn && _GetGPUBufferForFrame(instr.buffer_data, li) ? instr.size_fn() : 0;
         download_tasks.push_back(task);
     }
 
@@ -276,6 +298,8 @@ void BufferManager::ExecuteDownloadTasks(SDL_GPUCopyPass* cp, uint8_t idx) {
         if (task.size == 0 || !task.tbd) continue;
         BufferData* buffer_data = task.src_buffer_data;
         SDL_GPUBuffer* source_buffer = _GetGPUBufferForFrame(buffer_data, idx);
+        if (!source_buffer)
+            Log::Error("ExecuteDownloadTasks: buffer '{}' has no GPU buffer", buffer_data ? buffer_data->debug_name : "<null>");
         SDL_GPUBufferRegion srcReg = { source_buffer, task.src_offset, task.size };
         SDL_GPUTransferBufferLocation dst = { task.tbd->tb, task.tb_offset };
 

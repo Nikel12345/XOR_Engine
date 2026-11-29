@@ -14,11 +14,7 @@ struct UploadTask {
 	Uint32 tb_offset = 0;
 	Uint32 size = 0;
 	Uint32 written_size = 0;
-	Uint32 additional_offset = 0;
 	bool resize_dst_buf_only = false;
-	// У назначения нет тела на этот кадр: писать некуда. Единственное, что отменяет вызов
-	// апдейтера снаружи.
-	bool dst_absent = false;
 };
 
 // cp — для инструкции, которая заливает КОПИРОВАНИЕМ GPU→GPU (SDL_CopyGPUBufferToBuffer);

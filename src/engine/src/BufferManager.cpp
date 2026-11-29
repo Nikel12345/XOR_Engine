@@ -80,6 +80,8 @@ BufferManager::~BufferManager()
             if (buffer)
                 SDL_ReleaseGPUBuffer(dev, buffer);
     }
+    for (const PendingDestroy& pending : trash)
+        SDL_ReleaseGPUBuffer(dev, pending.buf);
 }
 
 SDL_GPUBuffer* BufferManager::CreateBuffer(Uint32 size, SDL_GPUBufferUsageFlags usage)

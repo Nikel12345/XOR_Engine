@@ -104,6 +104,11 @@ GpuResourceBatchKey HashGpuResourceBatchKey(const std::vector<BufferId>& vertex_
     return MixKey(key);
 }
 
+static bool HasGpuBuffers(const BufferData& data) {
+    const int bodies = data.type == BufferDataType::Static ? 1 : BUFFERING_LEVEL;
+    return std::all_of(data.buffers, data.buffers + bodies, [](const SDL_GPUBuffer* buffer) { return buffer != nullptr; });
+}
+
 ShaderBatchKey HashShaderBatchKey(const SDL_GPUGraphicsPipeline* pipeline) {
     return MixKey(reinterpret_cast<ShaderBatchKey>(pipeline));
 }
@@ -229,12 +234,16 @@ TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint3
     if (resource_created) {
         std::string missing;
         for (BufferId id : layout.sp->vertex_shader_buffer_ids) {
-            resource_batch.vertexStorageBuffers.push_back(bm->GetBufferData(id));
-            if (!resource_batch.vertexStorageBuffers.back()) missing += " vertex storage buffer '" + bm->BufferNameOf(id) + "'";
+            BufferData* data = bm->GetBufferData(id);
+            resource_batch.vertexStorageBuffers.push_back(data);
+            if (!data) missing += " vertex storage buffer '" + bm->BufferNameOf(id) + "'";
+            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of vertex storage buffer '" + bm->BufferNameOf(id) + "'";
         }
         for (BufferId id : layout.sp->fragment_shader_buffer_ids) {
-            resource_batch.fragmentStorageBuffers.push_back(bm->GetBufferData(id));
-            if (!resource_batch.fragmentStorageBuffers.back()) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
+            BufferData* data = bm->GetBufferData(id);
+            resource_batch.fragmentStorageBuffers.push_back(data);
+            if (!data) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
+            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of fragment storage buffer '" + bm->BufferNameOf(id) + "'";
         }
         resource_batch.slot_atlases = layout.slot_atlases;
         for (size_t s = 0; s < layout.slot_atlases.size(); ++s) {
@@ -575,12 +584,16 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         dispatch.pipeline = pm->GetComputePipeline(sp, true);
         if (!dispatch.pipeline) missing += " pipeline";
         for (BufferId id : sp->rw_storage_buffer_ids) {
-            dispatch.rw_storage_buffers.push_back(bm->GetBufferData(id));
-            if (!dispatch.rw_storage_buffers.back()) missing += " rw buffer '" + bm->BufferNameOf(id) + "'";
+            BufferData* data = bm->GetBufferData(id);
+            dispatch.rw_storage_buffers.push_back(data);
+            if (!data) missing += " rw buffer '" + bm->BufferNameOf(id) + "'";
+            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of rw buffer '" + bm->BufferNameOf(id) + "'";
         }
         for (BufferId id : sp->ro_storage_buffer_ids) {
-            dispatch.ro_storage_buffers.push_back(bm->GetBufferData(id));
-            if (!dispatch.ro_storage_buffers.back()) missing += " ro buffer '" + bm->BufferNameOf(id) + "'";
+            BufferData* data = bm->GetBufferData(id);
+            dispatch.ro_storage_buffers.push_back(data);
+            if (!data) missing += " ro buffer '" + bm->BufferNameOf(id) + "'";
+            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of ro buffer '" + bm->BufferNameOf(id) + "'";
         }
         for (const ComputeRWTextureBinding& target : sp->rw_storage_textures) {
             dispatch.rw_storage_textures.push_back({ tm->GetTextureAtlas(target.texture_atlas), target.mip_level, target.layer });

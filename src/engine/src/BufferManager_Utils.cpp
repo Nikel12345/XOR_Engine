@@ -3,10 +3,8 @@
 
 void BufferManager::EnsureBufferCapacity(SDL_GPUCopyPass* cp, BufferData* data, Uint32 req_buffer_size, uint8_t li)
 {
-    if (!data) {
-        Log::Warn("EnsureBufferCapacity: data is null");
-        return;
-    }
+    if (!data)
+        Log::Error("EnsureBufferCapacity: buffer data is null");
 
     const uint8_t body = data->type == BufferDataType::Static ? 0 : li;
     if (data->buffer_size[body] >= req_buffer_size) {

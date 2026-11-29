@@ -52,10 +52,9 @@ void BufferManager::BindGPUVertexStorageBuffers(SDL_GPURenderPass* rp, Uint32 sl
     for (const BufferData* data : buffers_data_vec)
     {
         SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
-        if (buf)
-            buffers.push_back(buf);
-        else
-            Log::Warn("Null or invalid buffer_data in BindGPUVertexStorageBuffers");
+        if (!buf)
+            Log::Error("BindGPUVertexStorageBuffers: buffer '{}' has no GPU buffer", data ? data->debug_name : "<null>");
+        buffers.push_back(buf);
     }
 
     SDL_BindGPUVertexStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -69,17 +68,11 @@ void BufferManager::BindGPUVertexStorageBuffers(SDL_GPURenderPass* rp, Uint32 sl
 
     for (const char* name : names)
     {
-        if (BufferData* data = GetBufferData(BufferIdOf(name)))
-        {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
-            if (buf)
-                buffers.push_back(buf);
-            else
-                Log::Warn("Buffer '{}' is invalid (BindGPUVertexStorageBuffers)", name);
-        }
-        else {
-            Log::Warn("BindGPUVertexStorageBuffers::Buffer '{}' not found", name);
-        }
+        const BufferData* data = GetBufferData(BufferIdOf(name));
+        SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
+        if (!buf)
+            Log::Error("BindGPUVertexStorageBuffers: buffer '{}' {}", name, data ? "has no GPU buffer" : "not found");
+        buffers.push_back(buf);
     }
 
     SDL_BindGPUVertexStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -98,10 +91,9 @@ void BufferManager::BindGPUFragmentStorageBuffers(
     for (const BufferData* data : buffers_data_vec)
     {
         SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, render_frame);
-        if (buf)
-            buffers.push_back(buf);
-        else
-            Log::Warn("Null or invalid buffer_data in BindGPUFragmentStorageBuffers");
+        if (!buf)
+            Log::Error("BindGPUFragmentStorageBuffers: buffer '{}' has no GPU buffer", data ? data->debug_name : "<null>");
+        buffers.push_back(buf);
     }
 
     SDL_BindGPUFragmentStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -115,17 +107,11 @@ void BufferManager::BindGPUFragmentStorageBuffers(SDL_GPURenderPass* rp, Uint32 
 
     for (const char* name : names)
     {
-        if (BufferData* data = GetBufferData(BufferIdOf(name)))
-        {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
-            if (buf)
-                buffers.push_back(buf);
-            else
-                Log::Warn("Buffer '{}' is invalid (BindGPUFragmentStorageBuffers)", name);
-        }
-        else {
-            Log::Warn("BindGPUFragmentStorageBuffers::Buffer '{}' not found", name);
-        }
+        const BufferData* data = GetBufferData(BufferIdOf(name));
+        SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
+        if (!buf)
+            Log::Error("BindGPUFragmentStorageBuffers: buffer '{}' {}", name, data ? "has no GPU buffer" : "not found");
+        buffers.push_back(buf);
     }
 
     SDL_BindGPUFragmentStorageBuffers(rp, slot, buffers.data(), safe_u32(buffers.size()));
@@ -139,12 +125,9 @@ std::vector<SDL_GPUStorageBufferReadWriteBinding> BufferManager::BuildBindGPUCom
     for (const BufferData* data : buffers_data)
     {
         SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, render_frame);
-        if (buf) {
-            buffers.emplace_back(buf, false);
-        }
-        else {
-            Log::Warn("Null or invalid buffer_data in BindGPUComputeStorageBuffers");
-        }
+        if (!buf)
+            Log::Error("BuildBindGPUComputeRWBuffers: buffer '{}' has no GPU buffer", data ? data->debug_name : "<null>");
+        buffers.emplace_back(buf, false);
 	}
     return buffers;
 }
@@ -156,17 +139,11 @@ std::vector<SDL_GPUStorageBufferReadWriteBinding> BufferManager::BuildBindGPUCom
 
     for (const char* name : names)
     {
-        if (BufferData* data = GetBufferData(BufferIdOf(name)))
-        {
-            SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, render_frame);
-            if (buf)
-                buffers.push_back({ buf, false });
-            else
-                Log::Warn("Buffer '{}' is invalid (BindGPUComputeStorageBuffers)", name);
-        }
-        else {
-            Log::Warn("BindGPUComputeStorageBuffers::Buffer '{}' not found", name);
-        }
+        const BufferData* data = GetBufferData(BufferIdOf(name));
+        SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, render_frame);
+        if (!buf)
+            Log::Error("BuildBindGPUComputeRWBuffers: buffer '{}' {}", name, data ? "has no GPU buffer" : "not found");
+        buffers.push_back({ buf, false });
 	}
 	return buffers;
 }
@@ -177,8 +154,8 @@ void BufferManager::BindGPUComputeRO_Buffers(SDL_GPUComputePass* cmp, uint32_t s
     buffers.reserve(buffers_data.size());
     for (const BufferData* data : buffers_data) {
         SDL_GPUBuffer* buf = _GetGPUBufferForFrame(data, frame);
-        if (buf) buffers.push_back(buf);
-        else Log::Warn("Null buffer in BindGPUComputeROStorageBuffers");
+        if (!buf) Log::Error("BindGPUComputeRO_Buffers: buffer '{}' has no GPU buffer", data ? data->debug_name : "<null>");
+        buffers.push_back(buf);
     }
 
     SDL_BindGPUComputeStorageBuffers(cmp, slot, buffers.data(), safe_u32(buffers.size()));
