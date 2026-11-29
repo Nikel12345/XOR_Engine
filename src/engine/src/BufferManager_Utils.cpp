@@ -19,6 +19,8 @@ void BufferManager::EnsureBufferCapacity(SDL_GPUCopyPass* cp, BufferData* data, 
         data->debug_name, (Uint32)body, old_size, req_buffer_size);
 
     SDL_GPUBuffer* new_buffer = CreateBuffer(req_buffer_size, data->usage);
+    if (!new_buffer)
+        Log::Error("EnsureBufferCapacity: buffer '{}' failed to grow to {} bytes", data->debug_name, req_buffer_size);
 
     if (data->resize_behaviour == ResizeBehaviour::RESIZE_AND_COPY) {
         Uint32 copy_size = data->used_buffer_size[body];

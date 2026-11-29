@@ -215,11 +215,9 @@ void* BufferManager::AcquireTransferWritePtr(UploadTask* task, Uint32 size)
     uint8_t li = logic_index.load();
     const uint8_t body = dst_data->type == BufferDataType::Static ? 0 : li;
     const Uint32 dst_capacity = dst_data->buffer_size[body];
-    if (task->dst_offset + task->written_size + size > dst_capacity) {
-        Log::Warn("AcquireTransferWritePtr: write at offset {} + {} exceeds destination buffer '{}' capacity {}",
-            task->dst_offset + task->written_size, size, task->dst_buffer_data->debug_name, dst_capacity);
-        return nullptr;
-    }
+    if (task->dst_offset + task->written_size + size > dst_capacity)
+        Log::Error("Buffer '{}': write at offset {} + {} exceeds its capacity {}.",
+            dst_data->debug_name, task->dst_offset + task->written_size, size, dst_capacity);
 
     std::byte* dst = static_cast<std::byte*>(task->tbd->mapped) + task->tb_offset + task->written_size;
     task->written_size += size;
