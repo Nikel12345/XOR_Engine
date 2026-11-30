@@ -67,8 +67,12 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
         b.Push(empty);
     });
     sm->RegisterPushKind("material_params", [](const PushConstantBinder& b, const PushInput& in) {
-        if (!in.texture_batch || !in.texture_batch->params || in.texture_batch->params->empty()) return;
-        b.Push(*in.texture_batch->params);
+        std::array<uint8_t, kMaxParamsBlob> block{};
+        if (in.texture_batch && in.texture_batch->params) {
+            const std::vector<uint8_t>& params = *in.texture_batch->params;
+            std::copy_n(params.begin(), std::min(params.size(), block.size()), block.begin());
+        }
+        b.Push(block);
     });
     sm->RegisterPushKind("variant_layout", [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch) return;
