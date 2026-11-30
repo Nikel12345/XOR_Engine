@@ -20,6 +20,15 @@ float4 main(PSInput input, bool isFrontFace : SV_IsFrontFace) : SV_Target0
     {
         Light  light    = LightBlock[i];
         int    type     = light.light_info.x;
+
+        if (type == 2)
+        {
+            float intensity = computeDirectionalLight(n, light, normalize(-light.direction_angle.xyz));
+            if (intensity > 0.0)
+                lightSum += light.color_power.rgb * intensity;
+            continue;
+        }
+
         float  maxRange = asfloat(light.light_info.z);
         float3 lightPos = light.position_radius.xyz;
 
