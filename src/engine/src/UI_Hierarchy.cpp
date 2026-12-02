@@ -21,8 +21,6 @@ using namespace ui;
 // видят ни дата-модули с батчами, ни снос сцен в LoadScene, поэтому UI-поток правит её монопольно.
 // Create уходит командой в sim.
 namespace {
-    constexpr Entity kNoEntity = static_cast<Entity>(-1);
-
     std::vector<std::string> g_scene_dirs;
     double g_scene_dirs_time = -1.0;
 

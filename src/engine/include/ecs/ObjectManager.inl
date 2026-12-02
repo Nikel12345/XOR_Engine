@@ -9,21 +9,26 @@ Entity ObjectManager::CreateEntity(const std::string& scene_name, Components&&..
     SceneData* scene = (*this)[scene_name];
     if (!scene) {
 		Log::Warn("Create entity failed: scene '{}' not found!", scene_name);
-        return static_cast<Entity>(-1);
+        return kNoEntity;
     }
 
     // Сигнатура архетипа и его колонки — по типу ХРАНИЛИЩА: прокси и его SoA (PositionProxy16 и
     // Positions) — один компонент, и архетип обязан знать его под одним именем.
     std::set<std::type_index> sig;
+    bool repeated = false;
     (..., (
         [&] {
             using T = std::decay_t<Components>;
             if constexpr (has_related_soa<T>::value)
-                sig.insert(std::type_index(typeid(typename T::related_soa)));
+                repeated |= !sig.insert(std::type_index(typeid(typename T::related_soa))).second;
             else
-                sig.insert(std::type_index(typeid(T)));
+                repeated |= !sig.insert(std::type_index(typeid(T))).second;
         }()
             ));
+    if (repeated) {
+        Log::Warn("CreateEntity: component repeated in set - entity not created");
+        return kNoEntity;
+    }
 
     Archetype& arch = scene->archetypes[sig];
     Entity e = scene->next_entity_id++;

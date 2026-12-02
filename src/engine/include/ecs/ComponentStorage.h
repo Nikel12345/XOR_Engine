@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <vector>
 #include <string>
 #include <unordered_map>
@@ -22,6 +23,7 @@ struct TextureData;
 
 using f_restrict_pointer = float const* __restrict;
 using Entity = uint32_t;
+inline constexpr Entity kNoEntity = std::numeric_limits<Entity>::max();
 
 // SoA-компонент и его прокси — ОДИН компонент в двух видах. Хранилище (тег soa_tag) — это
 // структура параллельных колонок-векторов, она и лежит в архетипе; прокси (тег related_soa) —

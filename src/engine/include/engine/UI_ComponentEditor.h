@@ -8,8 +8,6 @@ namespace ui {
     // Черновик (kNoEntity) UI-поток правит напрямую: он вне дерева батчей. У живой энтити
     // правки, меняющие состав батчей, обязаны идти командой в sim.
     struct EditTarget {
-        static constexpr Entity kNoEntity = static_cast<Entity>(-1);
-
         EngineContext* ctx    = nullptr;
         Entity         entity = kNoEntity;
 

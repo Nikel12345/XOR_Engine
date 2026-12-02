@@ -13,7 +13,7 @@ enum class SelKind { None, Entity, Camera, Material, Texture, Model, Shader, Com
 
 struct Selection {
     SelKind     kind    = SelKind::None;
-    Entity      entity  = static_cast<Entity>(-1);
+    Entity      entity  = kNoEntity;
     int         index   = -1;
     std::string name;
     std::string pending_name;   // имя из отправленной правки; её могут отклонить

@@ -111,7 +111,7 @@ struct ParentProxy {
 // разложенных column-major как есть (m12..m14 — трансляция). Каждый кадр
 // TransformDataModule::UpdateLocalTransforms пишет Positions = матрица_родителя x эта.
 struct ParentComponent {
-    Entity parent;
+    Entity parent = kNoEntity;
 };
 
 struct EditorHiddenComponent {};

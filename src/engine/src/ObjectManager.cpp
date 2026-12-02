@@ -84,8 +84,10 @@ void ObjectManager::ClearScene(SceneData* scene)
 
 void ObjectManager::ClearScenes()
 {
-    for (auto& [name, scene] : scenes_data) scene->clear();
-    if (SceneData* active = GetActiveScene()) active->is_active = false;
+    for (auto& [name, scene] : scenes_data) {
+        scene->clear();
+        scene->is_active = false;
+    }
     ++entity_revision;
 }
 
@@ -214,8 +216,6 @@ std::vector<uint8_t> ObjectManager::SaveScene(SceneData* scene)
 
 namespace {
 
-constexpr Entity kNoEntity = static_cast<Entity>(-1);
-
 // Таблицы приходят из разбора по одной: строки компонентов заводятся до данных таблицы, и числовые
 // поля читатель кладёт прямо в колонки ECS.
 class SceneLoader final : public sheaf::TableVisitor {
@@ -241,8 +241,12 @@ public:
         size_t first = 0;
         for (const sheaf::Component& c : t.components) {
             if (const ComponentSpec* h = ComponentSpecRegistry::Get().ByName(c.name)) {
+                if (!sig.insert(h->sig_type).second) {
+                    Log::Warn("LoadScene: component '{}' repeated in table - table skipped", c.name);
+                    specs_.clear();
+                    return;
+                }
                 specs_.push_back({ h, &c, first });
-                sig.insert(h->sig_type);
             } else {
                 unknown.insert(c.name);
             }
@@ -356,10 +360,14 @@ std::expected<std::vector<Entity>, std::string> ObjectManager::LoadScene(const S
 
 Entity ObjectManager::CreateEntityFromSpecs(SceneData* scene, const std::vector<const ComponentSpec*>& specs)
 {
-    if (!scene || specs.empty()) { Log::Warn("CreateEntityFromSpecs: null scene or empty set"); return static_cast<Entity>(-1); }
+    if (!scene || specs.empty()) { Log::Warn("CreateEntityFromSpecs: null scene or empty set"); return kNoEntity; }
 
     std::set<std::type_index> sig;
-    for (const ComponentSpec* s : specs) sig.insert(s->sig_type);
+    for (const ComponentSpec* s : specs)
+        if (!sig.insert(s->sig_type).second) {
+            Log::Warn("CreateEntityFromSpecs: component repeated in set - entity not created");
+            return kNoEntity;
+        }
 
     Archetype& arch = scene->archetypes[sig];
     Entity e = scene->next_entity_id++;
