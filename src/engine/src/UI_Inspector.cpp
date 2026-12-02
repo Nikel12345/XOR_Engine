@@ -522,6 +522,10 @@ namespace {
     std::string       g_folder_path;
     std::atomic<bool> g_folder_ready{ false };
 
+    const SDL_DialogFileFilter* g_dialog_filters  = nullptr;
+    int                         g_dialog_nfilters = 0;
+    std::string                 g_folder_root;
+
     void SDLCALL OnFilePicked(void*, const char* const* filelist, int)
     {
         if (filelist && filelist[0]) {
@@ -541,8 +545,12 @@ namespace {
     // SDL требует main-поток.
     void OpenFileDialog(PickTarget target, const SDL_DialogFileFilter* filters, int nfilters)
     {
-        g_pick_target = target;
-        SDL_ShowOpenFileDialog(OnFilePicked, nullptr, nullptr, filters, nfilters, nullptr, false);
+        g_pick_target     = target;
+        g_dialog_filters  = filters;
+        g_dialog_nfilters = nfilters;
+        SDL_RunOnMainThread([](void*) {
+            SDL_ShowOpenFileDialog(OnFilePicked, nullptr, nullptr, g_dialog_filters, g_dialog_nfilters, nullptr, false);
+        }, nullptr, false);
     }
 
     std::filesystem::path PathFromU8(const std::string& s)
@@ -584,7 +592,10 @@ namespace {
                 Log::Warn("[Path] '{}' is outside the project ({}) - pick a folder INSIDE the project to copy it into",
                         raw, U8FromPath(root));
                 { std::lock_guard<std::mutex> lk(g_pick_mtx); g_copy_src = raw; }
-                SDL_ShowOpenFolderDialog(OnFolderPicked, nullptr, nullptr, root.string().c_str(), false);
+                g_folder_root = root.string();
+                SDL_RunOnMainThread([](void*) {
+                    SDL_ShowOpenFolderDialog(OnFolderPicked, nullptr, nullptr, g_folder_root.c_str(), false);
+                }, nullptr, false);
             }
         }
 
