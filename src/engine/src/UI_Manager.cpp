@@ -197,8 +197,7 @@ void UI_Manager::Clear()
     scroll_views.clear();
 
     elements.clear();
-    unsaved_edits  = 0;
-    source_unsaved = false;
+    unsaved_edits = 0;
     loops.clear();
     bindings.clear();
     dirty_bindings.clear();
@@ -211,7 +210,6 @@ void UI_Manager::Reset()
 {
     Clear();
     document_source.clear();
-    disk_source.clear();
     created_entities.clear();   // энтити не удаляем: их уже нет, id принадлежат новой сцене
     click_instructions.clear();
     pending_clicks.clear();

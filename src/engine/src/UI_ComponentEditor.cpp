@@ -144,6 +144,8 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             break;
         }
         default: {
+            // Строку компонента sim переприсваивает посреди кадра, и c_str() может указать в освобождённый
+            // буфер (WARNINGS.md, «Панель держит ссылку в живое состояние»).
             if (ro) { ImGui::LabelText(f.key, "%s", f.get_str(arch, row).c_str()); break; }
             char buf[256];
             snprintf(buf, sizeof buf, "%s", f.get_str(arch, row).c_str());

@@ -418,6 +418,7 @@ Karis-average в префильтре гасит симптом, но не пр�
 | `UI_AssetBrowser.cpp`, `material_preview` | обход `shader_programs`, `textures` и `*params` для каждой плитки | те же команды материала |
 | `UI_AssetBrowser.cpp`, `tiles` | строку имени и объект ячейки реестра на всю плитку | переименование, пересоздание, удаление ресурса |
 | `UI_ComponentEditor.cpp`, `DrawRenderableSection` | `rend.materials[row]` — ссылку в колонку архетипа | рост архетипа (`CreateEntity`, загрузка из формы создания) |
+| `UI_ComponentEditor.cpp`, `DrawComponentFields`, строковое поле | `c_str()` строки компонента | переприсваивание строки: код игры (имя в `Player` по клику в game), правка поля из инспектора |
 | `UI_Inspector.cpp`, `InspectEntity` | номер строки и `find` по таблицам `SceneData` на весь кадр | удаление в том же архетипе переставляет строки, рост сцены перестраивает таблицы |
 | `UI_Hierarchy.cpp`, список сущностей | обход `scene->archetypes` | появление нового архетипа |
 

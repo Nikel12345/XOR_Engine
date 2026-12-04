@@ -62,39 +62,21 @@ bool UI_Manager::Load(const FontManager* font_manager, const std::string& path)
 {
     std::string source;
     if (!ReadTextFile(path, source)) { Log::Warn("UI_Manager::Load: cannot open '{}'", path); return false; }
-    if (!LoadSource(font_manager, path, source)) return false;
-    disk_source = std::move(source);
-    return true;
+    return LoadSource(font_manager, path, source);
 }
 
-bool UI_Manager::Save(const FontManager* font_manager, const std::string& copy_path)
+bool UI_Manager::Save(const FontManager* font_manager, const std::string& path)
 {
-    if (document_path.empty()) { Log::Warn("UI_Manager::Save: no UI file is loaded"); return false; }
-    const bool in_place = copy_path.empty();
-    if (in_place && !HasUnsavedChanges()) return true;
-    // LoadSource через Clear чистит document_path.
-    const std::string path = document_path;
-    const std::string& target = in_place ? path : copy_path;
-    if (in_place) {
-        std::string disk;
-        if (!ReadTextFile(path, disk)) { Log::Warn("UI_Manager::Save: cannot read '{}'", path); return false; }
-        if (disk != disk_source) {
-            Log::Warn("UI_Manager::Save: '{}' was changed outside the editor; Load picks it up and drops the edits", path);
-            return false;
-        }
-    }
-
+    if (document_path.empty()) return true;
     if (unsaved_edits > 0) {
-        if (!LoadSource(font_manager, path, PatchUISource(document_source, elements))) {
-            Log::Warn("UI_Manager::Save: the edited file does not load, '{}' is not written", target);
+        // LoadSource через Clear чистит document_path.
+        const std::string loaded_path = document_path;
+        if (!LoadSource(font_manager, loaded_path, PatchUISource(document_source, elements))) {
+            Log::Warn("UI_Manager::Save: the edited file does not load, '{}' is not written", path);
             return false;
         }
-        source_unsaved = true;
     }
-    if (!WriteTextFile(target, document_source)) { Log::Warn("UI_Manager::Save: cannot write '{}'", target); return false; }
-    if (!in_place) return true;
-    disk_source    = document_source;
-    source_unsaved = false;
+    if (!WriteTextFile(path, document_source)) { Log::Warn("UI_Manager::Save: cannot write '{}'", path); return false; }
     return true;
 }
 

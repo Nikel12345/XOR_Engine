@@ -516,9 +516,9 @@ void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_ro
 	SaveShaders  (dir, shader_manager, model_manager, texture_manager, buffer_manager, pass_manager);
 	SaveMaterials(dir, material_manager, texture_manager, shader_manager);
 
-	if (ui_manager && std::filesystem::exists(ui_path)) {
+	if (ui_manager) {
 		std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
-		ui_manager->Save(font_manager, scene_name == active ? std::string() : dir + "/ui.html");
+		ui_manager->Save(font_manager, dir + "/ui.html");
 	}
 
 	Log::Info("SaveScene: wrote active scene '{}' to '{}'", active, dir);
@@ -749,7 +749,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 		}
 	}
 
-	const bool objects_only = !slot.empty() && scene_name == object_manager->GetActiveSceneName();
+	const bool objects_only = !slot.empty() && !scene_name.empty() && scene_name == object_manager->GetActiveSceneName();
 
 	engine_context->ExecuteSceneDestructors();
 
@@ -811,5 +811,5 @@ void Engine::SaveUI()
 {
 	// Save загружает дерево заново из текста с правками.
 	std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
-	if (ui_manager) ui_manager->Save(font_manager);
+	if (ui_manager) ui_manager->Save(font_manager, ui_path);
 }

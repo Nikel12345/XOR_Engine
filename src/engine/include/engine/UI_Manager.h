@@ -120,9 +120,8 @@ public:
     ~UI_Manager();
 
     bool Load(const FontManager* font_manager, const std::string& path);
-    // Непустой copy_path: текст с правками пишется туда, загруженный файл и его несохранённое остаются.
-    bool Save(const FontManager* font_manager, const std::string& copy_path = "");
-    bool HasUnsavedChanges() const { return unsaved_edits > 0 || source_unsaved; }
+    bool Save(const FontManager* font_manager, const std::string& path);
+    bool HasUnsavedChanges() const { return unsaved_edits > 0; }
     void Reset();
 
     UIVarId InternVar(const std::string& name);
@@ -222,9 +221,7 @@ private:
     std::vector<UIBindingIndex> dirty_bindings;
     std::string                 document_path;
     std::string                 document_source;
-    std::string                 disk_source;
     uint32_t                    unsaved_edits = 0;
-    bool                        source_unsaved = false;
 
     std::unordered_map<std::string, UIClickFunc> click_instructions;
     std::vector<UIClick>                         pending_clicks;
