@@ -102,7 +102,6 @@ struct UIElement {
 struct UIDocumentVar {
     std::string name;
     std::string default_value;
-    std::string value;
     UIVarId     id;
 };
 

@@ -8,7 +8,7 @@ Sheaf — бинарный файл с объектами сцены. Внутр
 
 Расширение — `.sheaf`. Все числа little-endian. Значения не выровнены.
 
-В Sheaf лежат объекты сцены: `Engine::SaveScene` пишет их в `scene.sheaf` папки сцены,
+В Sheaf лежат объекты сцены: `Engine::SaveScene` пишет их в `scene.sheaf` папки сцены или в файл сейва,
 `Engine::LoadScene` грузит оттуда (см. [`ARCHITECTURE.md`](ARCHITECTURE.md), раздел о сценах).
 Манифесты ресурсов рядом с ним — json.
 

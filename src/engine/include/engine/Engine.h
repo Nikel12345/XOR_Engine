@@ -99,8 +99,8 @@ public:
     UI_Manager* GetUIManager() const { return ui_manager; }
 
 
-    void SaveScene(const SceneName& scene_name, const std::string& scenes_root);
-    void LoadScene(const SceneName& scene_name, const std::string& scenes_root);
+    void SaveScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot);
+    void LoadScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot);
     void LoadUI();
     void SaveUI();
 

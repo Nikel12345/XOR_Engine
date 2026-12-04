@@ -67,27 +67,32 @@ bool UI_Manager::Load(const FontManager* font_manager, const std::string& path)
     return true;
 }
 
-bool UI_Manager::Save(const FontManager* font_manager)
+bool UI_Manager::Save(const FontManager* font_manager, const std::string& copy_path)
 {
     if (document_path.empty()) { Log::Warn("UI_Manager::Save: no UI file is loaded"); return false; }
-    if (!HasUnsavedChanges()) return true;
+    const bool in_place = copy_path.empty();
+    if (in_place && !HasUnsavedChanges()) return true;
     // LoadSource через Clear чистит document_path.
     const std::string path = document_path;
-    std::string disk;
-    if (!ReadTextFile(path, disk)) { Log::Warn("UI_Manager::Save: cannot read '{}'", path); return false; }
-    if (disk != disk_source) {
-        Log::Warn("UI_Manager::Save: '{}' was changed outside the editor; Load picks it up and drops the edits", path);
-        return false;
+    const std::string& target = in_place ? path : copy_path;
+    if (in_place) {
+        std::string disk;
+        if (!ReadTextFile(path, disk)) { Log::Warn("UI_Manager::Save: cannot read '{}'", path); return false; }
+        if (disk != disk_source) {
+            Log::Warn("UI_Manager::Save: '{}' was changed outside the editor; Load picks it up and drops the edits", path);
+            return false;
+        }
     }
 
     if (unsaved_edits > 0) {
         if (!LoadSource(font_manager, path, PatchUISource(document_source, elements))) {
-            Log::Warn("UI_Manager::Save: the edited file does not load, '{}' is not written", path);
+            Log::Warn("UI_Manager::Save: the edited file does not load, '{}' is not written", target);
             return false;
         }
         source_unsaved = true;
     }
-    if (!WriteTextFile(path, document_source)) { Log::Warn("UI_Manager::Save: cannot write '{}'", path); return false; }
+    if (!WriteTextFile(target, document_source)) { Log::Warn("UI_Manager::Save: cannot write '{}'", target); return false; }
+    if (!in_place) return true;
     disk_source    = document_source;
     source_unsaved = false;
     return true;
@@ -104,13 +109,7 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
 
     std::vector<std::string> errors;
     std::vector<UIDocumentVar> vars = ReadUIVars(*document, path, errors);
-    for (UIDocumentVar& var : vars) {
-        var.id = InternVar(var.name);
-        const UIVar* existing = variables.Get(var.id);
-        const auto scalar = existing->elements.find(UIVarKey{});
-        const bool assigned = scalar != existing->elements.end() && scalar->second.assigned;
-        var.value = assigned ? scalar->second.value : var.default_value;
-    }
+    for (UIDocumentVar& var : vars) var.id = InternVar(var.name);
     std::vector<UIElement> loaded = LoadUIElements(*document, path, vars, font_manager, errors);
     if (!errors.empty()) {
         for (const std::string& error : errors) Log::Warn("UI_Manager::Load: {}", error);
@@ -119,11 +118,12 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
 
     for (const UIDocumentVar& var : vars) variables.Get(var.id)->default_value = var.default_value;
 
+    // Стиль корня читает переменные — только после Clear, который сбрасывает их значения.
+    Clear();
     const UIVarKey no_instance;
     const auto value_of = [this, &no_instance](const UITemplatePart& part) { return PartValue(part, no_instance); };
     const UIElementIndex root_element{ 0 };
     const UIStyle root_values = RenderUIDeclarations(loaded[root_element.value].Style()->declarations, value_of, path).style;
-    Clear();
     root = MakeNode({});
     SetNodeStyle(root, root_values);
     elements        = std::move(loaded);

@@ -202,12 +202,8 @@ void UI_Manager::Clear()
     loops.clear();
     bindings.clear();
     dirty_bindings.clear();
-    for (int32_t i = 0; i < variables.Count(); ++i) {
-        UIVar* var = variables.Get(UIVarId{ i });
-        if (!var) continue;
-        for (auto& entry : var->elements) entry.second.bindings.clear();
-        std::erase_if(var->elements, [](const auto& entry) { return !entry.second.assigned; });
-    }
+    for (int32_t i = 0; i < variables.Count(); ++i)
+        if (UIVar* var = variables.Get(UIVarId{ i })) var->elements.clear();
     document_path.clear();
 }
 

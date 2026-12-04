@@ -172,7 +172,7 @@ struct UILoadState {
         if (const std::string* literal = std::get_if<std::string>(&part)) return *literal;
         if (const UIVarReference* reference = std::get_if<UIVarReference>(&part)) {
             for (const UIDocumentVar& var : vars)
-                if (var.id == reference->var) return reference->key.empty() ? var.value : var.default_value;
+                if (var.id == reference->var) return var.default_value;
             return {};
         }
         if (std::holds_alternative<UILoopIndexReference>(part)) return "0";

@@ -348,15 +348,15 @@ bool EngineContext::WantCaptureKeyboard() const
 	return UI_ImGui::WantCaptureKeyboard() || ui_manager->WantCaptureKeyboard();
 }
 
-void EngineContext::SaveScene(const SceneName& scene_name, const std::string& scenes_root)
+void EngineContext::SaveScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot)
 {
-	if (engine) engine->SaveScene(scene_name, scenes_root);
+	if (engine) engine->SaveScene(scene_name, scenes_root, slot);
 	else Log::Warn("SaveScene: engine back-pointer not set");
 }
 
-void EngineContext::LoadScene(const SceneName& scene_name, const std::string& scenes_root)
+void EngineContext::LoadScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot)
 {
-	if (engine) engine->LoadScene(scene_name, scenes_root);
+	if (engine) engine->LoadScene(scene_name, scenes_root, slot);
 	else Log::Warn("LoadScene: engine back-pointer not set");
 }
 

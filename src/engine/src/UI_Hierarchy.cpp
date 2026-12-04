@@ -23,6 +23,7 @@ using namespace ui;
 namespace {
     std::vector<std::string> g_scene_dirs;
     double g_scene_dirs_time = -1.0;
+    char   g_new_scene_name[64] = {};
 
     void RescanSceneDirs()
     {
@@ -180,27 +181,31 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
         const SceneName active = om->GetActiveSceneName();
         if (g_scene_dirs_time < 0.0 || ImGui::GetTime() - g_scene_dirs_time > 1.0) RescanSceneDirs();
 
+        float name_width = ImGui::GetFontSize() * 6.0f;
+        for (const std::string& name : g_scene_dirs) name_width = std::max(name_width, ImGui::CalcTextSize(name.c_str()).x);
+
         InputManager* im = ctx->GetInputManager();
+        ImGui::SetNextItemWidth(name_width);
+        ImGui::InputText("##new_scene", g_new_scene_name, sizeof(g_new_scene_name));
+        ImGui::SameLine();
+        ImGui::BeginDisabled(g_new_scene_name[0] == '\0');
+        if (ImGui::SmallButton("Save##new_scene")) {
+            cmd::Push<CommandId::SaveScene>(im, std::string(g_new_scene_name), kScenesRoot);
+            g_scene_dirs_time = -1.0;
+        }
+        ImGui::EndDisabled();
+
         for (const std::string& name : g_scene_dirs) {
             ImGui::PushID(name.c_str());
-            if (ImGui::SmallButton("Load"))
-                cmd::Push<CommandId::LoadScene>(im, name, kScenesRoot);
+            ImGui::Selectable(name.c_str(), name == active, ImGuiSelectableFlags_None, ImVec2(name_width, 0.0f));
             ImGui::SameLine();
+            ImGui::BeginDisabled(name != active);
             if (ImGui::SmallButton("Save"))
                 cmd::Push<CommandId::SaveScene>(im, name, kScenesRoot);
+            ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::Selectable(name.c_str(), name == active);
-            ImGui::PopID();
-        }
-
-        if (!active.empty() && std::find(g_scene_dirs.begin(), g_scene_dirs.end(), active) == g_scene_dirs.end()) {
-            ImGui::PushID(active.c_str());
-            if (ImGui::SmallButton("Save")) {
-                cmd::Push<CommandId::SaveScene>(im, active, kScenesRoot);
-                g_scene_dirs_time = -1.0;
-            }
-            ImGui::SameLine();
-            ImGui::Selectable(active.c_str(), true);
+            if (ImGui::SmallButton("Load"))
+                cmd::Push<CommandId::LoadScene>(im, name, kScenesRoot);
             ImGui::PopID();
         }
     }

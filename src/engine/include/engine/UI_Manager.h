@@ -120,7 +120,8 @@ public:
     ~UI_Manager();
 
     bool Load(const FontManager* font_manager, const std::string& path);
-    bool Save(const FontManager* font_manager);
+    // Непустой copy_path: текст с правками пишется туда, загруженный файл и его несохранённое остаются.
+    bool Save(const FontManager* font_manager, const std::string& copy_path = "");
     bool HasUnsavedChanges() const { return unsaved_edits > 0 || source_unsaved; }
     void Reset();
 

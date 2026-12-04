@@ -111,8 +111,8 @@ public:
 	// Строка трансформа остаётся на месте, индексы соседей не сдвигаются.
 	void HideEntity(const SceneName& scene_name, Entity e, bool visible);
 
-	void SaveScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot);
-	void LoadScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot);
+	void SaveScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot, const std::string& slot = "");
+	void LoadScene(const SceneName& scene_name, const std::string& scenes_root = kScenesRoot, const std::string& slot = "");
 	void LoadUI();
 	void SaveUI();
 	void ExecuteSceneGenerators();

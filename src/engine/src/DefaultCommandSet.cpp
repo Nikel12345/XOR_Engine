@@ -122,13 +122,13 @@ void DefaultCommandSet::SetSceneCommands(InputManager& im)
 	cmd::Register<CommandId::SaveScene>(im,
 		[](EngineContext* ctx, const SceneIOCmd& c)
 		{
-			ctx->SaveScene(c.scene, c.path);
+			ctx->SaveScene(c.scene, c.path, c.slot);
 		});
 
 	cmd::Register<CommandId::LoadScene>(im,
 		[](EngineContext* ctx, const SceneIOCmd& c)
 		{
-			ctx->LoadScene(c.scene, c.path);
+			ctx->LoadScene(c.scene, c.path, c.slot);
 		});
 
 	cmd::Register<CommandId::LoadUI>(im,

@@ -478,33 +478,50 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 	d.Write(dir, "materials.json", "materials", saved);
 }
 
-void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_root)
+void Engine::SaveScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot)
 {
-	SceneData* scene = object_manager->GetScene(scene_name, true);
-	if (!scene) { Log::Warn("SaveScene: scene '{}' not found", scene_name); return; }
+	SceneData* scene = object_manager->GetActiveScene();
+	if (!scene) { Log::Warn("SaveScene: no active scene - not saved"); return; }
+	const SceneName active = object_manager->GetActiveSceneName();
+	const bool folder_name = !scene_name.empty() && scene_name != "." && scene_name != ".."
+	                         && std::filesystem::path(scene_name).filename().string() == scene_name;
+	if (!folder_name) { Log::Warn("SaveScene: '{}' is not a folder name - not saved", scene_name); return; }
+	if (std::filesystem::path(slot).filename().string() != slot) { Log::Warn("SaveScene: slot '{}' is not a file name - not saved", slot); return; }
 
 	const std::string dir = scenes_root + "/" + scene_name;
+	if (scene_name != active && (!slot.empty() || std::filesystem::exists(dir))) {
+		Log::Warn("SaveScene: '{}' is not the active scene '{}' - not saved", scene_name, active);
+		return;
+	}
+	const std::filesystem::path objects_path = slot.empty() ? std::filesystem::path(dir) / "scene.sheaf"
+	                                                        : std::filesystem::path(dir) / "saves" / (slot + ".sheaf");
 
 	std::error_code ec;
-	std::filesystem::create_directories(dir, ec);
-	if (ec) { Log::Warn("SaveScene: cannot create dir '{}' ({})", dir, ec.message()); return; }
+	std::filesystem::create_directories(objects_path.parent_path(), ec);
+	if (ec) { Log::Warn("SaveScene: cannot create dir '{}' ({})", objects_path.parent_path().string(), ec.message()); return; }
 
 	{
 		const Uint64 t0 = SDL_GetTicksNS();
 		const std::vector<uint8_t> bytes = object_manager->SaveScene(scene);
-		const std::string path = dir + "/scene.sheaf";
-		std::ofstream f(path, std::ios::binary);
-		if (!f) { Log::Warn("SaveScene: cannot open '{}' for write", path); return; }
+		std::ofstream f(objects_path, std::ios::binary);
+		if (!f) { Log::Warn("SaveScene: cannot open '{}' for write", objects_path.string()); return; }
 		f.write(reinterpret_cast<const char*>(bytes.data()), safe_size_ss(bytes.size()));
-		Log::Info("SaveScene: scene.sheaf {} bytes, {:.1f} ms", bytes.size(), (SDL_GetTicksNS() - t0) / 1e6);
+		Log::Info("SaveScene: '{}' {} bytes, {:.1f} ms", objects_path.string(), bytes.size(), (SDL_GetTicksNS() - t0) / 1e6);
 	}
+
+	if (!slot.empty()) return;
 
 	SaveTextures (dir, texture_manager);
 	SaveModels   (dir, model_manager);
 	SaveShaders  (dir, shader_manager, model_manager, texture_manager, buffer_manager, pass_manager);
 	SaveMaterials(dir, material_manager, texture_manager, shader_manager);
 
-	Log::Info("SaveScene: wrote scene '{}' to '{}'", scene_name, dir);
+	if (ui_manager && std::filesystem::exists(ui_path)) {
+		std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
+		ui_manager->Save(font_manager, scene_name == active ? std::string() : dir + "/ui.html");
+	}
+
+	Log::Info("SaveScene: wrote active scene '{}' to '{}'", active, dir);
 }
 
 static void LoadTextures(const std::string& dir, TextureManager* tm, EngineContext* ctx)
@@ -706,8 +723,10 @@ void Engine::ClearScenes()
 	batch_builder->SetDirtyBatches(true);
 }
 
-void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_root)
+void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot)
 {
+	if (std::filesystem::path(slot).filename().string() != slot) { Log::Warn("LoadScene: slot '{}' is not a file name - not loaded", slot); return; }
+
 	std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
 
 	const std::string dir = scenes_root + "/" + scene_name;
@@ -717,9 +736,10 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 	std::vector<uint8_t> bytes;
 	{
 		PhaseTimer t(read_ms);
-		const std::string scene_path = dir + "/scene.sheaf";
-		std::ifstream f(scene_path, std::ios::binary | std::ios::ate);
-		if (!f) { Log::Warn("LoadScene: cannot open '{}'", scene_path); return; }
+		const std::filesystem::path objects_path = slot.empty() ? std::filesystem::path(dir) / "scene.sheaf"
+		                                                        : std::filesystem::path(dir) / "saves" / (slot + ".sheaf");
+		std::ifstream f(objects_path, std::ios::binary | std::ios::ate);
+		if (!f) { Log::Warn("LoadScene: cannot open '{}'", objects_path.string()); return; }
 		const std::streamoff sz = f.tellg();
 		if (sz > 0) {
 			bytes.resize(static_cast<size_t>(sz));
@@ -729,14 +749,24 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 		}
 	}
 
+	const bool objects_only = !slot.empty() && scene_name == object_manager->GetActiveSceneName();
+
 	engine_context->ExecuteSceneDestructors();
 
-	{ PhaseTimer t(wipe_ms); ClearScenes(); }
+	if (objects_only) {
+		PhaseTimer t(wipe_ms);
+		object_manager->ClearScene(object_manager->GetActiveScene());
+		if (ui_manager) ui_manager->Reset();
+		UI_ImGui::ClearSelection();
+	}
+	else {
+		{ PhaseTimer t(wipe_ms); ClearScenes(); }
 
-	{ PhaseTimer t(tex_ms); LoadTextures (dir, texture_manager, engine_context); }
-	{ PhaseTimer t(mdl_ms); LoadModels   (dir, model_manager); }
-	{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager, pass_manager); }
-	{ PhaseTimer t(mat_ms); LoadMaterials(dir, material_manager, texture_manager, shader_manager); }
+		{ PhaseTimer t(tex_ms); LoadTextures (dir, texture_manager, engine_context); }
+		{ PhaseTimer t(mdl_ms); LoadModels   (dir, model_manager); }
+		{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager, pass_manager); }
+		{ PhaseTimer t(mat_ms); LoadMaterials(dir, material_manager, texture_manager, shader_manager); }
+	}
 
 	size_t loaded_count = 0;
 	{
@@ -764,7 +794,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 	shader_manager->ReportOrphanCodeBindings();
 
 	batch_builder->SetDirtyBatches(true);
-	Log::Info("LoadScene: loaded scene '{}' from '{}'", scene_name, dir);
+	Log::Info("LoadScene: loaded scene '{}' from '{}'{}", scene_name, dir, objects_only ? " - objects and UI only" : "");
 	Log::Info("LoadScene TIMING [{} ent, {:.1f} MB]: read={:.1f}  wipe={:.1f}  tex={:.1f}  mdl={:.1f}  shd={:.1f}  mat={:.1f}  ecs={:.1f}  | total={:.1f} ms",
 		loaded_count, bytes.size() / (1024.0 * 1024.0),
 		read_ms, wipe_ms, tex_ms, mdl_ms, shd_ms, mat_ms, ecs_ms,

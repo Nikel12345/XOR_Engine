@@ -174,6 +174,7 @@ template<> struct CommandPayload<CommandId::SetEntityTextureVariant> { using typ
 struct SceneIOCmd {
     std::string scene;
     std::string path;
+    std::string slot;
 };
 template<> struct CommandPayload<CommandId::SaveScene> { using type = SceneIOCmd; };
 template<> struct CommandPayload<CommandId::LoadScene> { using type = SceneIOCmd; };
