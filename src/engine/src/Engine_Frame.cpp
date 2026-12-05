@@ -50,6 +50,7 @@ void Engine::PrepareFunc(uint8_t slot)
 		PROF_SCOPE(Sim, " trash+reclaim");
 		const uint64_t fences_done = slot_controller->RenderFencesDone();
 		buffer_manager->TrashBuffers(fences_done);
+		texture_manager->TrashGrownTextures(fences_done);
 		model_manager->ReclaimRanges();
 	}
 

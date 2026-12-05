@@ -21,6 +21,11 @@ struct TextureData {
 	uint32_t layer_span = 1;
 };
 
+enum struct AtlasResizeBehaviour {
+	RESIZE_ONLY,
+	RESIZE_AND_COPY
+};
+
 struct TextureAtlas{
 	ResourceTag tags = ResourceTag::None;
 
@@ -30,6 +35,7 @@ struct TextureAtlas{
 	std::string name;
 	TextureAtlas* shares_with = nullptr;
 	uint8_t padding = 0;
+	AtlasResizeBehaviour resize_behaviour = AtlasResizeBehaviour::RESIZE_AND_COPY;
 };
 
 struct TextureHandle {

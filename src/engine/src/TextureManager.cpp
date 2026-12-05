@@ -215,17 +215,27 @@ void TextureManager::QueueDeleteTexture(SDL_GPUTexture* texture)
     texture_trash.push_back({ texture });
 }
 
-void TextureManager::TrashTextures(uint64_t fences_done)
+static void ReleaseReadyTextures(SDL_GPUDevice* dev, std::deque<PendingTextureDestroy>& trash, uint64_t fences_done)
 {
-    auto it = texture_trash.begin();
-    while (it != texture_trash.end()) {
+    auto it = trash.begin();
+    while (it != trash.end()) {
         if (it->ready_at == 0) { it->ready_at = fences_done + BUFFERING_LEVEL; ++it; }
         else if (fences_done >= it->ready_at) {
             SDL_ReleaseGPUTexture(dev, it->tex);
-            it = texture_trash.erase(it);
+            it = trash.erase(it);
         }
         else ++it;
     }
+}
+
+void TextureManager::TrashTextures(uint64_t fences_done)
+{
+    ReleaseReadyTextures(dev, texture_trash, fences_done);
+}
+
+void TextureManager::TrashGrownTextures(uint64_t fences_done)
+{
+    ReleaseReadyTextures(dev, grown_texture_trash, fences_done);
 }
 
 void TextureManager::CreateResizeInstruction(const std::string& key, TextureResizeFunc fn)
@@ -259,14 +269,53 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
     SDL_GPUTexture* old_tex = atlas->texture_binding.texture;
     atlas->texture_binding.texture = CreateGPU_Texture(tci);
     atlas->tci = tci;
+    _GiveTextureToSharers(atlas);
+    QueueDeleteTexture(old_tex);
+}
+
+void TextureManager::_GiveTextureToSharers(const TextureAtlas* source)
+{
     for (int32_t i = 0; i < atlases_data.Count(); ++i) {
         TextureAtlas* sharer = atlases_data.At(i).object.get();
-        if (sharer && sharer->shares_with == atlas) {
-            sharer->texture_binding.texture = atlas->texture_binding.texture;
-            sharer->tci = atlas->tci;
+        if (sharer && sharer->shares_with == source) {
+            sharer->texture_binding.texture = source->texture_binding.texture;
+            sharer->tci = source->tci;
         }
     }
-    QueueDeleteTexture(old_tex);
+}
+
+void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtlas* atlas, Uint32 required_layers)
+{
+    const Uint32 old_layers = atlas->tci.layer_count_or_depth;
+    if (old_layers >= required_layers) return;
+
+    atlas->tci.layer_count_or_depth = required_layers;
+    SDL_GPUTexture* old_texture = atlas->texture_binding.texture;
+    if (!old_texture) {
+        _GiveTextureToSharers(atlas);
+        return;
+    }
+
+    Log::Info("TM: Growing atlas '{}' from {} to {} layers", atlas->name, old_layers, required_layers);
+
+    SDL_GPUTexture* new_texture = CreateGPU_Texture(atlas->tci);
+    if (!new_texture)
+        Log::Error("TM: atlas '{}' failed to grow to {} layers: {}", atlas->name, required_layers, SDL_GetError());
+    SDL_SetGPUTextureName(dev, new_texture, atlas->name.c_str());
+
+    if (atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
+        for (Uint32 layer = 0; layer < old_layers; ++layer)
+            for (Uint32 mip = 0; mip < atlas->tci.num_levels; ++mip) {
+                SDL_GPUTextureLocation src{ old_texture, mip, layer, 0, 0, 0 };
+                SDL_GPUTextureLocation dst{ new_texture, mip, layer, 0, 0, 0 };
+                SDL_CopyGPUTextureToTexture(copy_pass, &src, &dst,
+                    SDL_max(atlas->tci.width >> mip, 1u), SDL_max(atlas->tci.height >> mip, 1u), 1, false);
+            }
+    }
+
+    atlas->texture_binding.texture = new_texture;
+    _GiveTextureToSharers(atlas);
+    grown_texture_trash.push_back({ old_texture });
 }
 
 static uint16_t PackUnorm16(float value) {
@@ -311,6 +360,13 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         return false;
     }
 
+    // Сверх числа слоёв укладка идёт только там, где рост меняет лишь число слоёв: у 2D и CUBE он
+    // сменил бы тип текстуры, а его объявляет шейдер. Атлас с shares_with не растёт: его тело — тело
+    // владельца, и рост отправил бы его в корзину из-под владельца.
+    const bool growable = !atlas->shares_with
+                       && (atlas->tci.type == SDL_GPU_TEXTURETYPE_2D_ARRAY
+                        || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
+
     if (task.layer_span > 1) {
         const uint32_t span = task.layer_span;
         // Полнослойность — инвариант: сядь запись в остаток, освобождение вернуло бы чужое место.
@@ -330,7 +386,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         }
         if (base == UINT32_MAX) {
             const uint32_t start = safe_u32((packer.layers.size() + span - 1) / span) * span;
-            if (start + span <= atlas->tci.layer_count_or_depth) {
+            if (growable || start + span <= atlas->tci.layer_count_or_depth) {
                 while (packer.layers.size() < start + span) {
                     AtlasPacker::Layer empty_layer;
                     empty_layer.reset((int)atlas->tci.width, (int)atlas->tci.height);
@@ -355,7 +411,6 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
 
         preview.Request(task.id, atlas, 0, 0, src_width, src_height, base);
 
-        task.dst.texture   = atlas->texture_binding.texture;
         task.dst.x         = 0;
         task.dst.y         = 0;
         task.dst.z         = 0;
@@ -382,7 +437,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
             if (auto placed = packer.layers[layer].insert((int)outer_width, (int)outer_height)) {
                 placed_layer = layer; outer = *placed; return true;
             }
-        if (allow_new_layer && packer.layers.size() < atlas->tci.layer_count_or_depth) {
+        if (allow_new_layer && (growable || packer.layers.size() < atlas->tci.layer_count_or_depth)) {
             AtlasPacker::Layer empty_layer;
             empty_layer.reset((int)atlas->tci.width, (int)atlas->tci.height);
             if (auto placed = empty_layer.insert((int)outer_width, (int)outer_height)) {
@@ -433,7 +488,6 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         task.size   = (uint32_t)task.pixels.size();
     }
 
-    task.dst.texture   = atlas->texture_binding.texture;
     task.dst.x         = (Uint32)outer.x;
     task.dst.y         = (Uint32)outer.y;
     task.dst.z         = 0;
@@ -508,6 +562,9 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
     if (texture_upload_tasks.empty())
         return nullptr;
 
+    for (const auto& task : texture_upload_tasks)
+        if (task.placed && task.atlas)
+            _EnsureAtlasCapacity(copy_pass, task.atlas, safe_u32(atlas_packers[task.atlas]->layers.size()));
 
     constexpr SDL_GPUTextureUsageFlags kMipUsage =
         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
@@ -534,7 +591,8 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
     std::unordered_set<SDL_GPUTexture*> mip_decided;
 
     for (auto& task : texture_upload_tasks) {
-        if (!task.dst.texture) continue;
+        task.dst.texture = task.placed ? task.atlas->texture_binding.texture : nullptr;
+        if (!task.dst.texture || task.dst.w == 0) continue;
         SDL_GPUTextureTransferInfo src{};
         src.transfer_buffer = transfer->tb;
         src.offset = task.offset;
@@ -719,9 +777,11 @@ TextureManager::~TextureManager()
         if (pending.tex) SDL_ReleaseGPUTexture(dev, pending.tex);
     }
     texture_trash.clear();
+    for (auto& pending : grown_texture_trash)
+        if (pending.tex) SDL_ReleaseGPUTexture(dev, pending.tex);
+    grown_texture_trash.clear();
 
-    // Текстурой владеет только атлас без shares_with: разделяющий держит копию указателя
-    // владельца, после RecreateAtlasTexture она может быть уже отпущена через texture_trash.
+    // Текстурой владеет только атлас без shares_with: разделяющий держит копию указателя владельца.
     for (int32_t i = 0; i < atlases_data.Count(); ++i) {
         const TextureAtlas* atlas = atlases_data.At(i).object.get();
         if (atlas && !atlas->shares_with && atlas->texture_binding.texture)

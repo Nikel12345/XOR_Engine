@@ -80,10 +80,7 @@ public:
 
 	TextureAtlas* CreateTextureAtlas(const std::string& name, SDL_GPUTextureCreateInfo tci, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	// Вторая обёртка над ЧУЖОЙ GPU-текстурой: своё имя и свой сэмплер, тело забирается у источника
-	// на бейке (до этого в источник вливается usage, объявленный этой обёртке).
-	// ТОЛЬКО для атласов, которые не ресайзятся: указатель на текстуру копируется один раз, а
-	// RecreateAtlasTexture у источника отправит прежнюю в отложенное удаление, и обёртка останется
-	// с освобождённой. Вызывающих сейчас нет.
+	// на бейке (до этого в источник вливается usage, объявленный этой обёртке). Вызывающих сейчас нет.
 	TextureAtlas* CreateTextureAtlas(const std::string& name, TextureAtlas* existing_atlas, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	// layer_span > 1 (грани кубмапы): w/h обязаны совпасть с размером слоя, pixels держат слои стопкой.
 	TextureHandle* CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
@@ -120,6 +117,7 @@ public:
 
 	void QueueDeleteTexture(SDL_GPUTexture* texture);
 	void TrashTextures(uint64_t fences_done);
+	void TrashGrownTextures(uint64_t fences_done);
 
 	// Спец-логика вывода размера у каждого таргета своя и живёт в ЗАМЫКАНИИ; сюда приходит размер
 	// НАЗНАЧЕНИЯ (свопчейн). key — ключ идемпотентной замены, обычно имя текстуры.
@@ -168,6 +166,8 @@ private:
 	void _ReleasePendingRegions();
 	void _BuildUploadTasks();
 	bool _PlaceTask(UploadTaskTexture& task);
+	void _EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtlas* atlas, Uint32 required_layers);
+	void _GiveTextureToSharers(const TextureAtlas* source);
 	AtlasRegistry atlases_data;
 	TextureRegistry handles_data;
 	std::unordered_map<std::string, SDL_GPUSampler*> samplers_data;
@@ -183,6 +183,8 @@ private:
 	std::unordered_map<std::string, TextureResizeFunc> resize_instructions_;
 
 	std::deque<PendingTextureDestroy> texture_trash;
+	// Тела, замещённые ростом атласа. Рост идёт на sim, а texture_trash принадлежит render-потоку.
+	std::deque<PendingTextureDestroy> grown_texture_trash;
 
 
 	std::vector<TextureAtlas*> pending_atlas_bakes;
