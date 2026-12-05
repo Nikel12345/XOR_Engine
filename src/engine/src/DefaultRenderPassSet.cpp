@@ -113,10 +113,9 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
     shadow_tci.layer_count_or_depth = LightDataModule::SHADOW_LAYER_LIMIT;
 
     shadow_depth_flat_array = tm->CreateTextureAtlas(SHADOW_DEPTH_FLAT_ARRAY, shadow_tci, shadow_sampler, ResourceTag::Default | ResourceTag::System);
-    TextureAtlas* shadow_temp = tm->CreateTextureAtlas("shadow_depth_single_temp", TexturePresets::GetCreateInfo(TexturePreset::TempDepth1024), shadow_sampler, ResourceTag::Default | ResourceTag::System);
 
     RenderPassTexturesInfo shadow_rptd{};
-    shadow_rptd.CreateDepthTextureInfo(shadow_temp, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+    shadow_rptd.CreateDepthTextureInfo(shadow_depth_flat_array, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
 
     auto shadowPass = pm->CreateRenderPass(
         SHADOW_PASS,
@@ -127,8 +126,6 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
         // штампа, что и слепок.
         const uint8_t slot = pm->RenderFrame();
         const std::vector<RenderSnap::ShadowCam>& cams = ldm->AskShadowCameras(slot);
-
-        auto flat_array = tm->GetTextureAtlas(SHADOW_DEPTH_FLAT_ARRAY);
 
         // Камер в слепке не больше LightDataModule::SHADOW_LAYER_LIMIT — слоёв в атласе столько же.
         const uint32_t num_cams = safe_u32(cams.size());
@@ -143,19 +140,10 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
             st->camera_index = camera_index;
             st->max_range = cam.max_range;         // spot/sphere: max distance, direct: per-cascade far
             st->is_ortho = cam.is_ortho;           // 1 → линейная осевая глубина (directional)
+            // cycle у цели false: с ним CLEAR следующего слоя подменил бы текстуру целиком, и слои
+            // прошлых камер пропали бы.
+            rp.renderPassTexsData.depthTargetInfo.layer = safe_u32_u8(camera_index);
             pm->RenderPassStandardBody(cb, &rp, bm, tm, camera_index, st);
-
-            auto cp = SDL_BeginGPUCopyPass(cb);
-            SDL_GPUTextureLocation src = {
-                .texture = rp.renderPassTexsData.depthTargetInfo.texture,
-                .layer = 0
-            };
-            SDL_GPUTextureLocation dst = {
-                .texture = flat_array->texture_binding.texture,
-                .layer = camera_index
-            };
-            SDL_CopyGPUTextureToTexture(cp, &src, &dst, flat_array->tci.width, flat_array->tci.height, 1, false);
-            SDL_EndGPUCopyPass(cp);
         }
     },
         std::move(shadow_rptd),
