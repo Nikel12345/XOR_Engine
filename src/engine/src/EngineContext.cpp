@@ -76,7 +76,7 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 	TextureAtlas* atlas = texture_manager->GetTextureAtlas(atlas_name);
 	if (!atlas) return nullptr;
 
-	DecodedImage img = texture_loader->LoadFromFile(path, PixelFormatForGpuFormat(atlas->format));
+	DecodedImage img = texture_loader->LoadFromFile(path, PixelFormatForGpuFormat(atlas->tci.format));
 	if (!img.ok()) {
 		Log::Warn("EngineContext::CreateTextureFromFile failed to load '{}'", path);
 		return nullptr;
@@ -88,10 +88,10 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 	if (P > 0) {
 		auto is_pot = [](uint32_t v) { return v && (v & (v - 1)) == 0; };
 		const int shrink = 2 * (int)P;
-		const int nw = (is_pot(img.width)  && img.width  < atlas->width  && (int)img.width  > shrink) ? (int)img.width  - shrink : (int)img.width;
-		const int nh = (is_pot(img.height) && img.height < atlas->height && (int)img.height > shrink) ? (int)img.height - shrink : (int)img.height;
+		const int nw = (is_pot(img.width)  && img.width  < atlas->tci.width  && (int)img.width  > shrink) ? (int)img.width  - shrink : (int)img.width;
+		const int nh = (is_pot(img.height) && img.height < atlas->tci.height && (int)img.height > shrink) ? (int)img.height - shrink : (int)img.height;
 		if (nw != (int)img.width || nh != (int)img.height) {
-			const SDL_PixelFormat fmt = PixelFormatForGpuFormat(atlas->format);
+			const SDL_PixelFormat fmt = PixelFormatForGpuFormat(atlas->tci.format);
 			const int bpp = SDL_BYTESPERPIXEL(fmt);
 			SDL_Surface* src = SDL_CreateSurfaceFrom((int)img.width, (int)img.height, fmt, img.pixels.data(), (int)img.width * bpp);
 			SDL_Surface* dst = src ? SDL_ScaleSurface(src, nw, nh, SDL_SCALEMODE_LINEAR) : nullptr;
@@ -128,21 +128,21 @@ TextureHandle* EngineContext::CreateCubeMapTexture(const TextureName& name, cons
 	TextureAtlas* atlas = texture_manager->GetTextureAtlas(atlas_name);
 	if (!atlas) return nullptr;
 
-	if (atlas->texture_type != SDL_GPU_TEXTURETYPE_CUBE
-	 && atlas->texture_type != SDL_GPU_TEXTURETYPE_CUBE_ARRAY) {
-		Log::Warn("EngineContext::CreateCubeMapTexture: atlas '{}' is not a cube map (texture_type={})", atlas_name, (int)atlas->texture_type);
+	if (atlas->tci.type != SDL_GPU_TEXTURETYPE_CUBE
+	 && atlas->tci.type != SDL_GPU_TEXTURETYPE_CUBE_ARRAY) {
+		Log::Warn("EngineContext::CreateCubeMapTexture: atlas '{}' is not a cube map (texture_type={})", atlas_name, (int)atlas->tci.type);
 		return nullptr;
 	}
-	if (atlas->width != atlas->height) {
-		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' must be square ({}x{})", atlas_name, atlas->width, atlas->height);
+	if (atlas->tci.width != atlas->tci.height) {
+		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' must be square ({}x{})", atlas_name, atlas->tci.width, atlas->tci.height);
 		return nullptr;
 	}
-	if (atlas->layers < 6) {
-		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' has {} layers, a cube needs 6", atlas_name, atlas->layers);
+	if (atlas->tci.layer_count_or_depth < 6) {
+		Log::Warn("EngineContext::CreateCubeMapTexture: cube atlas '{}' has {} layers, a cube needs 6", atlas_name, atlas->tci.layer_count_or_depth);
 		return nullptr;
 	}
 
-	DecodedCubeMap cube = texture_loader->LoadCubeMapFromFile(path, atlas->width, PixelFormatForGpuFormat(atlas->format));
+	DecodedCubeMap cube = texture_loader->LoadCubeMapFromFile(path, atlas->tci.width, PixelFormatForGpuFormat(atlas->tci.format));
 	if (!cube.ok()) {
 		Log::Warn("EngineContext::CreateCubeMapTexture: failed to decode cube faces from '{}'", path);
 		return nullptr;

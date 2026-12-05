@@ -161,8 +161,8 @@ BlitPassStep* PassManager::CreateBlitPass(const BlitPassName& name, TextureAtlas
 void PassManager::SetSwapchain(SDL_GPUTexture* tex, uint32_t w, uint32_t h)
 {
 	swapchain_atlas.texture_binding.texture = tex;
-	swapchain_atlas.width = w;
-	swapchain_atlas.height = h;
+	swapchain_atlas.tci.width = w;
+	swapchain_atlas.tci.height = h;
 }
 
 void PassManager::ResolveAllTextureTargets()
@@ -238,17 +238,17 @@ void PassManager::BlitPassStandardBody(SDL_GPUCommandBuffer* cb, BlitPassStep& b
 	SDL_GPUTexture* src_tex = bp.src->texture_binding.texture;
 	SDL_GPUTexture* dst_tex = bp.dst->texture_binding.texture;
 	if (!src_tex || !dst_tex) return;
-	if (bp.src->width == 0 || bp.src->height == 0 || bp.dst->width == 0 || bp.dst->height == 0) return;
+	if (bp.src->tci.width == 0 || bp.src->tci.height == 0 || bp.dst->tci.width == 0 || bp.dst->tci.height == 0) return;
 
 	SDL_GPUBlitInfo bi{};
 	bi.source.texture = src_tex;
 	bi.source.mip_level = bp.src_mip;
 	bi.source.layer_or_depth_plane = bp.src_layer;
-	bi.source.w = bp.src->width;
-	bi.source.h = bp.src->height;
+	bi.source.w = bp.src->tci.width;
+	bi.source.h = bp.src->tci.height;
 	bi.destination.texture = dst_tex;
-	bi.destination.w = bp.dst->width;
-	bi.destination.h = bp.dst->height;
+	bi.destination.w = bp.dst->tci.width;
+	bi.destination.h = bp.dst->tci.height;
 	bi.load_op = bp.load_op;
 	bi.filter = bp.filter;
 	bi.cycle = false;

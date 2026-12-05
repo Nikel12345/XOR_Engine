@@ -82,10 +82,10 @@ std::optional<GraphicsPipelineKey> PipeManager::MakeGraphicsPipelineKey(const Sh
     key.spd = sp.spd;
     key.color_formats.reserve(pass->renderPassTexsData.color_targets.size());
     for (const ColorTarget& target : pass->renderPassTexsData.color_targets)
-        key.color_formats.push_back(target.atlas->format != SDL_GPU_TEXTUREFORMAT_INVALID
-            ? target.atlas->format : SDL_GetGPUSwapchainTextureFormat(dev, win));
+        key.color_formats.push_back(target.atlas->tci.format != SDL_GPU_TEXTUREFORMAT_INVALID
+            ? target.atlas->tci.format : SDL_GetGPUSwapchainTextureFormat(dev, win));
     const TextureAtlas* depth_atlas = pass->renderPassTexsData.depth_atlas;
-    key.depth_format = depth_atlas ? depth_atlas->format : SDL_GPU_TEXTUREFORMAT_INVALID;
+    key.depth_format = depth_atlas ? depth_atlas->tci.format : SDL_GPU_TEXTUREFORMAT_INVALID;
     return key;
 }
 

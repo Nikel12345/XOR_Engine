@@ -632,8 +632,8 @@ namespace {
     }
 
     bool IsCubeAtlas(const TextureAtlas* a) {
-        return a && (a->texture_type == SDL_GPU_TEXTURETYPE_CUBE
-                  || a->texture_type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
+        return a && (a->tci.type == SDL_GPU_TEXTURETYPE_CUBE
+                  || a->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
     }
 
     bool ResourceExists(EngineContext* ctx, SelKind kind, const std::string& name)

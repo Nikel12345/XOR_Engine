@@ -29,13 +29,7 @@ struct TextureAtlas{
 	SDL_GPUTextureCreateInfo tci{};
 	std::string name;
 	TextureAtlas* shares_with = nullptr;
-	SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_INVALID;
-	SDL_GPUTextureType texture_type = SDL_GPU_TEXTURETYPE_2D;
-	uint32_t width = 0;
-	uint32_t height = 0;
-	uint16_t layers = 0;
 	uint8_t padding = 0;
-	uint8_t mip_levels = 1;
 };
 
 struct TextureHandle {

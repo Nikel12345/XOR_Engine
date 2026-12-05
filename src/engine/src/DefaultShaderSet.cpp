@@ -263,7 +263,7 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
 
     auto moments_atlas = ctx->GetTextureAtlas(SHADOW_MOMENTS_ARRAY);
     auto blur_temp_atlas = ctx->GetTextureAtlas(SHADOW_MOMENTS_BLUR_TEMP);
-    uint32_t LAYER_COUNT = moments_atlas->layers;
+    uint32_t LAYER_COUNT = moments_atlas->tci.layer_count_or_depth;
 
     for (uint32_t L = 0; L < LAYER_COUNT; ++L) {
         std::string name_h = "csp_shadow_blur_h_" + std::to_string(L);
@@ -283,7 +283,7 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
         sm->CreateDispatchInstruction<DummyDispatchData>(name_h,
             [L, blur_temp_atlas, ldm](DispatchSizeBinder& binder, DummyDispatchData) {
             if (ldm->IsShadowLayerUsed(binder.frame, L))
-                binder.element_count = { blur_temp_atlas->width, blur_temp_atlas->height, 1 };
+                binder.element_count = { blur_temp_atlas->tci.width, blur_temp_atlas->tci.height, 1 };
             else
                 binder.element_count = { 0, 0, 0 };
         });
@@ -300,7 +300,7 @@ void DefaultShaderProgramSet::SetShadowBlurPrograms(EngineContext* ctx, LightDat
         sm->CreateDispatchInstruction<DummyDispatchData>(name_v,
             [L, moments_atlas, ldm](DispatchSizeBinder& binder, DummyDispatchData) {
             if (ldm->IsShadowLayerUsed(binder.frame, L))
-                binder.element_count = { moments_atlas->width, moments_atlas->height, 1 };
+                binder.element_count = { moments_atlas->tci.width, moments_atlas->tci.height, 1 };
             else
                 binder.element_count = { 0, 0, 0 };
         });
@@ -355,16 +355,16 @@ void DefaultShaderProgramSet::SetAOPrograms(EngineContext* ctx)
         TextureAtlas* hdr    = ctx->GetTextureAtlas(std::string("scene_hdr"));
 
         sm->CreateDispatchInstruction<DummyDispatchData>("ssao", [ao_tex](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { ao_tex->width, ao_tex->height, 1 };
+            b.element_count = { ao_tex->tci.width, ao_tex->tci.height, 1 };
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("ssao_blur_h", [ao_tmp](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { ao_tmp->width, ao_tmp->height, 1 };
+            b.element_count = { ao_tmp->tci.width, ao_tmp->tci.height, 1 };
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("ssao_blur_v", [ao_tex](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { ao_tex->width, ao_tex->height, 1 };
+            b.element_count = { ao_tex->tci.width, ao_tex->tci.height, 1 };
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("ao_composite", [hdr](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { hdr->width, hdr->height, 1 };
+            b.element_count = { hdr->tci.width, hdr->tci.height, 1 };
         });
     }
 
@@ -411,13 +411,13 @@ void DefaultShaderProgramSet::SetFroxelFogPrograms(EngineContext* ctx)
         TextureAtlas* hdr           = ctx->GetTextureAtlas(std::string("scene_hdr"));
 
         sm->CreateDispatchInstruction<DummyDispatchData>("froxel_inject", [froxel_volume](DispatchSizeBinder& binder, DummyDispatchData) {
-            binder.element_count = { froxel_volume->width, froxel_volume->height, froxel_volume->layers };
+            binder.element_count = { froxel_volume->tci.width, froxel_volume->tci.height, froxel_volume->tci.layer_count_or_depth };
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("froxel_accumulate", [froxel_volume](DispatchSizeBinder& binder, DummyDispatchData) {
-            binder.element_count = { froxel_volume->width, froxel_volume->height, 1 };
+            binder.element_count = { froxel_volume->tci.width, froxel_volume->tci.height, 1 };
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("froxel_apply", [hdr](DispatchSizeBinder& binder, DummyDispatchData) {
-            binder.element_count = { hdr->width, hdr->height, 1 };
+            binder.element_count = { hdr->tci.width, hdr->tci.height, 1 };
         });
     }
 
@@ -452,7 +452,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
     {
         TextureAtlas* dst = ctx->GetTextureAtlas(L(0));
         sm->CreateDispatchInstruction<DummyDispatchData>("bloom_down_0",[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->width, dst->height, 1 };
+            b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -470,7 +470,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
         TextureAtlas* dst = ctx->GetTextureAtlas(L(i));
         sm->CreateDispatchInstruction<DummyDispatchData>(down_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->width, dst->height, 1 };
+            b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -485,7 +485,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
         TextureAtlas* dst = ctx->GetTextureAtlas(L((uint32_t)i));
         sm->CreateDispatchInstruction<DummyDispatchData>(up_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->width, dst->height, 1 };
+            b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -504,7 +504,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             b.Push(d);
         });
         sm->CreateDispatchInstruction<DummyDispatchData>("bloom_composite",[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->width, dst->height, 1 };
+            b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -588,7 +588,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
             push.out_capacity = pass_layout.out_capacity;
             push.cnt_base = pass_layout.cnt_base;
             push.group_level_count = pass_layout.group_level_count;
-            push.target_height = lod_target ? lod_target->height : 0u;
+            push.target_height = lod_target ? lod_target->tci.height : 0u;
             push.min_screen_radius_px = player_view ? culling_state.min_screen_radius_px : 0.0f;
             binder.Push(push);
         });

@@ -154,7 +154,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowPCFRenderPass(EngineContext* ct
                 .texture = flat_array->texture_binding.texture,
                 .layer = camera_index
             };
-            SDL_CopyGPUTextureToTexture(cp, &src, &dst, flat_array->width, flat_array->height, 1, false);
+            SDL_CopyGPUTextureToTexture(cp, &src, &dst, flat_array->tci.width, flat_array->tci.height, 1, false);
             SDL_EndGPUCopyPass(cp);
         }
     },
@@ -616,7 +616,7 @@ void DefaultRenderPassNamespace::SetDefaultShadowVSMRenderPass(EngineContext* ct
 
         auto flat_array = tm->GetTextureAtlas(SHADOW_MOMENTS_ARRAY);
         Uint32 num_cams = safe_u32(cams.size());
-        if (num_cams > flat_array->layers) num_cams = flat_array->layers;
+        if (num_cams > flat_array->tci.layer_count_or_depth) num_cams = flat_array->tci.layer_count_or_depth;
 
         // Состояние — в шаге (см. PCF-вариант). Вниз уходит ShadowPassState, а не голый Uint32:
         // инструкции программы ShadowCaster кастуют push_data_raw именно к нему, и передача

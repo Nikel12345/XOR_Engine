@@ -274,7 +274,7 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
 
     if (sp.spd.color_blend) {
         for (const ColorTarget& target : pass->renderPassTexsData.color_targets) {
-            if (!IsIntegerFormat(target.atlas->format)) continue;
+            if (!IsIntegerFormat(target.atlas->tci.format)) continue;
             Log::Warn("Program '{}': blends, but target atlas '{}' of pass '{}' has an integer format, which cannot blend.",
                 sp_name, target.atlas->name, pm->RenderPassNameOf(sp.render_pass_id));
             fits = false;

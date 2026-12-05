@@ -77,13 +77,7 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, SDL_GP
         atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
 
     atlas->texture_binding.sampler = sampler;
-    atlas->width = tci.width;
-    atlas->height = tci.height;
-    atlas->layers = tci.layer_count_or_depth;
     atlas->padding = (tci.num_levels > 1) ? 16 : 0;
-    atlas->mip_levels = tci.num_levels;
-    atlas->format = tci.format;
-    atlas->texture_type = tci.type;
 
 	TextureAtlas* ptr = atlas.get();
 	atlases_data.Put(id, std::move(atlas));
@@ -109,13 +103,7 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, Textur
     atlas->name = name;
     atlas->tags = tags;
     atlas->texture_binding.sampler = sampler;
-    atlas->width = existing_atlas->width;
-    atlas->height = existing_atlas->height;
-    atlas->layers = existing_atlas->layers;
     atlas->padding = existing_atlas->padding;
-    atlas->mip_levels = existing_atlas->mip_levels;
-    atlas->texture_type = existing_atlas->texture_type;
-    atlas->format = existing_atlas->format;
 
     TextureAtlas* ptr = atlas.get();
     atlases_data.Put(id, std::move(atlas));
@@ -261,7 +249,7 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
     // живёт в его инструкции, поэтому единственный способ узнать, надо ли пересоздавать, — спросить
     // сам атлас. Инструкции от этого можно звать каждый кадр безусловно, и расхождение выведенного
     // размера с применённым самоисправляется, а не превращается в пересоздание на каждом кадре.
-    if (atlas->tci.format == tci.format && atlas->width == tci.width && atlas->height == tci.height
+    if (atlas->tci.format == tci.format && atlas->tci.width == tci.width && atlas->tci.height == tci.height
         && atlas->tci.layer_count_or_depth == tci.layer_count_or_depth
         && atlas->tci.num_levels == tci.num_levels
         && atlas->tci.sample_count == tci.sample_count
@@ -270,9 +258,14 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
 
     SDL_GPUTexture* old_tex = atlas->texture_binding.texture;
     atlas->texture_binding.texture = CreateGPU_Texture(tci);
-    atlas->tci    = tci;
-    atlas->width  = tci.width;
-    atlas->height = tci.height;
+    atlas->tci = tci;
+    for (int32_t i = 0; i < atlases_data.Count(); ++i) {
+        TextureAtlas* sharer = atlases_data.At(i).object.get();
+        if (sharer && sharer->shares_with == atlas) {
+            sharer->texture_binding.texture = atlas->texture_binding.texture;
+            sharer->tci = atlas->tci;
+        }
+    }
     QueueDeleteTexture(old_tex);
 }
 
@@ -310,8 +303,8 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     const uint32_t src_width = task.width, src_height = task.height;
     if (src_width == 0 || src_height == 0) { task.placed = true; return true; }
 
-    if ((atlas->texture_type == SDL_GPU_TEXTURETYPE_CUBE
-      || atlas->texture_type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
+    if ((atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE
+      || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
         Log::Warn("Task '{}': single-layer texture rejected from cube atlas '{}' - its layers are cube "
                 "FACES; load the file as a cubemap (scene entry needs \"cube\": true)",
                 task.name, atlas->name);
@@ -321,9 +314,9 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     if (task.layer_span > 1) {
         const uint32_t span = task.layer_span;
         // Полнослойность — инвариант: сядь запись в остаток, освобождение вернуло бы чужое место.
-        if (src_width != atlas->width || src_height != atlas->height) {
+        if (src_width != atlas->tci.width || src_height != atlas->tci.height) {
             Log::Warn("Task '{}': {}-layer upload must be full-layer sized ({}x{}, atlas layer {}x{})",
-                    task.name, span, src_width, src_height, atlas->width, atlas->height);
+                    task.name, span, src_width, src_height, atlas->tci.width, atlas->tci.height);
             return false;
         }
 
@@ -332,15 +325,15 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         for (uint32_t first = 0; first + span <= packer.layers.size(); first += span) {
             bool all_free = true;
             for (uint32_t i = 0; i < span && all_free; ++i)
-                all_free = packer.layers[first + i].empty((int)atlas->width, (int)atlas->height);
+                all_free = packer.layers[first + i].empty((int)atlas->tci.width, (int)atlas->tci.height);
             if (all_free) { base = first; break; }
         }
         if (base == UINT32_MAX) {
             const uint32_t start = safe_u32((packer.layers.size() + span - 1) / span) * span;
-            if (start + span <= atlas->layers) {
+            if (start + span <= atlas->tci.layer_count_or_depth) {
                 while (packer.layers.size() < start + span) {
                     AtlasPacker::Layer empty_layer;
-                    empty_layer.reset((int)atlas->width, (int)atlas->height);
+                    empty_layer.reset((int)atlas->tci.width, (int)atlas->tci.height);
                     packer.layers.push_back(std::move(empty_layer));
                 }
                 base = start;
@@ -378,8 +371,8 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
 
     // pad_x/pad_y — чистая функция от (размер, атлас), повторённая в _DecodeOuterRect: декод
     // обязан дать РОВНО уложенный здесь прямоугольник, иначе освобождение вернёт чужое место.
-    const uint32_t pad_x = (src_width  >= atlas->width)  ? 0 : atlas->padding;
-    const uint32_t pad_y = (src_height >= atlas->height) ? 0 : atlas->padding;
+    const uint32_t pad_x = (src_width  >= atlas->tci.width)  ? 0 : atlas->padding;
+    const uint32_t pad_y = (src_height >= atlas->tci.height) ? 0 : atlas->padding;
 
     uint32_t placed_layer = 0;
     rect_xywh outer{};
@@ -389,9 +382,9 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
             if (auto placed = packer.layers[layer].insert((int)outer_width, (int)outer_height)) {
                 placed_layer = layer; outer = *placed; return true;
             }
-        if (allow_new_layer && packer.layers.size() < atlas->layers) {
+        if (allow_new_layer && packer.layers.size() < atlas->tci.layer_count_or_depth) {
             AtlasPacker::Layer empty_layer;
-            empty_layer.reset((int)atlas->width, (int)atlas->height);
+            empty_layer.reset((int)atlas->tci.width, (int)atlas->tci.height);
             if (auto placed = empty_layer.insert((int)outer_width, (int)outer_height)) {
                 packer.layers.push_back(std::move(empty_layer));
                 placed_layer = (uint32_t)packer.layers.size() - 1;
@@ -408,10 +401,10 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     }
 
     TextureData& placement = task.target_handle->texture_data;
-    placement.uv_offset_x = PackUnorm16((float)(outer.x + pad_x) / (float)atlas->width);
-    placement.uv_offset_y = PackUnorm16((float)(outer.y + pad_y) / (float)atlas->height);
-    placement.uv_scale_x  = PackUnorm16((float)src_width  / (float)atlas->width);
-    placement.uv_scale_y  = PackUnorm16((float)src_height / (float)atlas->height);
+    placement.uv_offset_x = PackUnorm16((float)(outer.x + pad_x) / (float)atlas->tci.width);
+    placement.uv_offset_y = PackUnorm16((float)(outer.y + pad_y) / (float)atlas->tci.height);
+    placement.uv_scale_x  = PackUnorm16((float)src_width  / (float)atlas->tci.width);
+    placement.uv_scale_y  = PackUnorm16((float)src_height / (float)atlas->tci.height);
     placement.layer = placed_layer;
 
     preview.Request(task.id, atlas, outer.x + pad_x, outer.y + pad_y, src_width, src_height, placed_layer);
@@ -456,17 +449,17 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
 
 static rectpack2D::rect_xywh _DecodeOuterRect(const TextureData& placement, const TextureAtlas* atlas) {
     if (placement.uv_scale_x == 0) return rectpack2D::rect_xywh(0, 0, 0, 0);
-    const int inner_width  = (int)(UnpackUnorm16(placement.uv_scale_x)  * atlas->width  + 0.5f);
-    const int inner_height = (int)(UnpackUnorm16(placement.uv_scale_y)  * atlas->height + 0.5f);
-    const int inner_x      = (int)(UnpackUnorm16(placement.uv_offset_x) * atlas->width  + 0.5f);
-    const int inner_y      = (int)(UnpackUnorm16(placement.uv_offset_y) * atlas->height + 0.5f);
-    const int pad_x = ((uint32_t)inner_width  >= atlas->width)  ? 0 : atlas->padding;
-    const int pad_y = ((uint32_t)inner_height >= atlas->height) ? 0 : atlas->padding;
+    const int inner_width  = (int)(UnpackUnorm16(placement.uv_scale_x)  * atlas->tci.width  + 0.5f);
+    const int inner_height = (int)(UnpackUnorm16(placement.uv_scale_y)  * atlas->tci.height + 0.5f);
+    const int inner_x      = (int)(UnpackUnorm16(placement.uv_offset_x) * atlas->tci.width  + 0.5f);
+    const int inner_y      = (int)(UnpackUnorm16(placement.uv_offset_y) * atlas->tci.height + 0.5f);
+    const int pad_x = ((uint32_t)inner_width  >= atlas->tci.width)  ? 0 : atlas->padding;
+    const int pad_y = ((uint32_t)inner_height >= atlas->tci.height) ? 0 : atlas->padding;
 
     const int outer_left   = std::max(0, inner_x - pad_x);
     const int outer_top    = std::max(0, inner_y - pad_y);
-    const int outer_right  = std::min((int)atlas->width,  inner_x + inner_width  + pad_x);
-    const int outer_bottom = std::min((int)atlas->height, inner_y + inner_height + pad_y);
+    const int outer_right  = std::min((int)atlas->tci.width,  inner_x + inner_width  + pad_x);
+    const int outer_bottom = std::min((int)atlas->tci.height, inner_y + inner_height + pad_y);
     return rectpack2D::rect_xywh(outer_left, outer_top,
                                  outer_right - outer_left, outer_bottom - outer_top);
 }
@@ -481,7 +474,7 @@ void TextureManager::_ReleasePendingRegions() {
         if (layer >= layers.size()) continue;
 
         auto& layer_space = layers[layer];
-        layer_space.reset((int)atlas->width, (int)atlas->height);
+        layer_space.reset((int)atlas->tci.width, (int)atlas->tci.height);
         // Диапазон, а не равенство: многослойная запись значится только на своём базовом слое, и
         // по равенству остальные её слои стали бы «свободны» под живыми пикселями.
         for (TextureData* placement : atlas->textures)
@@ -503,7 +496,7 @@ void TextureManager::_BuildUploadTasks() {
         const TextureAtlas* atlas = task.atlas;
         if (!atlas) continue;
         const uint32_t expected =
-            SDL_CalculateGPUTextureFormatSize(atlas->format, task.width, task.height, task.layer_span);
+            SDL_CalculateGPUTextureFormatSize(atlas->tci.format, task.width, task.height, task.layer_span);
         if (task.size != expected)
             Log::Warn("Upload '{}': {} байт, а формат атласа '{}' ждёт {} ({}x{}, {} слоёв)",
                 task.name, task.size, atlas->name, expected,
@@ -523,7 +516,7 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
     // BGRA-тайлы, и нечётная задача сбивает выравнивание всем следующим за ней.
     uint32_t offset = 0;
     for (auto& task : texture_upload_tasks) {
-        const uint32_t align = task.atlas ? SDL_GPUTextureFormatTexelBlockSize(task.atlas->format) : 16;
+        const uint32_t align = task.atlas ? SDL_GPUTextureFormatTexelBlockSize(task.atlas->tci.format) : 16;
         if (align > 1) offset = (offset + align - 1) / align * align;
         task.offset = offset;
         offset += task.size;
@@ -563,13 +556,13 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
         }
 
         const TextureAtlas* atlas = task.atlas;
-        if (!atlas || atlas->mip_levels <= 1) continue;
+        if (!atlas || atlas->tci.num_levels <= 1) continue;
         if (!mip_decided.insert(task.dst.texture).second) continue;
 
         if ((atlas->tci.usage & kMipUsage) != kMipUsage) {
             Log::Warn("TextureManager::ExecuteUploadTasks: atlas has num_levels={} but usage lacks "
                     "SAMPLER|COLOR_TARGET - mip generation skipped (would abort on SDL assert).",
-                    atlas->mip_levels);
+                    atlas->tci.num_levels);
             continue;
         }
         mip_tasks.insert(task.dst.texture);
