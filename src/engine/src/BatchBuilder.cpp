@@ -189,13 +189,18 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
             if (lay.uvl.size() + names->size() - 1 <= MAX_UVL_BLOCKS)
             for (size_t v = 1; v < names->size(); ++v) {
                 TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
-                if (!h || !h->atlas) {
-                    if (tm && (*names)[v])
-                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') not found - skipped.",
+                const TextureAtlas* slot_atlas = def ? def->atlas : nullptr;
+                if (!h || !h->atlas || h->atlas != slot_atlas) {
+                    if (tm && (*names)[v] && (!h || !h->atlas))
+                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') not found - the default is drawn in its place.",
                             tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
-                    continue;
+                    else if (tm && h && h->atlas)
+                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') lives in atlas '{}', the slot binds '{}' - the default is drawn in its place.",
+                            tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp),
+                            tm->AtlasNameOf(h->atlas), tm->AtlasNameOf(slot_atlas));
+                    h = def;
                 }
-                lay.uvl.push_back(MakeUVL(h->texture_data));
+                lay.uvl.push_back(h ? MakeUVL(h->texture_data) : UVL_Block{});
                 block_handles.push_back(h);
                 ++count;
             }

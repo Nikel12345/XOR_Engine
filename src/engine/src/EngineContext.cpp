@@ -169,21 +169,6 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 	shader_ids.reserve(shader_names.size());
 	for (const ShaderName& sn : shader_names) shader_ids.push_back(shader_manager->InternShaderProgram(sn));
 
-	// Все варианты слота обязаны лежать в ОДНОМ атласе: на слот биндится один Texture2DArray,
-	// и вариант из чужого молча сэмплился бы из соседнего.
-	for (const auto& [role, ids] : texture_ids) {
-		const TextureAtlas* first = nullptr;
-		for (TextureId tid : ids) {
-			TextureHandle* h = texture_manager ? texture_manager->GetTextureHandle(tid) : nullptr;
-			if (!h || !h->atlas) continue;
-			if (!first) { first = h->atlas; continue; }
-			if (h->atlas != first)
-				Log::Warn("Material '{}': slot {} variant '{}' lives in another atlas than the default "
-				        "- it cannot be switched to (one Texture2DArray is bound per slot)",
-					name, static_cast<int>(role), texture_manager->TextureNameOf(tid));
-		}
-	}
-
 	for (const auto& shader_name : shader_names) {
 		ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name, true);
 		if (!sp) {
