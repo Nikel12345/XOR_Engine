@@ -273,10 +273,11 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
     }
 
     if (sp.spd.color_blend) {
-        for (const ColorTarget& target : pass->renderPassTexsData.color_targets) {
-            if (!IsIntegerFormat(target.atlas->tci.format)) continue;
-            Log::Warn("Program '{}': blends, but target atlas '{}' of pass '{}' has an integer format, which cannot blend.",
-                sp_name, target.atlas->name, pm->RenderPassNameOf(sp.render_pass_id));
+        const std::vector<ColorTarget>& color_targets = pass->renderPassTexsData.color_targets;
+        for (size_t t = 0; t < color_targets.size(); ++t) {
+            if (!IsIntegerFormat(color_targets[t].atlas->tci.format)) continue;
+            Log::Warn("Program '{}': blends, but color target {} of pass '{}' has an integer format, which cannot blend.",
+                sp_name, t, pm->RenderPassNameOf(sp.render_pass_id));
             fits = false;
         }
     }

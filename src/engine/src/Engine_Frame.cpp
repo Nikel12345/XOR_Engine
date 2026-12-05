@@ -138,7 +138,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		{
 			RenderCommandBuffer tex_cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
 			TextureCopyPass tex_cp = tex_cb.BeginTextureCopyPass();
-			TransferBufferData* tex_tbd = texture_manager->ExecuteUploadTasks(tex_cp.Raw());
+			TransferBufferData* tex_tbd = texture_manager->ExecuteUploadTasks(tex_cp.Raw(), transfer_manager);
 			tex_cp.End();
 			texture_manager->GenerateMipmaps(tex_cb.Raw());
 			texture_manager->BlitPendingPreviews(tex_cb.Raw());
@@ -172,7 +172,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		PROF_SCOPE(Sim, "  tex_upload (upload+mips+preview)");
 		RenderCommandBuffer tex_cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
 		TextureCopyPass tex_cp = tex_cb.BeginTextureCopyPass();
-		pending_texture_tbs[slot] = texture_manager->ExecuteUploadTasks(tex_cp.Raw());
+		pending_texture_tbs[slot] = texture_manager->ExecuteUploadTasks(tex_cp.Raw(), transfer_manager);
 		tex_cp.End();
 		texture_manager->GenerateMipmaps(tex_cb.Raw());
 		texture_manager->BlitPendingPreviews(tex_cb.Raw());

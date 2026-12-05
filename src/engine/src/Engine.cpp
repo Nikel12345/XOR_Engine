@@ -290,7 +290,7 @@ Engine::Engine(const EngineConfig& cfg)
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
 	buffer_manager = new BufferManager(dev, transfer_manager);
-	texture_manager = new TextureManager(dev, transfer_manager);
+	texture_manager = new TextureManager(dev);
 	DefaultResourceSet::CreateDefaultBuffers(buffer_manager);
 	DefaultResourceSet::CreateDefaultTextureResources(texture_manager);
 	shader_manager = new ShaderManager(dev, "vulkan" + std::to_string(cfg.vulkan_major) + "." + std::to_string(cfg.vulkan_minor));

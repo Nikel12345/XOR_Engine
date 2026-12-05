@@ -132,7 +132,7 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
             "CREATED without SDL_GPU_TEXTUREUSAGE_SAMPLER. It IS bound as a fragment sampler "
             "(fallback for missing material slots) - the bind will abort. "
             "Declare SAMPLER at atlas creation.",
-            name.c_str(), atlas->name.c_str());
+            name.c_str(), tm->AtlasNameOf(atlas).c_str());
     }
 
     // Своего материала у dummy нет, поэтому SAMPLER его атласу объявляем здесь.
@@ -169,6 +169,9 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
         TextureHandle* def = (names && !names->empty() && tm)
             ? tm->GetTextureHandle((*names)[0]) : nullptr;
         if (!def || !def->atlas) {
+            if (tm && names && !names->empty() && (*names)[0])
+                Log::Warn("Texture '{}' (role {}, shader program '{}') not found - dummy texture is used.",
+                    tm->TextureNameOf((*names)[0]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
             def = dummy;
         }
 
@@ -186,7 +189,12 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
             if (lay.uvl.size() + names->size() - 1 <= MAX_UVL_BLOCKS)
             for (size_t v = 1; v < names->size(); ++v) {
                 TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
-                if (!h || !h->atlas) continue;
+                if (!h || !h->atlas) {
+                    if (tm && (*names)[v])
+                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') not found - skipped.",
+                            tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
+                    continue;
+                }
                 lay.uvl.push_back(MakeUVL(h->texture_data));
                 block_handles.push_back(h);
                 ++count;
@@ -208,7 +216,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     return lay;
 }
 
-TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, uint64_t& path_key)
+TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, TextureManager* tm, uint64_t& path_key)
 {
     const ShaderBatchKey shader_key = HashShaderBatchKey(layout.pipeline.get());
     auto [shader_it, shader_created] = pass_batches[layout.pass->ordinal].shader_batches.try_emplace(shader_key);
@@ -249,8 +257,8 @@ TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint3
         for (size_t s = 0; s < layout.slot_atlases.size(); ++s) {
             const TextureAtlas* atlas = layout.slot_atlases[s];
             if (!atlas) { missing += std::format(" texture of slot {}", s); continue; }
-            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of atlas '{}' (slot {})", atlas->name, s);
-            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of atlas '{}' (slot {})", atlas->name, s);
+            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
+            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
         }
 
         resource_batch.enabled = missing.empty();
@@ -276,7 +284,7 @@ TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint3
     return texture_batch;
 }
 
-void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelManager* mdm,
+void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureManager* tm, ModelManager* mdm,
     const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe)
 {
     resolved_scratch.clear();
@@ -287,7 +295,11 @@ void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelMana
     for (uint32_t lod = 0; lod < lod_count; ++lod) {
         const ModelId model_id = mdm->LevelModel(root, lod);
         const ModelData* model = mdm->GetModel(model_id, true);
-        if (!model) continue;
+        if (!model) {
+            if (model_id)
+                Log::Warn("Model '{}' not found - not drawn.", mdm->ModelNameOf(model_id));
+            continue;
+        }
 
         for (uint32_t si = 0; si < model->submeshes.size(); ++si) {
             const SubMeshData& submesh = model->submeshes[si];
@@ -307,7 +319,7 @@ void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelMana
 
                 const uint32_t section = layout.variative ? StateSection(submesh.material_index, lod) : 0u;
                 uint64_t path_key = 0;
-                TextureBatch& texture_batch = ResolveTextureBatch(layout, section, sm, bm, path_key);
+                TextureBatch& texture_batch = ResolveTextureBatch(layout, section, sm, bm, tm, path_key);
                 const uint64_t command_key = MixKey(MixKey(HashCommandBatchKey(model_id, si) + lod) ^ path_key);
                 resolved_scratch.push_back({ layout.pass->ordinal, &texture_batch, &submesh, command_key, safe_u32_u8(lod) });
             }
@@ -403,8 +415,8 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
         for (size_t g = 0; g < pass.global_atlases.size(); ++g) {
             const TextureAtlas* atlas = pass.global_atlases[g];
             if (!atlas) { missing += std::format(" atlas of global texture {}", g); continue; }
-            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of global atlas '{}'", atlas->name);
-            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of global atlas '{}'", atlas->name);
+            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of global atlas '{}'", tm->AtlasNameOf(atlas));
+            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of global atlas '{}'", tm->AtlasNameOf(atlas));
         }
         pass.enabled = missing.empty();
         if (!pass.enabled)
@@ -428,7 +440,11 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
     const SpBinding fallback_binding{ fallback_sp, nullptr, {} };
     for (auto& [material_id, layouts] : material_layouts) {
         const Material* material = mtm->GetMaterial(material_id);
-        if (!material) continue;
+        if (!material) {
+            if (material_id)
+                Log::Warn("Material '{}' not found - parts with it are not drawn.", mtm->MaterialNameOf(material_id));
+            continue;
+        }
 
         std::vector<const SpBinding*> bindings;
         for (const SpBinding& binding : material->shader_programs) {
@@ -449,7 +465,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
 
     for (uint32_t r = 0; r < recipes.Count(); ++r) {
         if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;
-        ResolveRecipe(sm, bm, mdm, material_layouts, recipes.At(RecipeId{ safe_u32t_i(r) }));
+        ResolveRecipe(sm, bm, tm, mdm, material_layouts, recipes.At(RecipeId{ safe_u32t_i(r) }));
         InsertResolvedRecipe(r);
     }
 

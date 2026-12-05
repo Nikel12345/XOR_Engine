@@ -89,7 +89,7 @@ void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm,
 				"but its GPU texture was ALREADY CREATED without SDL_GPU_TEXTUREUSAGE_SAMPLER - "
 				"usage can no longer change, the bind WILL abort. "
 				"Declare SAMPLER at atlas creation (use a material-atlas preset).",
-				atlas->name.c_str(),
+				tm->AtlasNameOf(atlas).c_str(),
 				material_name.empty() ? "<unnamed>" : material_name.c_str(),
 				static_cast<int>(role), tm->TextureNameOf(tex_id).c_str());
 		}

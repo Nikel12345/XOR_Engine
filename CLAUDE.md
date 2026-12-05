@@ -78,7 +78,7 @@ C-кастом или `static_cast`:
 ## `debug_name` — только для человека
 
 `debug_name` (`RenderPassStep`, `ComputePassStep`, `BlitPassStep`, `ShaderProgram`,
-`ComputeShaderProgram`, `BufferData`, `TextureAtlas`, …) — подпись для логов и редактора. В логике
+`ComputeShaderProgram`, `BufferData`, …) — подпись для логов и редактора. В логике
 не участвует: не ключ поиска, не значение для сравнения, не источник имени для сериализации. Его
 никто не обязан заполнять, и он может разойтись с ключом реестра — логика на нём становится
 скрытой второй системой идентичности.

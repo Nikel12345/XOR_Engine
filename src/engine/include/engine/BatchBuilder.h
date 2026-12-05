@@ -140,10 +140,10 @@ private:
 	MatSpLayout BuildMatSpLayout(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
 		ShaderManager* sm, const Material& material, const SpBinding& binding) const;
 
-	void ResolveRecipe(ShaderManager* sm, BufferManager* bm, ModelManager* mdm,
+	void ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureManager* tm, ModelManager* mdm,
 		const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe);
 	void InsertResolvedRecipe(uint32_t recipe_index);
-	TextureBatch& ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, uint64_t& path_key);
+	TextureBatch& ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, TextureManager* tm, uint64_t& path_key);
 
 	TextureId dummy_texture;
 	ShaderProgramId fallback_sp;

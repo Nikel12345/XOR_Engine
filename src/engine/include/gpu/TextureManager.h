@@ -76,7 +76,7 @@ struct SceneTextureEntry {
 class TextureManager
 {
 public:
-	TextureManager(SDL_GPUDevice* device, TransferManager* transfer_manager);
+	TextureManager(SDL_GPUDevice* device);
 
 	TextureAtlas* CreateTextureAtlas(const std::string& name, SDL_GPUTextureCreateInfo tci, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	// Вторая обёртка над ЧУЖОЙ GPU-текстурой: своё имя и свой сэмплер, тело забирается у источника
@@ -95,7 +95,7 @@ public:
 
 	void GenerateMipmaps(SDL_GPUCommandBuffer* cb);
 
-	TransferBufferData* ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass);
+	TransferBufferData* ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass, TransferManager* trm);
 
 	void PackAtlases() { _ReleasePendingRegions(); _BuildUploadTasks(); }
 
@@ -159,6 +159,11 @@ public:
 	AtlasId            AtlasIdOf(const std::string& name) const { return atlases_data.Find(name); }
 	AtlasId            InternAtlas(const std::string& name)     { return atlases_data.Intern(name); }
 	const std::string& AtlasNameOf(AtlasId id) const            { return atlases_data.NameOf(id); }
+	const std::string& AtlasNameOf(const TextureAtlas* atlas) const {
+		for (int32_t i = 0; i < atlases_data.Count(); ++i)
+			if (atlases_data.At(i).object.get() == atlas) return atlases_data.At(i).name;
+		return atlases_data.NameOf(AtlasId{});
+	}
 	const AtlasRegistry& Atlases() const { return atlases_data; }
 private:
 	void CreateUploadTask(TextureId id, TextureHandle* handle, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, const std::string& name, uint32_t layer_span);
@@ -190,6 +195,5 @@ private:
 	std::vector<TextureAtlas*> pending_atlas_bakes;
 
 	SDL_GPUDevice* dev = nullptr;
-	TransferManager* trm = nullptr;
 };
 

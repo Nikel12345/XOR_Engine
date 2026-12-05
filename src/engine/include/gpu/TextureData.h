@@ -32,7 +32,6 @@ struct TextureAtlas{
 	std::vector<TextureData*> textures;
 	SDL_GPUTextureSamplerBinding texture_binding;
 	SDL_GPUTextureCreateInfo tci{};
-	std::string name;
 	TextureAtlas* shares_with = nullptr;
 	uint8_t padding = 0;
 	AtlasResizeBehaviour resize_behaviour = AtlasResizeBehaviour::RESIZE_AND_COPY;

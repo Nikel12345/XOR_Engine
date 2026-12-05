@@ -56,7 +56,7 @@ struct AtlasPacker {
     std::vector<Layer> layers;
 };
 
-TextureManager::TextureManager(SDL_GPUDevice* device, TransferManager* transfer_manager): dev(device), trm(transfer_manager){
+TextureManager::TextureManager(SDL_GPUDevice* device): dev(device){
     preview.Create(dev);
 }
 
@@ -70,7 +70,6 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, SDL_GP
 	auto atlas = std::make_unique<TextureAtlas>();
 
     atlas->tci = tci;
-    atlas->name = name;
     atlas->tags = tags;
     atlas->tci.usage &= SDL_GPU_TEXTUREUSAGE_SAMPLER;
     if (tci.num_levels > 1)
@@ -100,7 +99,6 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, Textur
 
     atlas->shares_with = existing_atlas;
     atlas->tci = existing_atlas->tci;
-    atlas->name = name;
     atlas->tags = tags;
     atlas->texture_binding.sampler = sampler;
     atlas->padding = existing_atlas->padding;
@@ -127,7 +125,7 @@ void TextureManager::BakePending()
         if (!atlas->texture_binding.texture)
             Log::Warn("TextureManager::BakePending: atlas creation failed: {}", SDL_GetError());
         else
-            SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, atlas->name.c_str()); 
+            SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str()); 
     }
     for (TextureAtlas* atlas : pending_atlas_bakes) {
         if (!atlas || !atlas->shares_with || atlas->texture_binding.texture) continue;
@@ -268,6 +266,7 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
 
     SDL_GPUTexture* old_tex = atlas->texture_binding.texture;
     atlas->texture_binding.texture = CreateGPU_Texture(tci);
+    SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str());
     atlas->tci = tci;
     _GiveTextureToSharers(atlas);
     QueueDeleteTexture(old_tex);
@@ -296,12 +295,12 @@ void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtl
         return;
     }
 
-    Log::Info("TM: Growing atlas '{}' from {} to {} layers", atlas->name, old_layers, required_layers);
+    Log::Info("TM: Growing atlas '{}' from {} to {} layers", AtlasNameOf(atlas), old_layers, required_layers);
 
     SDL_GPUTexture* new_texture = CreateGPU_Texture(atlas->tci);
     if (!new_texture)
-        Log::Error("TM: atlas '{}' failed to grow to {} layers: {}", atlas->name, required_layers, SDL_GetError());
-    SDL_SetGPUTextureName(dev, new_texture, atlas->name.c_str());
+        Log::Error("TM: atlas '{}' failed to grow to {} layers: {}", AtlasNameOf(atlas), required_layers, SDL_GetError());
+    SDL_SetGPUTextureName(dev, new_texture, AtlasNameOf(atlas).c_str());
 
     if (atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
         for (Uint32 layer = 0; layer < old_layers; ++layer)
@@ -356,7 +355,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
       || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
         Log::Warn("Task '{}': single-layer texture rejected from cube atlas '{}' - its layers are cube "
                 "FACES; load the file as a cubemap (scene entry needs \"cube\": true)",
-                task.name, atlas->name);
+                task.name, AtlasNameOf(atlas));
         return false;
     }
 
@@ -396,7 +395,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
             }
         }
         if (base == UINT32_MAX) {
-            Log::Warn("Failed to pack task '{}' ({} layers) - atlas '{}' full", task.name, span, atlas->name);
+            Log::Warn("Failed to pack task '{}' ({} layers) - atlas '{}' full", task.name, span, AtlasNameOf(atlas));
             return false;
         }
         for (uint32_t i = 0; i < span; ++i)
@@ -553,12 +552,12 @@ void TextureManager::_BuildUploadTasks() {
             SDL_CalculateGPUTextureFormatSize(atlas->tci.format, task.width, task.height, task.layer_span);
         if (task.size != expected)
             Log::Warn("Upload '{}': {} байт, а формат атласа '{}' ждёт {} ({}x{}, {} слоёв)",
-                task.name, task.size, atlas->name, expected,
+                task.name, task.size, AtlasNameOf(atlas), expected,
                 task.width, task.height, task.layer_span);
     }
 }
 
-TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass) {
+TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass, TransferManager* trm) {
     if (texture_upload_tasks.empty())
         return nullptr;
 
@@ -651,7 +650,7 @@ void TextureManager::BindGPUFragmentSamplers(SDL_GPURenderPass* rp, Uint32 first
     binds.reserve(atlases.size());
     for (const TextureAtlas* atlas : atlases) {
         if (!atlas->texture_binding.texture)
-            Log::Error("BindGPUFragmentSamplers: atlas '{}' has no GPU texture", atlas->name);
+            Log::Error("BindGPUFragmentSamplers: atlas '{}' has no GPU texture", AtlasNameOf(atlas));
         binds.push_back(atlas->texture_binding);
     }
     SDL_BindGPUFragmentSamplers(rp, first_slot, binds.data(), safe_u32(binds.size()));

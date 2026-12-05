@@ -280,7 +280,7 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	for (const ColorTarget& target : tex_data.color_targets) {
 		if (!target.info.texture)
 			Log::Error("RenderPassStandardBody: color atlas '{}' of pass '{}' has no GPU texture",
-				target.atlas->name, render_pass_step->debug_name);
+				tm->AtlasNameOf(target.atlas), render_pass_step->debug_name);
 	}
 
 	SDL_GPUColorTargetInfo color_infos[MAX_COLOR_TARGETS];
@@ -290,7 +290,7 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	if (tex_data.depth_atlas) {
 		if (!tex_data.depthTargetInfo.texture)
 			Log::Error("RenderPassStandardBody: depth atlas '{}' of pass '{}' has no GPU texture",
-				tex_data.depth_atlas->name, render_pass_step->debug_name);
+				tm->AtlasNameOf(tex_data.depth_atlas), render_pass_step->debug_name);
 		depth_info = &tex_data.depthTargetInfo;
 	}
 
