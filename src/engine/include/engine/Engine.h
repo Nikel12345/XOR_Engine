@@ -62,7 +62,11 @@ struct EngineConfig {
     // ЖЕЛАЕМЫЕ: неподдержанные молча падают на VSYNC/SDR (устройство спрашивается в InitPlatform).
     SDL_GPUPresentMode present_mode = SDL_GPU_PRESENTMODE_MAILBOX;
     SDL_GPUSwapchainComposition composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+#ifdef NDEBUG
+    bool gpu_debug = false;
+#else
     bool gpu_debug = true;
+#endif
     uint32_t vulkan_major = 1;
     uint32_t vulkan_minor = 2;
 };
