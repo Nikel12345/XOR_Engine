@@ -73,7 +73,7 @@ uint8_t SlotController::WaitFreeSlotIndex(bool allow_frame_skip)
     }
 }
 
-// Снятие готовности с ЧУЖИХ слотов происходит только здесь (см. docs/internals/frame.md).
+// Снятие готовности с ЧУЖИХ слотов происходит только здесь (см. docs/render-pipeline/frame.md).
 uint8_t SlotController::GetComputableSlotUnsafe(bool latest_wins)
 {
     uint8_t best = INVALID_SLOT;

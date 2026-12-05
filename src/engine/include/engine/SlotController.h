@@ -7,7 +7,7 @@
 #include "config.h"
 #include <Utils.h>
 
-// Состояния слота, дисциплина выбора кадра и эпоха ребилда — docs/internals/frame.md.
+// Состояния слота, дисциплина выбора кадра и эпоха ребилда — docs/render-pipeline/frame.md.
 enum class SlotState : uint8_t { UPLOADING, PREPARED, COMPUTING, COMPUTED, RENDERED };
 
 constexpr uint8_t SLOT_FLAG_RESERVED     = 1u << 0;

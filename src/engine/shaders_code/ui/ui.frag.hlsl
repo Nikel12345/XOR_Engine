@@ -30,8 +30,8 @@ StructuredBuffer<uint>  TextPool  : register(t4, space2);      // коды гл�
 StructuredBuffer<uint4> GlyphUVL  : register(t5, space2);      // code → UVL глифа (.w = advance-биты)
 
 // ── Потолки раскладки вариантов ──
-// Приходят ДЕФАЙНАМИ (Engine::InitDefaultShaders, они же в ключе кэша .spv). Дефолты держат
-// сборку без них и ОБЯЗАНЫ совпадать с C++ (ShaderTypes.h).
+// Приходят ДЕФАЙНАМИ (DefaultShaderProgramSet::SetDefaultShaders, они же в ключе кэша .spv).
+// Дефолты держат сборку без них и ОБЯЗАНЫ совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_SLOTS
 #define MAX_SLOTS 12
 #endif
