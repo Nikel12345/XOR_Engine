@@ -16,6 +16,11 @@ ComponentSpecRegistry& ComponentSpecRegistry::Get()
 void ComponentSpecRegistry::Register(ComponentSpec s)
 {
     if (by_name_.count(s.name)) return;
+    if (auto it = by_type_.find(s.sig_type); it != by_type_.end()) {
+        Log::Warn("ComponentSpecRegistry: '{}' has the storage type of '{}' - not registered.",
+            s.name, specs_[it->second].name);
+        return;
+    }
     const size_t idx = specs_.size();
     by_name_[s.name]     = idx;
     by_type_[s.sig_type] = idx;
