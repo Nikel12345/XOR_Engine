@@ -28,6 +28,8 @@ void Engine::TickFunc()
 {
 	input_manager->StampSDL_Input();
 	ui_manager->HandleInput(input_manager, UI_ImGui::WantCaptureMouse());
+	ui_manager->ExecuteClicks();
+	input_manager->ExecuteCommands(engine_context);
 	game_iterate();
 }
 
