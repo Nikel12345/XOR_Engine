@@ -65,6 +65,4 @@ private:
     bool firstMouse = true;
     float lastMouseX = 0.0f;
     float lastMouseY = 0.0f;
-
-    bool active = true;
 };

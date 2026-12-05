@@ -1,4 +1,6 @@
 #pragma once
+#include <atomic>
+#include <deque>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -21,5 +23,9 @@ public:
     void StoreActiveCamera(BufferManager* bm, SDL_GPUCopyPass* cp);
 
 private:
-    std::vector<Camera> cameras;
+    // deque: CreateCamera отдаёт указатель на элемент, и добавление в конец его не двигает.
+    std::deque<Camera> cameras;
+    // Рендер-поток (инспектор) берёт активную камеру, пока sim может создавать новые: перебор
+    // контейнера читал бы его карту блоков в момент её переезда.
+    std::atomic<Camera*> active = nullptr;
 };
