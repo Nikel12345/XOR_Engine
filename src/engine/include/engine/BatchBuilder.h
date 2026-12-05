@@ -138,7 +138,7 @@ private:
 	void BuildLayoutSnapshot(PassManager* pass_manager, BufferManager* bm);
 
 	MatSpLayout BuildMatSpLayout(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
-		ShaderManager* sm, const Material& material, const SpBinding& binding) const;
+		ShaderManager* sm, const Material& material, const std::string& material_name, const SpBinding& binding) const;
 
 	void ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureManager* tm, ModelManager* mdm,
 		const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe);

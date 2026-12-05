@@ -140,7 +140,7 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
 }
 
 MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_manager, TextureManager* tm,
-    ShaderManager* sm, const Material& material, const SpBinding& binding) const
+    ShaderManager* sm, const Material& material, const std::string& material_name, const SpBinding& binding) const
 {
     const ShaderProgram& sp = *sm->GetShaderProgram(binding.sp);
     TextureHandle* dummy = tm ? tm->GetTextureHandle(dummy_texture) : nullptr;
@@ -170,8 +170,8 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
             ? tm->GetTextureHandle((*names)[0]) : nullptr;
         if (!def || !def->atlas) {
             if (tm && names && !names->empty() && (*names)[0])
-                Log::Warn("Texture '{}' (role {}, shader program '{}') not found - dummy texture is used.",
-                    tm->TextureNameOf((*names)[0]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
+                Log::Warn("Material '{}': texture '{}' (role {}, shader program '{}') not found - dummy texture is used.",
+                    material_name, tm->TextureNameOf((*names)[0]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
             def = dummy;
         }
 
@@ -192,11 +192,11 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
                 const TextureAtlas* slot_atlas = def ? def->atlas : nullptr;
                 if (!h || !h->atlas || h->atlas != slot_atlas) {
                     if (tm && (*names)[v] && (!h || !h->atlas))
-                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') not found - the default is drawn in its place.",
-                            tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
+                        Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') not found - the default is drawn in its place.",
+                            material_name, tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
                     else if (tm && h && h->atlas)
-                        Log::Warn("Texture variant '{}' (role {}, shader program '{}') lives in atlas '{}', the slot binds '{}' - the default is drawn in its place.",
-                            tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp),
+                        Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') lives in atlas '{}', the slot binds '{}' - the default is drawn in its place.",
+                            material_name, tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp),
                             tm->AtlasNameOf(h->atlas), tm->AtlasNameOf(slot_atlas));
                     h = def;
                 }
@@ -467,7 +467,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
         }
 
         for (const SpBinding* binding : bindings) {
-            MatSpLayout layout = BuildMatSpLayout(pm, pass_manager, tm, sm, *material, *binding);
+            MatSpLayout layout = BuildMatSpLayout(pm, pass_manager, tm, sm, *material, mtm->MaterialNameOf(material_id), *binding);
             if (layout.pipeline) layouts.push_back(std::move(layout));
             else Log::Warn("Material '{}': shader program '{}' has no pipeline - not drawn.", mtm->MaterialNameOf(material_id), sm->ShaderProgramNameOf(binding->sp));
         }
