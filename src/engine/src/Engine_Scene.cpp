@@ -693,7 +693,12 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 
 		ForEachIn(e, "textures", [&](yyjson_val* t) {
 			TextureSlotRole role;
-			if (!RoleFromStr(JsonStr(t, "role"), role)) return;
+			const char* role_name = JsonStr(t, "role");
+			if (!RoleFromStr(role_name, role)) {
+				Log::Warn("LoadScene: material '{}': unknown texture slot role '{}' - its textures are skipped.",
+					me.name, role_name ? role_name : "<not a string>");
+				return;
+			}
 			std::vector<TextureName> names;
 			ForEachIn(t, "textures", [&](yyjson_val* s) { if (const char* str = yyjson_get_str(s)) names.emplace_back(str); });
 			me.textures.emplace_back(role, std::move(names));

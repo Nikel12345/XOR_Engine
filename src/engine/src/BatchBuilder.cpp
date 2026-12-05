@@ -301,9 +301,11 @@ void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureMa
             continue;
         }
 
+        uint32_t without_material = 0;
         for (uint32_t si = 0; si < model->submeshes.size(); ++si) {
             const SubMeshData& submesh = model->submeshes[si];
-            if (submesh.indexCount == 0 || submesh.material_index >= recipe.parts.size()) continue;
+            if (submesh.indexCount == 0) continue;
+            if (submesh.material_index >= recipe.parts.size()) { ++without_material; continue; }
 
             for (const MatSpLayout& layout : material_layouts.at(recipe.parts[submesh.material_index][lod])) {
                 const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
@@ -324,6 +326,9 @@ void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureMa
                 resolved_scratch.push_back({ layout.pass->ordinal, &texture_batch, &submesh, command_key, safe_u32_u8(lod) });
             }
         }
+        if (without_material > 0)
+            Log::Warn("Model '{}': {} submeshes use a material slot past the {} set in Renderable - not drawn.",
+                mdm->ModelNameOf(model_id), without_material, recipe.parts.size());
     }
 
     const uint64_t root_key = MixKey(std::hash<ModelId>{}(root));
