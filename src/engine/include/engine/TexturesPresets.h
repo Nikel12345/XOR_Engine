@@ -59,7 +59,7 @@ namespace TexturePresets {
             info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
             info.width = 2048;
             info.height = 2048;
-            info.layer_count_or_depth = 6;
+            info.layer_count_or_depth = 4;
             info.num_levels = 1;
             break;
 
