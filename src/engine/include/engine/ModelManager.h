@@ -73,17 +73,16 @@ public:
 
 	bool CheckDirty() const;
 
-	uint64_t SpheresRevision() const { return spheres_revision; };
 	// Уровень с files и пустым model загружается здесь же.
 	void SetModelLods(ModelId model, std::vector<ModelLod> lods);
 	uint32_t LevelCount(ModelId model) const;
 	ModelId  LevelModel(ModelId model, uint32_t level) const;
 	static std::string LevelModelName(const std::string& model, size_t level) { return model + "#" + std::to_string(level); }
-	ModelData* operator[](const std::string& name);
+	const ModelData* operator[](const std::string& name) const;
 	// Тихий резолв: промах не логируется. Нужен там, где промах законен или част — резолв на
 	// каждую сущность при сборке батчей. Кто ждёт модель наверняка, берёт operator[].
-	ModelData* GetModel(const std::string& name, bool no_log = false) const;
-	ModelData* GetModel(ModelId id, bool no_log = false) const;
+	const ModelData* GetModel(const std::string& name, bool no_log = false) const;
+	const ModelData* GetModel(ModelId id, bool no_log = false) const;
 	ModelId            ModelIdOf(const std::string& name) const { return models_data.Find(name); }
 	ModelId            InternModel(const std::string& name)     { return models_data.Intern(name); }
 	const std::string& ModelNameOf(ModelId id) const            { return models_data.NameOf(id); }
@@ -105,5 +104,4 @@ private:
 	std::unordered_map<std::string, std::unique_ptr<GeometryPool>> pools;
 	std::unordered_map<const GeometryPool*, std::unique_ptr<PoolResidency>> residency;
 	GeometryPool* default_pool = nullptr;
-	uint64_t spheres_revision = 0;
 };

@@ -38,23 +38,23 @@ ShaderProgramId GpuContext::InternShaderProgram(const std::string& name)
 
 void GpuContext::CreateGraphicsPipelines()
 {
-	if (!shader_manager->IsDirtyGraphicsPipelines()) {
+	if (!dirty_graphics_pipelines) {
 		return;
 	}
 
 	auto& shader_programs = shader_manager->ShaderPrograms();
 	pipe_manager->CreateGraphicsPiplenes(shader_programs, shader_manager, pass_manager);
-	shader_manager->SetDirtyGraphicsPipelines(false);
+	dirty_graphics_pipelines = false;
 }
 
 void GpuContext::CreateComputePipelines()
 {
-	if (!shader_manager->IsDirtyComputePipelines()) {
+	if (!dirty_compute_pipelines) {
 		return;
 	}
 	auto& compute_shader_programs = shader_manager->ComputePrograms();
 	pipe_manager->CreateComputePipelines(compute_shader_programs, shader_manager);
-	shader_manager->SetDirtyComputePipelines(false);
+	dirty_compute_pipelines = false;
 }
 
 void GpuContext::CreateFragmentShader(const std::string& name, const char* path, const ShaderDefines& defines, ResourceTag tags) {
@@ -86,7 +86,9 @@ ShaderProgram* GpuContext::CreateShaderProgram(const std::string& name, const Sh
 
 	std::vector<BufferDataName> vertex_buffer_names(vertex_shader_buffers.begin(), vertex_shader_buffers.end());
 	std::vector<BufferDataName> fragment_buffer_names(fragment_shader_buffers.begin(), fragment_shader_buffers.end());
-	return shader_manager->CreateShaderProgram(name, spd, associated_pass_name, vs_name, std::move(vertex_buffer_names), fs_name, std::move(fragment_buffer_names), texture_slots, buffer_manager, pass_manager, tags);
+	ShaderProgram* sp = shader_manager->CreateShaderProgram(name, spd, associated_pass_name, vs_name, std::move(vertex_buffer_names), fs_name, std::move(fragment_buffer_names), texture_slots, buffer_manager, pass_manager, tags);
+	if (sp) dirty_graphics_pipelines = true;
+	return sp;
 }
 
 void GpuContext::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags) {
@@ -101,9 +103,11 @@ ComputeShaderProgram* GpuContext::CreateComputeShaderProgram(const std::string& 
 	std::initializer_list<AtlasName> texture_samplers,
 	const ComputePassName& associated_compute_pass, ResourceTag tags)
 {
-	return shader_manager->CreateComputeShaderProgram(name, cs_name,
+	ComputeShaderProgram* csp = shader_manager->CreateComputeShaderProgram(name, cs_name,
 		rw_storage_buffers, ro_storage_buffers, rw_storage_textures, ro_storage_textures, texture_samplers,
 		associated_compute_pass, buffer_manager, texture_manager, pass_manager, tags);
+	if (csp) dirty_compute_pipelines = true;
+	return csp;
 }
 
 BufferData* GpuContext::CreateBufferData(BufferDataName name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour) {

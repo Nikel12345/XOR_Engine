@@ -76,7 +76,7 @@ void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm,
 	if (!m || !tm) return;
 	for (const auto& [role, tex_ids] : m->textures)
 	for (TextureId tex_id : tex_ids) {
-		TextureHandle* h = tm->GetTextureHandle(tex_id);
+		const TextureHandle* h = tm->GetTextureHandle(tex_id);
 		if (!h) continue;
 		TextureAtlas* atlas = h->atlas;
 		if (!atlas) continue;
@@ -98,11 +98,79 @@ void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm,
 	}
 }
 
-Material* MaterialManager::GetMaterial(const std::string& name, bool no_log)
+const Material* MaterialManager::GetMaterial(const std::string& name, bool no_log) const
 {
-	Material* m = materials.Get(materials.Find(name));
+	const Material* m = materials.Get(materials.Find(name));
 	if (!m && !no_log) Log::Warn("Material '{}' not found.", name);
 	return m;
+}
+
+bool MaterialManager::SetTexture(MaterialId id, TextureSlotRole role, uint32_t variant, TextureId texture)
+{
+	Material* m = materials.Get(id);
+	if (!m) return false;
+	std::vector<TextureId>& variants = m->textures[role];
+	// Вне диапазона — тихо мимо: список успели укоротить между кадром UI и исполнением.
+	if (variants.empty()) variants.push_back(texture);
+	else if (variant < variants.size()) variants[variant] = texture;
+	else return false;
+	return true;
+}
+
+// Потолок MAX_UVL_BLOCKS не здесь: он на пару (материал, sp), и считает его BatchBuilder.
+bool MaterialManager::AddTextureVariant(MaterialId id, TextureSlotRole role)
+{
+	Material* m = materials.Get(id);
+	if (!m) return false;
+	std::vector<TextureId>& variants = m->textures[role];
+	variants.push_back(variants.empty() ? TextureId{} : variants[0]);
+	return true;
+}
+
+// Ноль — ДЕФОЛТ слота, его не убрать («убрать текстуру у слота» — другая операция, её тут нет).
+// Протухшие номера на сущностях не подрезаем: кламп v >= count в шейдере вернёт дефолт.
+bool MaterialManager::RemoveTextureVariant(MaterialId id, TextureSlotRole role, uint32_t variant)
+{
+	Material* m = materials.Get(id);
+	if (!m) return false;
+	auto it = m->textures.find(role);
+	if (it == m->textures.end() || variant == 0 || variant >= it->second.size()) return false;
+	it->second.erase(it->second.begin() + variant);
+	return true;
+}
+
+bool MaterialManager::AddShader(MaterialId id, ShaderProgramId sp, const std::vector<std::pair<TextureSlotRole, TextureId>>& role_textures)
+{
+	Material* m = materials.Get(id);
+	if (!m || m->FindBinding(sp)) return false;
+	// params пустые: раскладку cbuffer движок не выводит — тип выбирают в инспекторе.
+	m->shader_programs.push_back(SpBinding{ sp, nullptr, {} });
+	for (const auto& [role, texture] : role_textures)
+		if (!m->textures.count(role)) m->textures[role] = { texture };
+	return true;
+}
+
+// Leftover-роли в textures не чистим — безвредны, просто не используются.
+bool MaterialManager::RemoveShader(MaterialId id, ShaderProgramId sp)
+{
+	Material* m = materials.Get(id);
+	if (!m) return false;
+	auto& sps = m->shader_programs;
+	for (size_t i = 0; i < sps.size(); ++i) if (sps[i].sp == sp) {
+		sps.erase(sps.begin() + i);
+		return true;
+	}
+	return false;
+}
+
+bool MaterialManager::SetParamsType(MaterialId id, ShaderProgramId sp, const ParamsSpec* spec)
+{
+	Material* m = materials.Get(id);
+	SpBinding* b = m ? m->FindBinding(sp) : nullptr;
+	if (!b) return false;
+	if (spec) ApplyMaterialParamsSpec(b, *spec);
+	else ClearMaterialParams(b);
+	return true;
 }
 
 MaterialManager::~MaterialManager()

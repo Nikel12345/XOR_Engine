@@ -139,9 +139,9 @@ public:
 	~TextureManager();
 
 public:
-	TextureHandle* GetTextureHandle(TextureId id) const { return handles_data.Get(id); }
-	TextureHandle* GetTextureHandle(const std::string& name, bool no_log = false) const {
-		TextureHandle* h = handles_data.Get(handles_data.Find(name));
+	const TextureHandle* GetTextureHandle(TextureId id) const { return handles_data.Get(id); }
+	const TextureHandle* GetTextureHandle(const std::string& name, bool no_log = false) const {
+		const TextureHandle* h = handles_data.Get(handles_data.Find(name));
 		if (!h && !no_log) Log::Warn("Texture '{}' not found.", name);
 		return h;
 	}

@@ -295,16 +295,16 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
     return pool;
 }
 
-ModelData* ModelManager::GetModel(const std::string& name, bool no_log) const
+const ModelData* ModelManager::GetModel(const std::string& name, bool no_log) const
 {
-    ModelData* model = models_data.Get(models_data.Find(name));
+    const ModelData* model = models_data.Get(models_data.Find(name));
     if (!model && !no_log) Log::Warn("Model '{}' not found.", name);
     return model;
 }
 
-ModelData* ModelManager::GetModel(ModelId id, bool no_log) const
+const ModelData* ModelManager::GetModel(ModelId id, bool no_log) const
 {
-    ModelData* model = models_data.Get(id);
+    const ModelData* model = models_data.Get(id);
     if (!model && !no_log) Log::Warn("Model '{}' not found.", models_data.NameOf(id));
     return model;
 }
@@ -379,7 +379,6 @@ bool ModelManager::MoveModel(ModelId from, ModelId to)
 {
     if (!models_data.Get(from) || !to || from == to) return false;
     DeleteModel(to, NameSlot::Keep);
-    ++spheres_revision;
     return models_data.Move(from, to);
 }
 
@@ -402,7 +401,6 @@ void ModelManager::SetModelLods(ModelId id, std::vector<ModelLod> lods)
     for (const ModelLod& lod : old)
         if (lod.files && std::ranges::find(m->lods, lod.model, &ModelLod::model) == m->lods.end())
             DeleteModel(lod.model, NameSlot::Release);
-    ++spheres_revision;
 }
 
 uint32_t ModelManager::LevelCount(ModelId id) const
@@ -485,7 +483,6 @@ void ModelManager::StageMesh(ModelData& model, const std::string& name, const Ge
     res.staging_indices.insert(res.staging_indices.end(), mesh.indices.begin(), mesh.indices.end());
     _PushBatchEntry(res, &model, verts, index);
     res.dirty = true;
-    ++spheres_revision;
 }
 
 ModelData* ModelManager::CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
@@ -684,9 +681,9 @@ bool ModelManager::CheckDirty() const
     return false;
 }
 
-ModelData* ModelManager::operator[](const std::string& name)
+const ModelData* ModelManager::operator[](const std::string& name) const
 {
-    ModelData* m = models_data.Get(models_data.Find(name));
+    const ModelData* m = models_data.Get(models_data.Find(name));
     if (!m) Log::Warn("Model '{}' not found", name);
     return m;
 }

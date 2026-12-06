@@ -146,12 +146,10 @@ void DefaultUpdateSet::SetDefaultCullingUpdaters(EngineContext& ctx, CullingData
                 return cdm->TableSize(t, revision(), s); });
     };
     auto tree_revision = [bb]() { return bb->BatchesRevision(); };
-    // Убывание любой из двух ревизий повторит прошлую сумму, и таблица моделей молча не перезальётся.
-    auto models_revision = [bb, mm]() { return bb->BatchesRevision() + mm->SpheresRevision(); };
     table(DEFAULT_CULL_RECORD_TO_GROUP_BUFFER,         Table::RecordToGroup,       tree_revision);
     table(DEFAULT_CULL_GROUP_LAYOUT_BUFFER,            Table::GroupLayouts,        tree_revision);
     table(DEFAULT_CULL_COMMAND_TO_GROUP_LEVEL_BUFFER,  Table::CommandToGroupLevel, tree_revision);
-    table(DEFAULT_CULL_MODEL_BUFFER,                   Table::Models,              models_revision);
+    table(DEFAULT_CULL_MODEL_BUFFER,                   Table::Models,              tree_revision);
 }
 
 void DefaultUpdateSet::SetDefaultTexStateChannel(EngineContext& ctx, TextureStateDataModule* tsm)

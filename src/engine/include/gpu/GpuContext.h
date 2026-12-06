@@ -24,6 +24,8 @@ public:
 
 	void CreateGraphicsPipelines();
 	void CreateComputePipelines();
+	void SetDirtyGraphicsPipelines(bool state) { dirty_graphics_pipelines = state; }
+	void SetDirtyComputePipelines(bool state) { dirty_compute_pipelines = state; }
 
 	ShaderProgramId InternShaderProgram(const std::string& name);
 
@@ -68,4 +70,7 @@ private:
 	PassManager* pass_manager = nullptr;
 	PipeManager* pipe_manager = nullptr;
 	TextureManager* texture_manager = nullptr;
+
+	bool dirty_graphics_pipelines = true;
+	bool dirty_compute_pipelines = true;
 };

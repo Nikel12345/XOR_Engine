@@ -104,8 +104,6 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     ShaderProgram* ptr = program.get();
 
     shader_programs.Put(id, std::move(program));
-
-	dirty_graphics_pipelines = true;
     return ptr;
 }
 
@@ -113,7 +111,6 @@ bool ShaderManager::MoveShaderProgram(ShaderProgramId from, ShaderProgramId to)
 {
     if (!shader_programs.Move(from, to)) return false;
     shader_programs.Get(to)->debug_name = shader_programs.NameOf(to);
-    dirty_graphics_pipelines = true;
     return true;
 }
 
@@ -125,7 +122,7 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     const ComputePassName& compute_pass_name,
     BufferManager* bm, TextureManager* tm, PassManager* pm, ResourceTag tags)
 {
-    if (ComputeShaderProgram* existing = GetComputeShaderProgram(name)) {
+    if (ComputeShaderProgram* existing = compute_shader_programs.Get(compute_shader_programs.Find(name))) {
         Log::Warn("Compute shader program '{}' already exists, returning existing.", name);
         return existing;
     }
@@ -211,9 +208,6 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
 
     ComputeShaderProgram* ptr = result.get();
     compute_shader_programs.Put(compute_shader_programs.Intern(name), std::move(result));
-
-    dirty_compute_pipelines = true;
-    dirty_compute_batches = true;
     return ptr;
 }
 
@@ -502,18 +496,12 @@ size_t ShaderManager::ClearSceneShaders()
     for (VertexShaderId id : doomed(vertex_shaders))   removed += DeleteVertexShader(id, NameSlot::Release) ? 1 : 0;
     for (FragmentShaderId id : doomed(fragment_shaders)) removed += DeleteFragmentShader(id, NameSlot::Release) ? 1 : 0;
     for (ComputeShaderId id : doomed(compute_shaders))  removed += DeleteComputeShader(id, NameSlot::Release) ? 1 : 0;
-
-    if (removed) {
-        dirty_graphics_pipelines = true;
-        dirty_compute_pipelines = true;
-        dirty_compute_batches = true;
-    }
     return removed;
 }
 
-ShaderProgram* ShaderManager::GetShaderProgram(const ShaderName& name, bool no_log)
+const ShaderProgram* ShaderManager::GetShaderProgram(const ShaderName& name, bool no_log) const
 {
-    ShaderProgram* sp = shader_programs.Get(shader_programs.Find(name));
+    const ShaderProgram* sp = shader_programs.Get(shader_programs.Find(name));
     if (!sp && !no_log) Log::Warn("Shader program '{}' not found.", name);
     return sp;
 }
@@ -545,7 +533,7 @@ bool ShaderManager::DeleteComputeShader(ComputeShaderId id, NameSlot slot)
     return Release(compute_shaders, id, slot);
 }
 
-ComputeShaderProgram* ShaderManager::GetComputeShaderProgram(const std::string& name)
+const ComputeShaderProgram* ShaderManager::GetComputeShaderProgram(const std::string& name) const
 {
     return compute_shader_programs.Get(compute_shader_programs.Find(name));
 }

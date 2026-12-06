@@ -37,8 +37,8 @@ public:
 	// иначе бинд упадёт много позже (см. WARNINGS.md про поздний usage-флаг).
 	void CollectSamplerUsage(const Material* m, TextureManager* tm, const std::string& material_name);
 
-	Material* GetMaterial(const std::string& name, bool no_log = false);
-	Material* GetMaterial(MaterialId id) const        { return materials.Get(id); }
+	const Material* GetMaterial(const std::string& name, bool no_log = false) const;
+	const Material* GetMaterial(MaterialId id) const  { return materials.Get(id); }
 	MaterialId         MaterialIdOf(const std::string& name) const { return materials.Find(name); }
 	MaterialId         InternMaterial(const std::string& name)     { return materials.Intern(name); }
 	const std::string& MaterialNameOf(MaterialId id) const         { return materials.NameOf(id); }
@@ -47,6 +47,19 @@ public:
 	bool RenameMaterial(MaterialId id, const std::string& newName) {
 		if (!materials.Get(id) || newName.empty()) return false;
 		return materials.Rename(id, newName);
+	}
+
+	bool SetTexture(MaterialId id, TextureSlotRole role, uint32_t variant, TextureId texture);
+	bool AddTextureVariant(MaterialId id, TextureSlotRole role);
+	bool RemoveTextureVariant(MaterialId id, TextureSlotRole role, uint32_t variant);
+	bool AddShader(MaterialId id, ShaderProgramId sp, const std::vector<std::pair<TextureSlotRole, TextureId>>& role_textures);
+	bool RemoveShader(MaterialId id, ShaderProgramId sp);
+	bool SetParamsType(MaterialId id, ShaderProgramId sp, const ParamsSpec* spec);
+	template<class T>
+	bool SetParams(MaterialId id, ShaderProgramId sp, const std::string& sp_name, const T& p) {
+		Material* m = materials.Get(id);
+		if (m) ::SetMaterialParams(m, sp, sp_name, p);
+		return m != nullptr;
 	}
 
 	~MaterialManager();

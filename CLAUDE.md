@@ -21,6 +21,26 @@ FontHandle* EngineContext::CreateFont(const std::string& name, const char* path,
 Так же устроены `CreateTextureFromFile`, `CreateMaterial` и дефолт-сеты (`DefaultUpdateSet`/
 `DefaultShaderSet` берут `EngineContext*` и достают менеджеры через `ctx->GetXxxManager()`).
 
+## Ресурс меняется через `EngineContext`
+
+Дерево батчей и пайплайны копируют данные ресурсов, и правка, о которой они не узнали, на картинку не
+попадает. Поэтому геттеры менеджеров (`GetMaterial`, `GetModel`, `GetTextureHandle`,
+`GetShaderProgram`, `GetComputeShaderProgram`) отдают ресурс `const`, а правка — метод `EngineContext`
+на каждую операцию. Он правит данные методом менеджера, делает кроссменеджерскую работу
+(`CollectSamplerUsage`, подгонка частей сущностей) и взводит пересборку: `BatchBuilder::SetDirtyBatches`,
+флаги пайплайнов `GpuContext`. Менеджеры о батчах не знают и флагов не держат.
+
+Новая правка — метод менеджера на саму правку и метод контекста над ним, а не неконстантный геттер и
+не общий «редактор» ресурса, который взвёл бы флаг, не зная о сторонней работе:
+
+```cpp
+void EngineContext::RemoveMaterialShader(const MaterialName& material, const ShaderName& shader) {
+    if (!material_manager->GetMaterial(material)) return;
+    if (material_manager->RemoveShader(material_manager->MaterialIdOf(material), shader_manager->ShaderProgramIdOf(shader)))
+        batch_builder->SetDirtyBatches(true);
+}
+```
+
 ## Редактор читает живой ECS — это не баг
 
 Панели ImGui (`UI_Hierarchy`/`UI_Inspector`/…) читают живой ECS и `UI_Manager` на UI-потоке, пока

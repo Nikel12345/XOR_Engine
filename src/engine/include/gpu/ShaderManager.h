@@ -117,8 +117,8 @@ public:
 	bool RenameFragmentShader(FragmentShaderId id, const std::string& new_name) { return Rename(fragment_shaders, id, new_name); }
 	bool RenameComputeShader(ComputeShaderId id, const std::string& new_name)  { return Rename(compute_shaders, id, new_name); }
 
-	ShaderProgram* GetShaderProgram(const ShaderName& name, bool no_log = false);
-	ShaderProgram* GetShaderProgram(ShaderProgramId id) const { return shader_programs.Get(id); }
+	const ShaderProgram* GetShaderProgram(const ShaderName& name, bool no_log = false) const;
+	const ShaderProgram* GetShaderProgram(ShaderProgramId id) const { return shader_programs.Get(id); }
 	ShaderProgramId    ShaderProgramIdOf(const std::string& name) const { return shader_programs.Find(name); }
 	ShaderProgramId    InternShaderProgram(const std::string& name)     { return shader_programs.Intern(name); }
 	const std::string& ShaderProgramNameOf(ShaderProgramId id) const    { return shader_programs.NameOf(id); }
@@ -126,8 +126,8 @@ public:
 	bool RenameShaderProgram(ShaderProgramId id, const std::string& new_name) { return Rename(shader_programs, id, new_name); }
 	bool MoveShaderProgram(ShaderProgramId from, ShaderProgramId to);
 
-	ComputeShaderProgram* GetComputeShaderProgram(const std::string& name);
-	ComputeShaderProgram* GetComputeShaderProgram(ComputeProgramId id) const { return compute_shader_programs.Get(id); }
+	const ComputeShaderProgram* GetComputeShaderProgram(const std::string& name) const;
+	const ComputeShaderProgram* GetComputeShaderProgram(ComputeProgramId id) const { return compute_shader_programs.Get(id); }
 	ComputeProgramId   ComputeProgramIdOf(const std::string& name) const { return compute_shader_programs.Find(name); }
 	const std::string& ComputeProgramNameOf(ComputeProgramId id) const   { return compute_shader_programs.NameOf(id); }
 
@@ -174,13 +174,6 @@ public:
 
 	ShaderProgramRegistry&  ShaderPrograms()  { return shader_programs; }
 	ComputeProgramRegistry& ComputePrograms() { return compute_shader_programs; }
-
-	bool IsDirtyGraphicsPipelines() const { return dirty_graphics_pipelines; }
-	void SetDirtyGraphicsPipelines(bool dirty) { dirty_graphics_pipelines = dirty; }
-	bool IsDirtyComputePipelines() const { return dirty_compute_pipelines; }
-	void SetDirtyComputePipelines(bool dirty) { dirty_compute_pipelines = dirty; }
-	bool IsDirtyComputeBatches() const { return dirty_compute_batches; }
-	void SetDirtyComputeBatches(bool dirty) { dirty_compute_batches = dirty; }
 
 	~ShaderManager();
 
@@ -257,9 +250,5 @@ private:
 	std::unordered_map<std::string, DispatchFunc> dispatch_instructions_;
 
 	std::unordered_map<uint64_t, std::weak_ptr<SDL_GPUShader>> gpu_shaders;
-
-	bool dirty_graphics_pipelines = true;
-	bool dirty_compute_pipelines = true;
-	bool dirty_compute_batches = true;
 };
 

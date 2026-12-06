@@ -648,7 +648,7 @@ static void LoadComputePrograms(yyjson_val* root, ShaderManager* sm, BufferManag
 }
 
 static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager* mm,
-                        BufferManager* bm, TextureManager* tm, PassManager* pm)
+                        BufferManager* bm, TextureManager* tm, PassManager* pm, GpuContext* gpu)
 {
 	ReadDoc d(dir, "shaders.json");
 	if (!d) return;
@@ -657,9 +657,8 @@ static void LoadShaders(const std::string& dir, ShaderManager* sm, ModelManager*
 	LoadRenderPrograms (d.root(), sm, bm, pm);
 	LoadComputePrograms(d.root(), sm, bm, tm, pm);
 
-	sm->SetDirtyGraphicsPipelines(true);
-	sm->SetDirtyComputePipelines(true);
-	sm->SetDirtyComputeBatches(true);
+	gpu->SetDirtyGraphicsPipelines(true);
+	gpu->SetDirtyComputePipelines(true);
 	Log::Info("LoadScene: shaders from manifest");
 }
 
@@ -720,12 +719,17 @@ void Engine::ClearScenes()
 	const size_t mdl = model_manager->ClearSceneModels();
 	const size_t tex = texture_manager->ClearSceneTextures();
 	Log::Info("ClearScenes: wiped {} materials, {} shader records, {} models, {} textures", mat, shd, mdl, tex);
+	if (shd) {
+		engine_context->GetGpuContext()->SetDirtyGraphicsPipelines(true);
+		engine_context->GetGpuContext()->SetDirtyComputePipelines(true);
+	}
 
 	object_manager->ClearScenes();
 	if (ui_manager) ui_manager->Reset();
 	ui_path.clear();
 	UI_ImGui::ClearSelection();
 	batch_builder->SetDirtyBatches(true);
+	batch_builder->SetDirtyComputeBatches(true);
 }
 
 void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_root, const std::string& slot)
@@ -769,7 +773,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 
 		{ PhaseTimer t(tex_ms); LoadTextures (dir, texture_manager, engine_context); }
 		{ PhaseTimer t(mdl_ms); LoadModels   (dir, model_manager); }
-		{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager, pass_manager); }
+		{ PhaseTimer t(shd_ms); LoadShaders  (dir, shader_manager, model_manager, buffer_manager, texture_manager, pass_manager, engine_context->GetGpuContext()); }
 		{ PhaseTimer t(mat_ms); LoadMaterials(dir, material_manager, texture_manager, shader_manager); }
 	}
 
@@ -799,6 +803,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 	shader_manager->ReportOrphanCodeBindings();
 
 	batch_builder->SetDirtyBatches(true);
+	batch_builder->SetDirtyComputeBatches(true);
 	Log::Info("LoadScene: loaded scene '{}' from '{}'{}", scene_name, dir, objects_only ? " - objects and UI only" : "");
 	Log::Info("LoadScene TIMING [{} ent, {:.1f} MB]: read={:.1f}  wipe={:.1f}  tex={:.1f}  mdl={:.1f}  shd={:.1f}  mat={:.1f}  ecs={:.1f}  | total={:.1f} ms",
 		loaded_count, bytes.size() / (1024.0 * 1024.0),

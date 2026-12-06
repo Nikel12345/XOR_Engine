@@ -100,8 +100,8 @@
 4. **Создание пайплайнов** — графических и вычислительных.
 5. **Упаковка атласов.**
 6. **Обновление дерева батчей и его населения** (`BatchBuilder::UpdateRenderBatches`).
-7. **Сборка compute-слепка** (`BatchBuilder::BuildComputeBatches`) — только при взведённом флаге
-   `ShaderManager`; стоит до фазы слепков, чтобы слот получил уже новую версию.
+7. **Сборка compute-слепка** (`BatchBuilder::BuildComputeBatches`) — только при взведённом
+   `SetDirtyComputeBatches`; стоит до фазы слепков, чтобы слот получил уже новую версию.
 8. **Фаза слепков** — см. ниже.
 9. **Заливка и сабмит** (`PrepareFuncPrepassUndepended`): `ExecuteUpdateInstructions` пишет
    transfer-буферы, `ExecuteUploadTasks` ставит копии, copy-пасс закрывается, фенс публикуется,
@@ -152,8 +152,8 @@ pass_manager->StampComputeLayout(slot, batch_builder->AskComputeLayout(slot));
 Диспатч `ComputeLayout` — одна compute-программа с резолвленными биндами: пайплайн, буферы и
 текстуры чтения и записи, сэмплеры, push- и dispatch-инструкции, размер группы из рефлексии
 шейдера. Списки индексируются `ComputePassStep::ordinal`: его выдаёт `FillRenderPasses`, сначала
-препассам, потом проходам. Источник пересборки — флаг `ShaderManager`, который взводят создание и
-снос compute-программ, пересборка compute-шейдера и загрузка сцены.
+препассам, потом проходам. Источник пересборки — флаг `BatchBuilder::SetDirtyComputeBatches`. Его
+взводят `EngineContext::CreateComputeShaderProgram`, пересборка compute-шейдера, снос и загрузка сцены.
 
 Читают `ComputeLayout` два потока: препассы исполняет вычислительный, compute-проходы кадра —
 рендер. `PassManager` хранит штамп по номеру слота, а `ComputePassStandardBody` выбирает список по

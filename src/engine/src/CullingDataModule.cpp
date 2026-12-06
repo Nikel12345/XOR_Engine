@@ -18,9 +18,8 @@ void CullingDataModule::Stamp(PassManager* pm, ModelManager* mm, const std::vect
     if (revision != built_revision) {
         PROF_SCOPE(Sim, "     culling_rebuild");
         Rebuild(passes, revision);
-        filled_spheres_revision = ~0ull;
+        FillModels(mm);
     }
-    if (mm->SpheresRevision() != filled_spheres_revision) FillModels(mm);
 
     const PassRegions& regions = pm->AskRegions(slot);
     std::vector<CullPassLayout>& layout = layouts[slot];
@@ -148,7 +147,6 @@ static glm::vec4 ModelSphere(const ModelData* model)
 
 void CullingDataModule::FillModels(ModelManager* mm)
 {
-    filled_spheres_revision = mm->SpheresRevision();
     models.assign(model_ids.size(), CullModel{});
     for (size_t i = 0; i < model_ids.size(); ++i) {
         const ModelData* root = mm->GetModel(model_ids[i]);

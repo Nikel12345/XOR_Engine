@@ -57,6 +57,17 @@ TextureAtlas* EngineContext::CreateTextureAtlas(const AtlasName& name, const Atl
 	return gpu_ctx->CreateTextureAtlas(name, existing_atlas_name, sampler_name, tags);
 }
 
+static const char* DefaultTextureForRole(TextureSlotRole r)
+{
+	switch (r) {
+	case TextureSlotRole::Albedo:   return "default_albedo";
+	case TextureSlotRole::Normal:   return "default_normal";
+	case TextureSlotRole::ORM:      return "default_orm";
+	case TextureSlotRole::Emissive: return "default_emissive";
+	default:                        return "NoTextureDummy";
+	}
+}
+
 static SDL_PixelFormat PixelFormatForGpuFormat(SDL_GPUTextureFormat fmt)
 {
 	switch (fmt) {
@@ -120,7 +131,7 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 	}
 
 	TextureHandle* h = texture_manager->CreateTexture(name, atlas, img.width, img.height, std::move(img.pixels), 1, tags);
-	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; h->conv = conv; }
+	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; h->conv = conv; batch_builder->SetDirtyBatches(true); }
 	return h;
 }
 
@@ -149,8 +160,42 @@ TextureHandle* EngineContext::CreateCubeMapTexture(const TextureName& name, cons
 	}
 
 	TextureHandle* h = texture_manager->CreateTexture(name, atlas, cube.faceSize, cube.faceSize, std::move(cube.pixels), 6, tags);
-	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; }
+	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; batch_builder->SetDirtyBatches(true); }
 	return h;
+}
+
+void EngineContext::UpsertTexture(const TextureName& name, const AtlasName& atlas_name, const std::string& path, ChannelConvention conv,
+	const TextureName& old_name, bool cube)
+{
+	if (name.empty() || atlas_name.empty() || path.empty()) return;
+	const TextureId edited = texture_manager->TextureIdOf(old_name);
+	if (const TextureId taken = texture_manager->TextureIdOf(name); taken && taken != edited) {
+		Log::Warn("UpsertTexture: '{}' is taken by another texture - refused", name);
+		return;
+	}
+	const TextureHandle* prev = texture_manager->GetTextureHandle(edited);
+	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
+	const std::string created = prev ? kDraftName : name;
+	const TextureHandle* handle = cube
+		? CreateCubeMapTexture(created, atlas_name, path.c_str(), keep)
+		: CreateTextureFromFile(created, atlas_name, path.c_str(), conv, keep);
+	if (!handle) {
+		Log::Warn("UpsertTexture '{}': not applied.", name);
+		return;
+	}
+	if (prev) {
+		texture_manager->MoveTexture(texture_manager->TextureIdOf(kDraftName), edited);
+		texture_manager->RenameTexture(edited, name);
+	}
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::DeleteTexture(const TextureName& name)
+{
+	const TextureId id = texture_manager->TextureIdOf(name);
+	if (!texture_manager->DeleteTextureHandle(id, NameSlot::Release)) return;
+	texture_manager->ReleasePreview(id);   // реальное удаление → освободить превью-ячейку
+	batch_builder->SetDirtyBatches(true);
 }
 
 Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<std::pair<TextureSlotRole, std::vector<TextureName>>> textures, std::initializer_list<ShaderName> shaders, ResourceTag tags)
@@ -170,7 +215,7 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 	for (const ShaderName& sn : shader_names) shader_ids.push_back(shader_manager->InternShaderProgram(sn));
 
 	for (const auto& shader_name : shader_names) {
-		ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name, true);
+		const ShaderProgram* sp = shader_manager->GetShaderProgram(shader_name, true);
 		if (!sp) {
 			Log::Warn("EngineContext::Material '{}' references non existing shader program '{}'", name, shader_name);
 			continue;
@@ -186,7 +231,71 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 	const std::string material_name = name;   // name уходит по move — копию держим для диагностики
 	Material* m = material_manager->CreateMaterial(std::move(name), std::move(texture_ids), std::move(shader_ids), tags);
 	material_manager->CollectSamplerUsage(m, texture_manager, material_name);
+	if (m) batch_builder->SetDirtyBatches(true);
 	return m;
+}
+
+void EngineContext::SetMaterialParamsType(const MaterialName& material, const ShaderName& shader, const std::string& params_type)
+{
+	if (!material_manager->GetMaterial(material)) return;
+	const ParamsSpec* spec = params_type.empty() ? nullptr : ParamsSpecRegistry::Materials().ByName(params_type);
+	if (!params_type.empty() && !spec) {
+		Log::Warn("SetMaterialParamsType: params type '{}' is not registered, material '{}' shader '{}' unchanged",
+			params_type, material, shader);
+		return;
+	}
+	if (material_manager->SetParamsType(material_manager->MaterialIdOf(material), shader_manager->ShaderProgramIdOf(shader), spec))
+		batch_builder->SetDirtyBatches(true);
+}
+
+// UVL текстуры запечён в батче — правки id мало, нужна ПЕРЕСБОРКА.
+void EngineContext::SetMaterialTexture(const MaterialName& material, TextureSlotRole role, uint32_t variant, const TextureName& texture)
+{
+	const Material* m = material_manager->GetMaterial(material);
+	if (!m || !material_manager->SetTexture(material_manager->MaterialIdOf(material), role, variant, texture_manager->InternTexture(texture))) return;
+	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::AddMaterialTextureVariant(const MaterialName& material, TextureSlotRole role)
+{
+	const Material* m = material_manager->GetMaterial(material);
+	if (!m || !material_manager->AddTextureVariant(material_manager->MaterialIdOf(material), role)) return;
+	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::RemoveMaterialTextureVariant(const MaterialName& material, TextureSlotRole role, uint32_t variant)
+{
+	if (!material_manager->GetMaterial(material)) return;
+	if (material_manager->RemoveTextureVariant(material_manager->MaterialIdOf(material), role, variant))
+		batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::AddMaterialShader(const MaterialName& material, const ShaderName& shader)
+{
+	const Material* m = material_manager->GetMaterial(material);
+	if (!m) return;
+	std::vector<std::pair<TextureSlotRole, TextureId>> role_textures;
+	if (const ShaderProgram* sp = shader_manager->GetShaderProgram(shader))
+		for (TextureSlotRole role : sp->required_slots)
+			role_textures.emplace_back(role, texture_manager->InternTexture(DefaultTextureForRole(role)));
+	if (!material_manager->AddShader(material_manager->MaterialIdOf(material), shader_manager->InternShaderProgram(shader), role_textures)) return;
+	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::RemoveMaterialShader(const MaterialName& material, const ShaderName& shader)
+{
+	if (!material_manager->GetMaterial(material)) return;
+	if (material_manager->RemoveShader(material_manager->MaterialIdOf(material), shader_manager->ShaderProgramIdOf(shader)))
+		batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::RenameMaterial(const MaterialName& old_name, const MaterialName& new_name)
+{
+	if (material_manager->RenameMaterial(material_manager->MaterialIdOf(old_name), new_name))
+		batch_builder->SetDirtyBatches(true);
 }
 
 void EngineContext::SetEntityTextureVariant(Entity e, uint32_t mat_index, TextureSlotRole role, uint32_t variant)
@@ -269,13 +378,41 @@ GeometryPool* EngineContext::CreateGeometryPool(const std::string& name, const G
 
 ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_path, const char* index_path, AnchorShift anchor, const std::string& pool_name)
 {
-	return model_manager->CreateModel(name, model_path, index_path, anchor, model_manager->GetPool(pool_name));
+	ModelData* model = model_manager->CreateModel(name, model_path, index_path, anchor, model_manager->GetPool(pool_name));
+	if (model) batch_builder->SetDirtyBatches(true);
+	return model;
 }
 
 ModelData* EngineContext::CreateModel(const ModelName& name, std::type_index vertex_type, ModelGeneratorFn generator,
 	AnchorShift anchor, ResourceTag tags, const std::string& pool_name)
 {
-	return model_manager->CreateModel(name, vertex_type, std::move(generator), anchor, model_manager->GetPool(pool_name), tags);
+	ModelData* model = model_manager->CreateModel(name, vertex_type, std::move(generator), anchor, model_manager->GetPool(pool_name), tags);
+	if (model) batch_builder->SetDirtyBatches(true);
+	return model;
+}
+
+bool EngineContext::DeleteModel(const ModelName& name, NameSlot slot)
+{
+	const bool deleted = model_manager->DeleteModel(model_manager->ModelIdOf(name), slot);
+	if (deleted) batch_builder->SetDirtyBatches(true);
+	return deleted;
+}
+
+void EngineContext::SetModelLods(const ModelName& name, std::vector<ModelLod> lods)
+{
+	const ModelId id = model_manager->ModelIdOf(name);
+	if (!model_manager->GetModel(id, true)) {
+		Log::Warn("SetModelLods: model '{}' not found - LOD chain not set.", name);
+		return;
+	}
+	model_manager->SetModelLods(id, std::move(lods));
+
+	object_manager->ForEachArchetype<Renderable>(object_manager->GetActiveScene(), [this, id](ComponentArray<Renderable>* arr) {
+		for (size_t i = 0; i < arr->data.size(); ++i)
+			if (arr->data.model[i] == id) FitRenderableParts(arr->data, i);
+	});
+	object_manager->BumpEntityRevision();
+	batch_builder->SetDirtyBatches(true);
 }
 
 void EngineContext::DeleteEntity(const SceneName& scene_name, Entity e)
@@ -417,7 +554,9 @@ ShaderProgram* EngineContext::CreateShaderProgram(const std::string& name, const
 	const std::string& vs_name, std::initializer_list<BufferDataName> vertex_shader_buffers,
 	const std::string& fs_name, std::initializer_list<BufferDataName> fragment_shader_buffers,
 	std::initializer_list<TextureSlotRole> texture_slots, ResourceTag tags) {
-	return gpu_ctx->CreateShaderProgram(name, spd, associated_pass_name, vs_name, vertex_shader_buffers, fs_name, fragment_shader_buffers, texture_slots, tags);
+	ShaderProgram* sp = gpu_ctx->CreateShaderProgram(name, spd, associated_pass_name, vs_name, vertex_shader_buffers, fs_name, fragment_shader_buffers, texture_slots, tags);
+	if (sp) batch_builder->SetDirtyBatches(true);
+	return sp;
 }
 
 void EngineContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
@@ -432,5 +571,109 @@ ComputeShaderProgram* EngineContext::CreateComputeShaderProgram(const std::strin
 	std::initializer_list<AtlasName> texture_samplers,
 	const ComputePassName& associated_compute_pass, ResourceTag tags)
 {
-	return gpu_ctx->CreateComputeShaderProgram(name, cs_name, rw_storage_buffers, ro_storage_buffers, rw_storage_textures, ro_storage_textures, texture_samplers, associated_compute_pass, tags);
+	ComputeShaderProgram* csp = gpu_ctx->CreateComputeShaderProgram(name, cs_name, rw_storage_buffers, ro_storage_buffers, rw_storage_textures, ro_storage_textures, texture_samplers, associated_compute_pass, tags);
+	if (csp) batch_builder->SetDirtyComputeBatches(true);
+	return csp;
+}
+
+void EngineContext::RecreateShaderProgram(const ShaderName& old_name, const ShaderName& new_name, const std::string& vs_name, const std::string& fs_name,
+	const RenderPassName& pass_name, const ShaderProgramDescription& spd,
+	std::vector<BufferDataName> vs_buffers, std::vector<BufferDataName> fs_buffers, std::vector<TextureSlotRole> slots)
+{
+	const ShaderProgramId old_id = shader_manager->ShaderProgramIdOf(old_name);
+	const ShaderProgram* old = shader_manager->GetShaderProgram(old_id);   // nullptr = создание с нуля
+
+	const std::string& final_name = old && new_name.empty() ? old_name : new_name;
+	if (final_name.empty()) return;
+	if (const ShaderProgramId taken = shader_manager->ShaderProgramIdOf(final_name); taken && taken != old_id) {
+		Log::Warn("RecreateShader: '{}' is taken by another program - refused.", final_name);
+		return;
+	}
+
+	PassManager* pm = GetPassManager();
+	const RenderPassName pass = !pm->RenderPassIdOf(pass_name) && old ? pm->RenderPassNameOf(old->render_pass_id) : pass_name;
+	const std::string vs = !vs_name.empty() ? vs_name : (old ? shader_manager->VertexShaders().NameOf(old->vs_id) : std::string());
+	const std::string fs = !fs_name.empty() ? fs_name : (old ? shader_manager->FragmentShaders().NameOf(old->fs_id) : std::string());
+
+	const ResourceTag keep = old ? old->tags : ResourceTag::None;
+	if (!shader_manager->CreateShaderProgram(old ? kDraftName : final_name, spd, pass, vs, std::move(vs_buffers), fs, std::move(fs_buffers), slots,
+		GetBufferManager(), pm, keep)) {
+		Log::Warn("RecreateShader '{}': not applied.", final_name);
+		return;
+	}
+	if (old) {
+		shader_manager->MoveShaderProgram(shader_manager->ShaderProgramIdOf(kDraftName), old_id);
+		shader_manager->RenameShaderProgram(old_id, final_name);
+	}
+	gpu_ctx->SetDirtyGraphicsPipelines(true);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::DeleteShaderProgram(const ShaderName& name)
+{
+	if (shader_manager->DeleteShaderProgram(shader_manager->ShaderProgramIdOf(name), NameSlot::Release))
+		batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::UpsertVertexShader(const std::string& name, const std::string& path, const std::string& old_name, const std::string& pool_name,
+	const std::vector<VertexFieldName>& fields, const ShaderDefines& defines)
+{
+	if (name.empty() || path.empty()) return;
+	const VertexShaderId edited = shader_manager->VertexShaders().Find(old_name);
+	if (const VertexShaderId taken = shader_manager->VertexShaders().Find(name); taken && taken != edited) {
+		Log::Warn("UpsertVertexShader: '{}' is taken by another shader - refused", name);
+		return;
+	}
+	const VertexShaderData* prev = shader_manager->GetVertexShader(edited);
+	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
+	if (!shader_manager->CreateVertexShader(prev ? old_name : name, path.c_str(), model_manager->GetPool(pool_name),
+		fields, GetPassManager(), defines, keep)) {
+		Log::Warn("UpsertVertexShader '{}': not applied.", name);
+		return;
+	}
+	shader_manager->RenameVertexShader(edited, name);
+	gpu_ctx->SetDirtyGraphicsPipelines(true);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::UpsertFragmentShader(const std::string& name, const std::string& path, const std::string& old_name, const ShaderDefines& defines)
+{
+	if (name.empty() || path.empty()) return;
+	const FragmentShaderId edited = shader_manager->FragmentShaders().Find(old_name);
+	if (const FragmentShaderId taken = shader_manager->FragmentShaders().Find(name); taken && taken != edited) {
+		Log::Warn("UpsertFragmentShader: '{}' is taken by another shader - refused", name);
+		return;
+	}
+	const FragmentShaderData* prev = shader_manager->GetFragmentShader(edited);
+	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
+	if (!shader_manager->CreateFragmentShader(prev ? old_name : name, path.c_str(), GetPassManager(), defines, keep)) {
+		Log::Warn("UpsertFragmentShader '{}': not applied.", name);
+		return;
+	}
+	shader_manager->RenameFragmentShader(edited, name);
+	gpu_ctx->SetDirtyGraphicsPipelines(true);
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::UpsertComputeShader(const std::string& name, const std::string& path, const std::string& old_name, const ShaderDefines& defines)
+{
+	if (name.empty() || path.empty()) return;
+	const ComputeShaderId edited = shader_manager->ComputeShaders().Find(old_name);
+	if (const ComputeShaderId taken = shader_manager->ComputeShaders().Find(name); taken && taken != edited) {
+		Log::Warn("UpsertComputeShader: '{}' is taken by another shader - refused", name);
+		return;
+	}
+	const ComputeShaderData* prev = shader_manager->GetComputeShader(edited);
+	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
+	if (!shader_manager->CreateComputeShader(prev ? old_name : name, path.c_str(), defines, keep)) {
+		Log::Warn("UpsertComputeShader '{}': not applied.", name);
+		return;
+	}
+	shader_manager->RenameComputeShader(edited, name);
+	const ComputeShaderId cs_id = shader_manager->ComputeShaders().Find(name);
+	for (int32_t i = 0; i < shader_manager->ComputePrograms().Count(); ++i)
+		if (ComputeShaderProgram* csp = shader_manager->ComputePrograms().At(i).object.get(); csp && csp->cs_id == cs_id)
+			csp->pipeline.reset();
+	gpu_ctx->SetDirtyComputePipelines(true);
+	batch_builder->SetDirtyComputeBatches(true);
 }

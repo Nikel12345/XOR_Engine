@@ -69,7 +69,6 @@ private:
     std::vector<CullModel>       models;
 
     uint64_t built_revision = ~0ull;
-    uint64_t filled_spheres_revision = ~0ull;
     std::vector<CullPassLayout> tree_layout;
     std::vector<CullPassLayout> layouts[BUFFERING_LEVEL];
     uint32_t total_out[BUFFERING_LEVEL] = {};

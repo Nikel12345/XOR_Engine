@@ -12,6 +12,7 @@ struct RenderableProxy;
 #include <typeindex>
 #include "Aliases.h"
 #include "ResourceTags.h"
+#include "ResourceRegistry.h"
 #include "ObjectManager.h"
 #include "BatchBuilder.h"
 #include "ShaderTypes.h"
@@ -20,11 +21,11 @@ struct RenderableProxy;
 #include "ModelData.h"
 #include "GeometryPool.h"
 #include "GpuContext.h"
+#include "MaterialManager.h"
 
 class BufferManager;
 class TextureManager;
 class PassManager;
-class MaterialManager;
 class ShaderManager;
 class ModelManager;
 class CameraManager;
@@ -54,13 +55,27 @@ public:
 	TextureAtlas* CreateTextureAtlas(const AtlasName& name, const AtlasName& existing_atlas_name, const std::string& sampler_name, ResourceTag tags = ResourceTag::None);
 	TextureHandle* CreateTextureFromFile(const TextureName& name, const AtlasName& atlas_name, const char* path, ChannelConvention conv = ChannelConvention::AsIs, ResourceTag tags = ResourceTag::None);
 	TextureHandle* CreateCubeMapTexture(const TextureName& name, const AtlasName& atlas_name, const char* path, ResourceTag tags = ResourceTag::None);
+	void UpsertTexture(const TextureName& name, const AtlasName& atlas_name, const std::string& path, ChannelConvention conv,
+		const TextureName& old_name, bool cube);
+	void DeleteTexture(const TextureName& name);
 	TextureAtlas* GetTextureAtlas(const AtlasName& name) const;
 
 	Material* CreateMaterial(std::string name, std::initializer_list<std::pair<TextureSlotRole, std::vector<TextureName>>> textures, std::initializer_list<ShaderName> shaders, ResourceTag tags = ResourceTag::None);
 
 	// T обязан совпадать с раскладкой cbuffer MaterialBlock ИМЕННО ЭТОЙ sp.
 	template<class T>
-	void SetMaterialParams(Material* m, const ShaderName& sp_name, const T& p) { ::SetMaterialParams(m, InternShaderProgram(sp_name), sp_name, p); }
+	void SetMaterialParams(const MaterialName& material, const ShaderName& sp_name, const T& p) {
+		if (!material_manager->GetMaterial(material)) return;
+		material_manager->SetParams(material_manager->MaterialIdOf(material), InternShaderProgram(sp_name), sp_name, p);
+		batch_builder->SetDirtyBatches(true);
+	}
+	void SetMaterialParamsType(const MaterialName& material, const ShaderName& shader, const std::string& params_type);
+	void SetMaterialTexture(const MaterialName& material, TextureSlotRole role, uint32_t variant, const TextureName& texture);
+	void AddMaterialTextureVariant(const MaterialName& material, TextureSlotRole role);
+	void RemoveMaterialTextureVariant(const MaterialName& material, TextureSlotRole role, uint32_t variant);
+	void AddMaterialShader(const MaterialName& material, const ShaderName& shader);
+	void RemoveMaterialShader(const MaterialName& material, const ShaderName& shader);
+	void RenameMaterial(const MaterialName& old_name, const MaterialName& new_name);
 	ShaderProgramId InternShaderProgram(const std::string& name);
 
 	// variant == 0 УБИРАЕТ запись: states разреженные, и «сбросить в дефолт» здесь то же самое,
@@ -99,6 +114,9 @@ public:
 				WriteVertices(out, verts);
 			}), anchor, tags, pool_name);
 	}
+
+	bool DeleteModel(const ModelName& name, NameSlot slot = NameSlot::Release);
+	void SetModelLods(const ModelName& name, std::vector<ModelLod> lods);
 
 	void CreateGraphicsPipelines();
 	void CreateComputePipelines();
@@ -145,6 +163,15 @@ public:
 		std::initializer_list<AtlasName> ro_storage_textures,
 		std::initializer_list<AtlasName> texture_samplers,
 		const ComputePassName& associated_compute_pass, ResourceTag tags = ResourceTag::None);
+
+	void RecreateShaderProgram(const ShaderName& old_name, const ShaderName& new_name, const std::string& vs_name, const std::string& fs_name,
+		const RenderPassName& pass_name, const ShaderProgramDescription& spd,
+		std::vector<BufferDataName> vs_buffers, std::vector<BufferDataName> fs_buffers, std::vector<TextureSlotRole> slots);
+	void DeleteShaderProgram(const ShaderName& name);
+	void UpsertVertexShader(const std::string& name, const std::string& path, const std::string& old_name, const std::string& pool_name,
+		const std::vector<VertexFieldName>& fields, const ShaderDefines& defines);
+	void UpsertFragmentShader(const std::string& name, const std::string& path, const std::string& old_name, const ShaderDefines& defines);
+	void UpsertComputeShader(const std::string& name, const std::string& path, const std::string& old_name, const ShaderDefines& defines);
 
 	BufferManager* GetBufferManager() const { return gpu_ctx->GetBufferManager(); }
 	TextureManager* GetTextureManager() const { return texture_manager; }

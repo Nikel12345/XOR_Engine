@@ -9,6 +9,10 @@
 
 enum class NameSlot { Keep, Release };
 
+// Имя, под которым строится замена, пока прежний ресурс жив. С управляющим символом: поле ввода
+// редактора такой не принимает, и ресурс с этим именем завести нельзя.
+inline constexpr const char* kDraftName = "\x01" "draft";
+
 template <class Cell, class Id>
 class ResourceRegistry {
 public:

@@ -98,6 +98,7 @@ public:
 	uint64_t BatchesRevision() const { return batches_revision; }
 	uint64_t RebuildEpoch() const { return rebuild_epoch; }
 	void SetDirtyBatches(bool state) { dirty_batches = state; };
+	void SetDirtyComputeBatches(bool state) { dirty_compute_batches = state; }
 
 	const std::vector<PassBatches>& GetPassBatches() const { return pass_batches; }
 
@@ -161,4 +162,5 @@ private:
 	uint64_t batches_revision = 0;
 	uint64_t rebuild_epoch = 0;
 	std::atomic<bool> dirty_batches{ true };
+	std::atomic<bool> dirty_compute_batches{ true };
 };

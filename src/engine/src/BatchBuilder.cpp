@@ -121,7 +121,7 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
 {
     if (!tm) return;
     dummy_texture = tm->InternTexture(name);
-    TextureHandle* handle = tm->GetTextureHandle(dummy_texture);
+    const TextureHandle* handle = tm->GetTextureHandle(dummy_texture);
     if (!handle) return;
     TextureAtlas* atlas = handle->atlas;
     if (!atlas) return;
@@ -143,7 +143,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     ShaderManager* sm, const Material& material, const std::string& material_name, const SpBinding& binding) const
 {
     const ShaderProgram& sp = *sm->GetShaderProgram(binding.sp);
-    TextureHandle* dummy = tm ? tm->GetTextureHandle(dummy_texture) : nullptr;
+    const TextureHandle* dummy = tm ? tm->GetTextureHandle(dummy_texture) : nullptr;
     if (dummy && !dummy->atlas) dummy = nullptr;
 
     const VariativeRoles cells = CollectVariativeRoles(material);
@@ -166,7 +166,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
 
         const uint32_t base = safe_u32(lay.uvl.size());
 
-        TextureHandle* def = (names && !names->empty() && tm)
+        const TextureHandle* def = (names && !names->empty() && tm)
             ? tm->GetTextureHandle((*names)[0]) : nullptr;
         if (!def || !def->atlas) {
             if (tm && names && !names->empty() && (*names)[0])
@@ -188,7 +188,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
         if (has_cell) {
             if (lay.uvl.size() + names->size() - 1 <= MAX_UVL_BLOCKS)
             for (size_t v = 1; v < names->size(); ++v) {
-                TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
+                const TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
                 const TextureAtlas* slot_atlas = def ? def->atlas : nullptr;
                 if (!h || !h->atlas || h->atlas != slot_atlas) {
                     if (tm && (*names)[v] && (!h || !h->atlas))
@@ -584,7 +584,7 @@ void BatchBuilder::StampComputeSnapshot(uint8_t slot)
 
 void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* pm, ShaderManager* sm,
     BufferManager* bm, TextureManager* tm) {
-    if (!sm->IsDirtyComputeBatches()) return;
+    if (!dirty_compute_batches.exchange(false)) return;
 
     auto layout = std::make_shared<RenderSnap::ComputeLayout>();
     layout->passes.resize(pass_manager->GetOrderedComputePrepasses().size() + pass_manager->GetOrderedComputePasses().size());
@@ -643,5 +643,4 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         layout->passes[pass->ordinal].push_back(std::move(dispatch));
     }
     current_compute_layout = std::move(layout);
-    sm->SetDirtyComputeBatches(false);
 }

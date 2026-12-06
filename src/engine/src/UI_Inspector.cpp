@@ -316,7 +316,7 @@ namespace {
         DrawEntityComponents(EditTarget{ ctx, e }, arch, row);
     }
 
-    void InspectMaterial(EngineContext* ctx, const std::string& matName, Material* mat)
+    void InspectMaterial(EngineContext* ctx, const std::string& matName, const Material* mat)
     {
         if (!mat) { ImGui::TextUnformatted("Material not found."); return; }
 
@@ -360,7 +360,7 @@ namespace {
         // Ссылки в материал и программу живут весь блок, а sim перестраивает их посреди кадра
         // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
         for (size_t si = 0; si < mat->shader_programs.size(); ++si) {
-            SpBinding& binding = mat->shader_programs[si];
+            const SpBinding& binding = mat->shader_programs[si];
             const std::string spName = sm->ShaderProgramNameOf(binding.sp);
             ImGui::PushID(static_cast<int>(si));
 
@@ -369,7 +369,7 @@ namespace {
             ImGui::SameLine();
             ImGui::TextUnformatted(spName.c_str());
 
-            ShaderProgram* sp = sm->GetShaderProgram(binding.sp);
+            const ShaderProgram* sp = sm->GetShaderProgram(binding.sp);
             if (!sp) MissingRefMark("shader program not found — renders with fallback");
 
             if (sp) {
@@ -668,7 +668,7 @@ namespace {
             syncedFor = g_sel.name;
             std::snprintf(nameBuf, sizeof nameBuf, "%s", g_sel.name.c_str());
             if (!g_sel.name.empty()) {
-                if (TextureHandle* h = ctx->GetTextureManager()->GetTextureHandle(g_sel.name)) {
+                if (const TextureHandle* h = ctx->GetTextureManager()->GetTextureHandle(g_sel.name)) {
                     atlasSel = ctx->GetTextureManager()->AtlasNameOf(h->atlas_id);
                     std::snprintf(pathBuf, sizeof pathBuf, "%s", h->source_path.c_str());
                     convSel = h->conv;
@@ -947,7 +947,7 @@ namespace {
 
     void ShaderInspector(EngineContext* ctx, const std::string& spName)
     {
-        ShaderProgram* sp = spName.empty() ? nullptr : ctx->GetShaderManager()->GetShaderProgram(spName, true);
+        const ShaderProgram* sp = spName.empty() ? nullptr : ctx->GetShaderManager()->GetShaderProgram(spName, true);
         const bool creating = (sp == nullptr);
         InputManager* im = ctx->GetInputManager();
         if (creating) ImGui::TextUnformatted("Shader: (new)");
