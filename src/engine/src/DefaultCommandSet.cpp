@@ -136,6 +136,10 @@ void DefaultCommandSet::SetMaterialCommands(InputManager& im)
 	cmd::Register<CommandId::CreateMaterial>(im,
 		[](EngineContext* ctx, const CreateMaterialCmd& c)
 		{
+			if (ctx->GetMaterialManager()->MaterialIdOf(c.name)) {
+				Log::Warn("CreateMaterial: '{}' already exists - left unchanged", c.name);
+				return;
+			}
 			if (!ctx->CreateMaterial(c.name, {}, {})) return;
 			ctx->AddMaterialShader(c.name, "Lit");
 			ctx->SetMaterialParams(c.name, "Lit", OpaqueMaterialParams{});
