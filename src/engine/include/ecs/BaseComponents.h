@@ -1,11 +1,9 @@
 #pragma once
-// Компоненты движка — только данные. Половина из них ходит парой «SoA-хранилище + прокси»
-// (Positions и PositionProxy16, Velocities и VelocityProxy, ...): колонками лежит хранилище, а
-// прокси — это одна строка полями, и только им компонент отдают в CreateEntity. Весь путь такой
-// пары расписан в ComponentStorage.h.
 #include "ComponentStorage.h"
 #include "ResourceId.h"
+#include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <initializer_list>
 #include <SDL3/SDL.h>
@@ -200,6 +198,18 @@ struct RenderableProxy {
         p.model = model;
         p.materials.reserve(mats.size());
         for (MaterialId m : mats) { MaterialSlot s; s.per_lod[0] = m; p.materials.push_back(std::move(s)); }
+        return p;
+    }
+
+    static RenderableProxy Lods(ModelId model, std::initializer_list<MaterialId> per_level, bool visible = true)
+    {
+        assert(per_level.size() <= MAX_LOD);
+        RenderableProxy p;
+        p.visible = visible;
+        p.model = model;
+        MaterialSlot s;
+        std::copy_n(per_level.begin(), std::min<size_t>(per_level.size(), MAX_LOD), s.per_lod);
+        p.materials.push_back(std::move(s));
         return p;
     }
 
