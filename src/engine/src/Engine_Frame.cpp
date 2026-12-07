@@ -81,6 +81,29 @@ void Engine::PrepareFunc(uint8_t slot)
 		texture_manager->PackAtlases();
 	}
 
+	// Запись идёт на графическую очередь, так что fence этого CB стопит поток рендера
+	// Контролируется гейтом
+	if (texture_manager->IsDirty()) {
+		PROF_SCOPE(Sim, " tex_upload (upload+mips+preview)");
+		RenderCommandBuffer tex_cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
+		TextureCopyPass tex_cp = tex_cb.BeginTextureCopyPass();
+		TransferBufferData* tex_tbd = texture_manager->ExecuteUploadTasks(tex_cp.Raw(), transfer_manager);
+		tex_cp.End();
+		texture_manager->GenerateMipmaps(tex_cb.Raw());
+		texture_manager->BlitPendingPreviews(tex_cb.Raw());
+
+		// Текстурные задачи ставятся в PackAtlases независимо от DISABLE_UPLOAD, и без забора их
+		// векторы растут без границ.
+		if (DISABLE_UPLOAD) {
+			tex_cb.Cancel();
+			transfer_manager->ReleaseTB(tex_tbd);
+		}
+		else {
+			pending_texture_tbs[slot] = tex_tbd;
+			slot_controller->PushUploadFence(slot, tex_cb.SubmitAndAcquireFence());
+		}
+	}
+
 	{
 		PROF_SCOPE(Sim, " pack_models");
 		model_manager->PackModels();
@@ -143,18 +166,6 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		cp.End();
 		cb.Cancel();
 		transfer_manager->ReleaseTB(tbd);
-		// Текстурные задачи ставятся в PackAtlases независимо от этой ветки, и без забора их
-		// векторы растут без границ.
-		{
-			RenderCommandBuffer tex_cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
-			TextureCopyPass tex_cp = tex_cb.BeginTextureCopyPass();
-			TransferBufferData* tex_tbd = texture_manager->ExecuteUploadTasks(tex_cp.Raw(), transfer_manager);
-			tex_cp.End();
-			texture_manager->GenerateMipmaps(tex_cb.Raw());
-			texture_manager->BlitPendingPreviews(tex_cb.Raw());
-			tex_cb.Cancel();
-			transfer_manager->ReleaseTB(tex_tbd);
-		}
 		slot_controller->SetSlotState(slot, SlotState::UPLOADING);
 		slot_controller->SetSlotState(slot, SlotState::PREPARED);
 		return;
@@ -174,20 +185,6 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		upload_cp.End();
 
 		slot_controller->PushUploadFence(slot, upload_cb.SubmitAndAcquireFence());
-	}
-
-	// Запись идёт на графическую очередь, так что fence этого CB стопит поток рендера
-	// Контролируется гейтом
-	if (texture_manager->IsDirty()) {
-		PROF_SCOPE(Sim, "  tex_upload (upload+mips+preview)");
-		RenderCommandBuffer tex_cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
-		TextureCopyPass tex_cp = tex_cb.BeginTextureCopyPass();
-		pending_texture_tbs[slot] = texture_manager->ExecuteUploadTasks(tex_cp.Raw(), transfer_manager);
-		tex_cp.End();
-		texture_manager->GenerateMipmaps(tex_cb.Raw());
-		texture_manager->BlitPendingPreviews(tex_cb.Raw());
-
-		slot_controller->PushUploadFence(slot, tex_cb.SubmitAndAcquireFence());
 	}
 
 	slot_controller->GetSlotsData()[slot].upload.submit_time = Prof::Clock::now();

@@ -90,6 +90,11 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, Textur
         Log::Warn("Invalid existing atlas provided for new atlas '{}'", name);
         return nullptr;
     }
+    if (existing_atlas->shares_with) {
+        Log::Warn("Atlas '{}': '{}' is itself a view of '{}' - share the original atlas",
+            name, AtlasNameOf(existing_atlas), AtlasNameOf(existing_atlas->shares_with));
+        return nullptr;
+    }
     const AtlasId id = atlases_data.Intern(name);
     if (TextureAtlas* existing = atlases_data.Get(id)) {
         Log::Warn("Texture atlas '{}' already exists, returning existing atlas.", name);
@@ -156,6 +161,11 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtl
         Log::Warn("Invalid atlas provided for texture '{}'", name);
         return nullptr;
 	}
+	if (atlas->shares_with) {
+        Log::Warn("Texture '{}': atlas '{}' is a view of '{}' - textures go to the original atlas",
+            name, AtlasNameOf(atlas), AtlasNameOf(atlas->shares_with));
+        return nullptr;
+	}
 	if (layer_span == 0) layer_span = 1;
 
 	const TextureId id = handles_data.Intern(name);
@@ -209,7 +219,7 @@ std::vector<std::byte> TextureManager::SurfaceToPixels(SDL_Surface* surface, SDL
 
 void TextureManager::QueueDeleteTexture(SDL_GPUTexture* texture)
 {
-    if (!texture) return;   // зовётся ТОЛЬКО render-потоком (владелец очереди — см. поле texture_trash)
+    if (!texture) return;   // только render-поток: тела от роста атласа sim кладёт в grown_texture_trash
     texture_trash.push_back({ texture });
 }
 
@@ -264,6 +274,12 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
         && atlas->tci.type == tci.type)
         return;
 
+    if (atlas->shares_with) {
+        Log::Warn("RecreateAtlasTexture: atlas '{}' is a view of '{}' - recreate the original atlas",
+            AtlasNameOf(atlas), AtlasNameOf(atlas->shares_with));
+        return;
+    }
+
     SDL_GPUTexture* old_tex = atlas->texture_binding.texture;
     atlas->texture_binding.texture = CreateGPU_Texture(tci);
     SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str());
@@ -288,18 +304,23 @@ void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtl
     const Uint32 old_layers = atlas->tci.layer_count_or_depth;
     if (old_layers >= required_layers) return;
 
-    atlas->tci.layer_count_or_depth = required_layers;
     SDL_GPUTexture* old_texture = atlas->texture_binding.texture;
     if (!old_texture) {
+        atlas->tci.layer_count_or_depth = required_layers;
         _GiveTextureToSharers(atlas);
         return;
     }
 
     Log::Info("TM: Growing atlas '{}' from {} to {} layers", AtlasNameOf(atlas), old_layers, required_layers);
 
-    SDL_GPUTexture* new_texture = CreateGPU_Texture(atlas->tci);
-    if (!new_texture)
-        Log::Error("TM: atlas '{}' failed to grow to {} layers: {}", AtlasNameOf(atlas), required_layers, SDL_GetError());
+    SDL_GPUTextureCreateInfo grown = atlas->tci;
+    grown.layer_count_or_depth = required_layers;
+    SDL_GPUTexture* new_texture = CreateGPU_Texture(grown);
+    if (!new_texture) {
+        Log::Warn("TM: atlas '{}' failed to grow to {} layers: {}", AtlasNameOf(atlas), required_layers, SDL_GetError());
+        return;
+    }
+    atlas->tci = grown;
     SDL_SetGPUTextureName(dev, new_texture, AtlasNameOf(atlas).c_str());
 
     if (atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
@@ -340,8 +361,6 @@ void TextureManager::CreateUploadTask(TextureId id, TextureHandle* handle, uint3
 
 bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     using namespace rectpack2D;
-    if (task.placed) return true;
-
     TextureAtlas* atlas = task.target_handle->atlas;
     task.atlas = atlas;
     auto& packer_uptr = atlas_packers[atlas];
@@ -349,7 +368,8 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     AtlasPacker& packer = *packer_uptr;
 
     const uint32_t src_width = task.width, src_height = task.height;
-    if (src_width == 0 || src_height == 0) { task.placed = true; return true; }
+    // Пустой текстуре нечего ни укладывать, ни заливать: коммит оставит её место нулевым.
+    if (src_width == 0 || src_height == 0) { task.stage = TextureUploadStage::Uploaded; return true; }
 
     if ((atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE
       || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
@@ -359,23 +379,18 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         return false;
     }
 
-    // Сверх числа слоёв укладка идёт только там, где рост меняет лишь число слоёв: у 2D и CUBE он
-    // сменил бы тип текстуры, а его объявляет шейдер. Атлас с shares_with не растёт: его тело — тело
-    // владельца, и рост отправил бы его в корзину из-под владельца.
     const bool growable = !atlas->shares_with
                        && (atlas->tci.type == SDL_GPU_TEXTURETYPE_2D_ARRAY
                         || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
 
     if (task.layer_span > 1) {
         const uint32_t span = task.layer_span;
-        // Полнослойность — инвариант: сядь запись в остаток, освобождение вернуло бы чужое место.
         if (src_width != atlas->tci.width || src_height != atlas->tci.height) {
             Log::Warn("Task '{}': {}-layer upload must be full-layer sized ({}x{}, atlas layer {}x{})",
                     task.name, span, src_width, src_height, atlas->tci.width, atlas->tci.height);
             return false;
         }
 
-        // База кратна span: у cube-array это держит грани одного куба в одном слоте массива.
         uint32_t base = UINT32_MAX;
         for (uint32_t first = 0; first + span <= packer.layers.size(); first += span) {
             bool all_free = true;
@@ -401,14 +416,16 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         for (uint32_t i = 0; i < span; ++i)
             packer.layers[base + i].free_spaces.clear();
 
-        TextureData& placement = task.target_handle->texture_data;
+        TextureData& placement = task.placement;
         placement.uv_offset_x = 0;
         placement.uv_offset_y = 0;
-        placement.uv_scale_x  = PackUnorm16(1.0f);   // != 0 → запись размещена
+        placement.uv_scale_x  = PackUnorm16(1.0f);
         placement.uv_scale_y  = PackUnorm16(1.0f);
         placement.layer = base;
+        placement.layer_span = span;
 
-        preview.Request(task.id, atlas, 0, 0, src_width, src_height, base);
+        task.preview_x = 0;
+        task.preview_y = 0;
 
         task.dst.x         = 0;
         task.dst.y         = 0;
@@ -419,12 +436,10 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         task.dst.h         = src_height;
         task.dst.d         = 1;
 
-        task.placed = true;
+        task.stage = TextureUploadStage::Placed;
         return true;
     }
 
-    // pad_x/pad_y — чистая функция от (размер, атлас), повторённая в _DecodeOuterRect: декод
-    // обязан дать РОВНО уложенный здесь прямоугольник, иначе освобождение вернёт чужое место.
     const uint32_t pad_x = (src_width  >= atlas->tci.width)  ? 0 : atlas->padding;
     const uint32_t pad_y = (src_height >= atlas->tci.height) ? 0 : atlas->padding;
 
@@ -454,17 +469,17 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         return false;
     }
 
-    TextureData& placement = task.target_handle->texture_data;
+    TextureData& placement = task.placement;
     placement.uv_offset_x = PackUnorm16((float)(outer.x + pad_x) / (float)atlas->tci.width);
     placement.uv_offset_y = PackUnorm16((float)(outer.y + pad_y) / (float)atlas->tci.height);
     placement.uv_scale_x  = PackUnorm16((float)src_width  / (float)atlas->tci.width);
     placement.uv_scale_y  = PackUnorm16((float)src_height / (float)atlas->tci.height);
     placement.layer = placed_layer;
+    placement.layer_span = 1;
 
-    preview.Request(task.id, atlas, outer.x + pad_x, outer.y + pad_y, src_width, src_height, placed_layer);
+    task.preview_x = safe_i_u32(outer.x) + pad_x;
+    task.preview_y = safe_i_u32(outer.y) + pad_y;
 
-    // Рамка заполняется репликацией кромки: незаполненную мип-генерация подмешала бы в тайл
-    // тёмной каймой по периметру меша.
     if (pad_x > 0 || pad_y > 0) {
         const uint32_t bpp           = (uint32_t)(task.pixels.size() / ((size_t)src_width * src_height));
         const uint32_t padded_width  = src_width  + pad_x * 2;
@@ -496,7 +511,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     task.dst.h         = task.height;
     task.dst.d         = 1;
 
-    task.placed = true;
+    task.stage = TextureUploadStage::Placed;
     return true;
 }
 
@@ -518,8 +533,6 @@ static rectpack2D::rect_xywh _DecodeOuterRect(const TextureData& placement, cons
 }
 
 void TextureManager::_ReleasePendingRegions() {
-    // Обязано идти ПЕРЕД размещением: только так новые текстуры кадра садятся в место, которое
-    // освободили снятые.
     for (const auto& [atlas, layer] : pending_region_release_) {
         auto packer_it = atlas_packers.find(atlas);
         if (packer_it == atlas_packers.end() || !packer_it->second) continue;
@@ -541,13 +554,15 @@ void TextureManager::_ReleasePendingRegions() {
 
 void TextureManager::_BuildUploadTasks() {
     for (auto& task : texture_upload_tasks)
-        _PlaceTask(task);
+        if (task.stage == TextureUploadStage::Waiting && task.target_handle->atlas->texture_binding.texture
+            && !_PlaceTask(task))
+            task.stage = TextureUploadStage::Rejected;
+    std::erase_if(texture_upload_tasks,
+        [](const UploadTaskTexture& task) { return task.stage == TextureUploadStage::Rejected; });
 
-    // Расхождение размера с форматом назначения не поймает валидация: будет сдвиг строк или
-    // чтение за границей transfer-буфера.
     for (auto& task : texture_upload_tasks) {
+        if (task.stage != TextureUploadStage::Placed) continue;
         const TextureAtlas* atlas = task.atlas;
-        if (!atlas) continue;
         const uint32_t expected =
             SDL_CalculateGPUTextureFormatSize(atlas->tci.format, task.width, task.height, task.layer_span);
         if (task.size != expected)
@@ -561,18 +576,24 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
     if (texture_upload_tasks.empty())
         return nullptr;
 
+    std::unordered_set<TextureAtlas*> placed_atlases;
     for (const auto& task : texture_upload_tasks)
-        if (task.placed && task.atlas)
-            _EnsureAtlasCapacity(copy_pass, task.atlas, safe_u32(atlas_packers[task.atlas]->layers.size()));
+        if (task.stage == TextureUploadStage::Placed) placed_atlases.insert(task.atlas);
+    for (TextureAtlas* atlas : placed_atlases)
+        _EnsureAtlasCapacity(copy_pass, atlas, safe_u32(atlas_packers[atlas]->layers.size()));
+
+    auto uploadable = [](const UploadTaskTexture& task) {
+        return task.stage == TextureUploadStage::Placed
+            && task.dst.layer + task.layer_span <= task.atlas->tci.layer_count_or_depth;
+    };
 
     constexpr SDL_GPUTextureUsageFlags kMipUsage =
         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
 
-    // Смещение обязано быть кратно текселю формата НАЗНАЧЕНИЯ: в одном буфере едут R8-глифы и
-    // BGRA-тайлы, и нечётная задача сбивает выравнивание всем следующим за ней.
     uint32_t offset = 0;
     for (auto& task : texture_upload_tasks) {
-        const uint32_t align = task.atlas ? SDL_GPUTextureFormatTexelBlockSize(task.atlas->tci.format) : 16;
+        if (!uploadable(task)) continue;
+        const uint32_t align = SDL_GPUTextureFormatTexelBlockSize(task.atlas->tci.format);
         if (align > 1) offset = (offset + align - 1) / align * align;
         task.offset = offset;
         offset += task.size;
@@ -581,17 +602,15 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
 
     TransferBufferData* transfer = total ? trm->AcquireUploadTB(total) : nullptr;
     if (!transfer) {
-        // Аренда не удалась — задачи ОСТАВЛЯЕМ: места в атласе им уже розданы и не вернутся,
-        // так что потерянные пиксели остались бы мусором в этих регионах навсегда.
-        if (total == 0) texture_upload_tasks.clear();
+        _CommitUploadTasks();
         return nullptr;
     }
 
     std::unordered_set<SDL_GPUTexture*> mip_decided;
 
     for (auto& task : texture_upload_tasks) {
-        task.dst.texture = task.placed ? task.atlas->texture_binding.texture : nullptr;
-        if (!task.dst.texture || task.dst.w == 0) continue;
+        if (!uploadable(task)) continue;
+        task.dst.texture = task.atlas->texture_binding.texture;
         SDL_GPUTextureTransferInfo src{};
         src.transfer_buffer = transfer->tb;
         src.offset = task.offset;
@@ -601,7 +620,6 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
         std::byte* mapped = static_cast<std::byte*>(transfer->mapped);
         SDL_memcpy(mapped + task.offset, task.pixels.data(), task.size);
 
-        // Копия — ПО СЛОЮ: многослойного копирования в API нет вовсе.
         const uint32_t span = task.layer_span ? task.layer_span : 1;
         const uint32_t layer_bytes = task.size / span;
         for (uint32_t i = 0; i < span; ++i) {
@@ -611,9 +629,10 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
             layer_dst.layer = task.dst.layer + i;
             SDL_UploadToGPUTexture(copy_pass, &layer_src, &layer_dst, false);
         }
+        task.stage = TextureUploadStage::Uploaded;
 
         const TextureAtlas* atlas = task.atlas;
-        if (!atlas || atlas->tci.num_levels <= 1) continue;
+        if (atlas->tci.num_levels <= 1) continue;
         if (!mip_decided.insert(task.dst.texture).second) continue;
 
         if ((atlas->tci.usage & kMipUsage) != kMipUsage) {
@@ -625,8 +644,36 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
         mip_tasks.insert(task.dst.texture);
     };
 
-    texture_upload_tasks.clear();
+    _CommitUploadTasks();
     return transfer;
+}
+
+void TextureManager::_CommitUploadTasks()
+{
+    for (UploadTaskTexture& task : texture_upload_tasks) {
+        if (task.stage == TextureUploadStage::Uploaded) {
+            task.target_handle->texture_data = task.placement;
+            if (task.placement.uv_scale_x != 0)
+                preview.Request(task.id, task.atlas, task.preview_x, task.preview_y,
+                                task.target_handle->width, task.target_handle->height, task.placement.layer);
+        }
+        else if (task.stage == TextureUploadStage::Placed) {
+            _ReleasePlacement(task.atlas, task.placement);
+            Log::Warn("Texture '{}': upload failed - placement rolled back, the texture stays empty", task.name);
+        }
+    }
+    std::erase_if(texture_upload_tasks,
+        [](const UploadTaskTexture& task) { return task.stage != TextureUploadStage::Waiting; });
+}
+
+void TextureManager::_ReleasePlacement(TextureAtlas* atlas, const TextureData& placement)
+{
+    for (uint32_t i = 0; placement.uv_scale_x != 0 && i < placement.layer_span; ++i) {
+        const std::pair<TextureAtlas*, uint32_t> key{ atlas, placement.layer + i };
+        if (std::find(pending_region_release_.begin(), pending_region_release_.end(), key)
+            == pending_region_release_.end())
+            pending_region_release_.push_back(key);
+    }
 }
 
 void TextureManager::GenerateMipmaps(SDL_GPUCommandBuffer* cb)
@@ -683,12 +730,7 @@ bool TextureManager::DeleteTextureHandle(TextureId id, NameSlot slot)
         auto& placements = atlas->textures;
         placements.erase(std::remove(placements.begin(), placements.end(), placement), placements.end());
 
-        for (uint32_t i = 0; placement->uv_scale_x != 0 && i < placement->layer_span; ++i) {
-            const std::pair<TextureAtlas*, uint32_t> key{ atlas, placement->layer + i };
-            if (std::find(pending_region_release_.begin(), pending_region_release_.end(), key)
-                == pending_region_release_.end())
-                pending_region_release_.push_back(key);
-        }
+        _ReleasePlacement(atlas, *placement);
     }
 
     texture_upload_tasks.erase(

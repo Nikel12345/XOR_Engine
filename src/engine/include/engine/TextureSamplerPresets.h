@@ -32,6 +32,8 @@ namespace SamplerPresets {
             sci.props = 0;
             break;
         case SamplerPreset::SIMPLE_SAMPLER:
+            // NEAREST для глубины: билинейная фильтрация усреднила бы значения с РАЗНЫХ поверхностей,
+            // а из них потом восстанавливают позицию — получилась бы точка, которой нет.
             sci.min_filter = SDL_GPU_FILTER_NEAREST;
             sci.mag_filter = SDL_GPU_FILTER_NEAREST;
             sci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;

@@ -15,7 +15,7 @@ struct TextureAtlas;
 struct UploadTask;
 
 // Один растеризованный глиф в глиф-атласе. Всё об атлас-ячейке — в handle (единый источник):
-// атлас = handle->atlas, UVL = handle->texture_data (валиден ПОСЛЕ PackAtlases), пиксельный
+// атлас = handle->atlas, UVL = handle->texture_data (валиден ПОСЛЕ коммита заливки), пиксельный
 // размер = handle->width/height. Дублировать их тут не нужно.
 struct GlyphInfo {
 	uint32_t       codepoint = 0;
@@ -89,7 +89,7 @@ public:
 	// Размер GlyphUVL-буфера в байтах (для size-фазы UpdateInstruction при проводке).
 	uint32_t GlyphUvlBytes(const FontData* font) const;
 	// Залить GlyphUVL (code=glyph_index → handle->texture_data) в общий UI_FONT_UVL_BUFFER.
-	// UVL читается ПРЯМО из хэндлов (единый источник) — ВАЛИДНО только ПОСЛЕ PackAtlases. Отдельной
+	// UVL читается ПРЯМО из хэндлов (единый источник) — ВАЛИДНО только ПОСЛЕ коммита заливки. Отдельной
 	// CPU-копии нет. Заводится при проводке (UpdateInstruction на UI_FONT_UVL_BUFFER).
 	void StoreGlyphUVL(FontData* font, BufferManager* bm, UploadTask* task);
 

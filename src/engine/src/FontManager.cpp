@@ -45,7 +45,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	}
 
 	// Растеризация диапазона кодпоинтов в глиф-атлас через штатный путь текстур: каждый глиф —
-	// CreateTexture, PackAtlases (в кадре) посчитает ему UVL. Порядок = glyph_index.
+	// CreateTexture, UVL ему даст коммит заливки (в кадре). Порядок = glyph_index.
 	const SDL_Color WHITE{ 255, 255, 255, 255 };
 	// Шрифт не назначает этой кодовой точке глиф, и SDL_ttf отдаёт за неё .notdef.
 	constexpr uint32_t kNoGlyphCodepoint = 0xFFFF;
@@ -87,7 +87,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	fd.missing_glyph = fd.cp_to_index[kNoGlyphCodepoint];
 
 	// GlyphUVL заливается в общий UI_FONT_UVL_BUFFER при проводке (StoreGlyphUVL читает UVL прямо
-	// из хэндлов после PackAtlases — отдельной CPU-копии нет).
+	// из хэндлов после коммита заливки — отдельной CPU-копии нет).
 
 	const FontId id = fonts_.Intern(name);
 	fonts_.Put(id, std::make_unique<FontData>(std::move(fd)));
@@ -147,7 +147,7 @@ void FontManager::StoreGlyphUVL(FontData* font, BufferManager* bm, UploadTask* t
 {
 	if (!font || font->glyphs.empty()) return;
 
-	// UVL прямо из хэндлов (валидно после PackAtlases). advance НОРМИРУЕМ на line_height (биты
+	// UVL прямо из хэндлов (валидно после коммита заливки). advance НОРМИРУЕМ на line_height (биты
 	// float) — FS суммирует их и получает пропорции ШРИФТА (ширина строки в единицах её высоты),
 	// чтобы un-squish'ить текст под форму ректа без пикселей.
 	// Пустой глиф (пробел): UVL нулевой, но advance есть → корректный пробел.

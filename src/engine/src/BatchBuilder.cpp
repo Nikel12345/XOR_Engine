@@ -166,6 +166,11 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
 
         const uint32_t base = safe_u32(lay.uvl.size());
 
+        uint32_t cell = 0;
+        bool has_cell = false;
+        for (uint32_t c = 0; c < cells.count; ++c)
+            if (cells.role[c] == role) { cell = c; has_cell = true; break; }
+
         const TextureHandle* def = (names && !names->empty() && tm)
             ? tm->GetTextureHandle((*names)[0]) : nullptr;
         if (!def || !def->atlas) {
@@ -174,16 +179,15 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
                     material_name, tm->TextureNameOf((*names)[0]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
             def = dummy;
         }
+        else if (def->texture_data.uv_scale_x == 0 && !has_cell && dummy
+                 && dummy->atlas->tci.type == def->atlas->tci.type)
+            def = dummy;
 
         lay.uvl.push_back(def ? MakeUVL(def->texture_data) : UVL_Block{});
         block_handles.push_back(def);
         lay.slot_atlases.push_back(def ? def->atlas : nullptr);
 
         uint32_t count = 1;
-        uint32_t cell = 0;
-        bool has_cell = false;
-        for (uint32_t c = 0; c < cells.count; ++c)
-            if (cells.role[c] == role) { cell = c; has_cell = true; break; }
 
         if (has_cell) {
             if (lay.uvl.size() + names->size() - 1 <= MAX_UVL_BLOCKS)
@@ -200,6 +204,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
                             tm->AtlasNameOf(h->atlas), tm->AtlasNameOf(slot_atlas));
                     h = def;
                 }
+                else if (h->texture_data.uv_scale_x == 0) h = def;
                 lay.uvl.push_back(h ? MakeUVL(h->texture_data) : UVL_Block{});
                 block_handles.push_back(h);
                 ++count;
