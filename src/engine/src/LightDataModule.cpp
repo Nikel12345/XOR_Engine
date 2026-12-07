@@ -115,10 +115,6 @@ void LightDataModule::StampShadowCameras(ObjectManager* om, SceneData* scene, ui
     snapshots[slot].num_lights = 0;
     if (!scene) return;
 
-    // Дальность читают камеры и раскладка ниже — пересчёт до них.
-    om->ForEach<SpotLightComponent>(scene, [](SpotLightComponent& light) { light.light_data.ResolveDistance(); });
-    om->ForEach<SphereLightComponent>(scene, [](SphereLightComponent& light) { light.light_data.ResolveDistance(); });
-
     // Поля источника пишет редактор с UI-потока: место в слоях, камеры и раскладка берут их из одного
     // прочтения, иначе число камер и смещения источников разойдутся между буферами и слепком.
     constexpr int no_camera = -1;

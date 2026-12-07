@@ -106,8 +106,8 @@ struct ParentProxy {
 };
 
 // Иерархия: родитель сущности лежит здесь, а её матрица ОТНОСИТЕЛЬНО него — в LocalMatrices,
-// разложенных column-major как есть (m12..m14 — трансляция). Каждый кадр
-// TransformDataModule::UpdateLocalTransforms пишет Positions = матрица_родителя x эта.
+// разложенных column-major как есть (m12..m14 — трансляция). Каждый тик
+// TransformHierarchySystem пишет Positions = матрица_родителя x эта.
 struct ParentComponent {
     Entity parent = kNoEntity;
 };

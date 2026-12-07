@@ -24,6 +24,7 @@
 #include "InstanceDataModule.h"
 #include "TextureStateDataModule.h"
 #include "LightDataModule.h"
+#include "TransformHierarchySystem.h"
 #include "IndirectDataModule.h"
 #include "UI_DataModule.h"
 #include "UI_ClipDataModule.h"
@@ -318,6 +319,7 @@ Engine::Engine(const EngineConfig& cfg)
 	tex_state_data_module = new TextureStateDataModule();
 	ui_data_module = new UI_DataModule();
 	ui_clip_data_module = new UI_ClipDataModule();
+	transform_hierarchy = new TransformHierarchySystem();
 	ui_manager = new UI_Manager();
 
 	engine_context = new EngineContext(buffer_manager, texture_manager, pass_manager, material_manager, object_manager, shader_manager, model_manager, camera_manager, pipe_manager, batch_builder, texture_loader);
@@ -491,6 +493,7 @@ Engine::~Engine()
 	delete tex_state_data_module;
 	delete ui_data_module;
 	delete ui_clip_data_module;
+	delete transform_hierarchy;
 	delete ui_manager;
 
 	SDL_ReleaseWindowFromGPUDevice(dev, win);

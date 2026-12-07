@@ -23,6 +23,8 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
 #include "LightDataModule.h"
+#include "LightSystem.h"
+#include "TransformHierarchySystem.h"
 
 void Engine::TickFunc()
 {
@@ -31,17 +33,23 @@ void Engine::TickFunc()
 	ui_manager->ExecuteClicks();
 	input_manager->ExecuteCommands(engine_context);
 	game_iterate();
-}
-
-void Engine::PrepareFunc(uint8_t slot)
-{
-	buffer_manager->logic_index = slot;
 
 	{
 		PROF_SCOPE(Sim, " ui_emit");
 		ui_manager->ApplyDirtyBindings(font_manager, scene_swap_mutex);
 		ui_manager->Emit(engine_context, GetWindowWidth(), GetWindowHeight());
 	}
+
+	if (SceneData* scene = object_manager->GetActiveScene()) {
+		PROF_SCOPE(Sim, " engine_systems");
+		LightSystem::Tick(object_manager, scene);
+		transform_hierarchy->Tick(object_manager, scene);
+	}
+}
+
+void Engine::PrepareFunc(uint8_t slot)
+{
+	buffer_manager->logic_index = slot;
 
 	if (Camera* cam = camera_manager->GetActiveCamera()) {
 		const float h = GetWindowHeight();

@@ -8,7 +8,7 @@ class ObjectManager;
 struct SceneData;
 
 // Матрицы ЛОКАЛЬНЫЕ, мир считает движок: debug-энтити становится ребёнком owner, и
-// TransformDataModule::UpdateLocalTransforms даёт world = matrix(owner) x local.
+// TransformHierarchySystem даёт world = matrix(owner) x local.
 namespace DebugColliderSystem {
 	using Entity = uint32_t;
 

@@ -253,6 +253,14 @@ set(ENGINE_DATAMODULES_HDR
     include/engine/UI_ClipDataModule.h
     include/engine/TransformRows.h
 )
+set(ENGINE_SYSTEMS_SRC
+    src/LightSystem.cpp
+    src/TransformHierarchySystem.cpp
+)
+set(ENGINE_SYSTEMS_HDR
+    include/engine/LightSystem.h
+    include/engine/TransformHierarchySystem.h
+)
 set(ENGINE_PRESETS_HDR
     include/engine/TextureSamplerPresets.h
     include/engine/TexturesPresets.h
@@ -324,6 +332,8 @@ list(TRANSFORM ENGINE_STRUCTS_SRC     PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_STRUCTS_HDR     PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_DATAMODULES_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_DATAMODULES_HDR PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
+list(TRANSFORM ENGINE_SYSTEMS_SRC     PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
+list(TRANSFORM ENGINE_SYSTEMS_HDR     PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_PRESETS_HDR     PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_UTILS_SRC       PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINE_UTILS_HDR       PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
@@ -334,6 +344,7 @@ target_sources(Engine PRIVATE
     ${ENGINE_MANAGERS_SRC}    ${ENGINE_MANAGERS_HDR}
     ${ENGINE_STRUCTS_SRC}     ${ENGINE_STRUCTS_HDR}
     ${ENGINE_DATAMODULES_SRC} ${ENGINE_DATAMODULES_HDR}
+    ${ENGINE_SYSTEMS_SRC}     ${ENGINE_SYSTEMS_HDR}
     ${ENGINE_PRESETS_HDR}
     ${ENGINE_UTILS_SRC}       ${ENGINE_UTILS_HDR}
     ${ENGINE_CORE_SRC}        ${ENGINE_CORE_HDR}
@@ -342,11 +353,13 @@ target_sources(Engine PRIVATE
 source_group("Source/Managers"     FILES ${ENGINE_MANAGERS_SRC})
 source_group("Source/Structs"      FILES ${ENGINE_STRUCTS_SRC})
 source_group("Source/DataModules"  FILES ${ENGINE_DATAMODULES_SRC})
+source_group("Source/Systems"      FILES ${ENGINE_SYSTEMS_SRC})
 source_group("Source/Utils"        FILES ${ENGINE_UTILS_SRC})
 source_group("Source/Core"         FILES ${ENGINE_CORE_SRC})
 source_group("Headers/Managers"    FILES ${ENGINE_MANAGERS_HDR})
 source_group("Headers/Structs"     FILES ${ENGINE_STRUCTS_HDR})
 source_group("Headers/DataModules" FILES ${ENGINE_DATAMODULES_HDR})
+source_group("Headers/Systems"     FILES ${ENGINE_SYSTEMS_HDR})
 source_group("Headers/Presets"     FILES ${ENGINE_PRESETS_HDR})
 source_group("Headers/Utils"       FILES ${ENGINE_UTILS_HDR})
 source_group("Headers/Core"        FILES ${ENGINE_CORE_HDR})

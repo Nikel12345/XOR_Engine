@@ -18,98 +18,6 @@
     #include <immintrin.h>
 #endif
 
-static void LoadPositionMatrix(const Positions& P, size_t i, float* m)
-{
-    m[0]  = P.scale_x[i]; m[1]  = P.rot_xy[i];  m[2]  = P.rot_xz[i];  m[3]  = P.last_row_x[i];
-    m[4]  = P.rot_yx[i];  m[5]  = P.scale_y[i]; m[6]  = P.rot_yz[i];  m[7]  = P.last_row_y[i];
-    m[8]  = P.rot_zx[i];  m[9]  = P.rot_zy[i];  m[10] = P.scale_z[i]; m[11] = P.last_row_z[i];
-    m[12] = P.x[i];       m[13] = P.y[i];       m[14] = P.z[i];       m[15] = P.last_row_w[i];
-}
-
-static void StorePositionMatrix(Positions& P, size_t i, const float* m)
-{
-    P.scale_x[i] = m[0];  P.rot_xy[i]  = m[1];  P.rot_xz[i]  = m[2];  P.last_row_x[i] = m[3];
-    P.rot_yx[i]  = m[4];  P.scale_y[i] = m[5];  P.rot_yz[i]  = m[6];  P.last_row_y[i] = m[7];
-    P.rot_zx[i]  = m[8];  P.rot_zy[i]  = m[9];  P.scale_z[i] = m[10]; P.last_row_z[i] = m[11];
-    P.x[i]       = m[12]; P.y[i]       = m[13]; P.z[i]       = m[14]; P.last_row_w[i] = m[15];
-}
-
-static void LoadLocalMatrix(const LocalMatrices& L, size_t i, float* m)
-{
-    m[0]  = L.m0[i];  m[1]  = L.m1[i];  m[2]  = L.m2[i];  m[3]  = L.m3[i];
-    m[4]  = L.m4[i];  m[5]  = L.m5[i];  m[6]  = L.m6[i];  m[7]  = L.m7[i];
-    m[8]  = L.m8[i];  m[9]  = L.m9[i];  m[10] = L.m10[i]; m[11] = L.m11[i];
-    m[12] = L.m12[i]; m[13] = L.m13[i]; m[14] = L.m14[i]; m[15] = L.m15[i];
-}
-
-// lhs = lhs * rhs, column-major. Все четыре столбца lhs снимаются ДО первой записи: каждый
-// столбец результата — комбинация всех столбцов lhs, и запись нулевого затёрла бы данные,
-// нужные остальным. Заготовка без SIMD делает то же самое через копию.
-#if TDM_SIMD_X86
-static inline void MulMat4InPlace(float* lhs, const float* rhs)
-{
-    const __m128 c0 = _mm_loadu_ps(lhs + 0);
-    const __m128 c1 = _mm_loadu_ps(lhs + 4);
-    const __m128 c2 = _mm_loadu_ps(lhs + 8);
-    const __m128 c3 = _mm_loadu_ps(lhs + 12);
-
-    for (int j = 0; j < 4; ++j) {
-        const float* b = rhs + j * 4;
-        __m128 col =          _mm_mul_ps(c0, _mm_set1_ps(b[0]));
-        col = _mm_add_ps(col, _mm_mul_ps(c1, _mm_set1_ps(b[1])));
-        col = _mm_add_ps(col, _mm_mul_ps(c2, _mm_set1_ps(b[2])));
-        col = _mm_add_ps(col, _mm_mul_ps(c3, _mm_set1_ps(b[3])));
-        _mm_storeu_ps(lhs + j * 4, col);
-    }
-}
-#else
-static inline void MulMat4InPlace(float* lhs, const float* rhs)
-{
-    float a[16];
-    for (int k = 0; k < 16; ++k) a[k] = lhs[k];
-
-    for (int j = 0; j < 4; ++j) {
-        const float b0 = rhs[j * 4 + 0], b1 = rhs[j * 4 + 1];
-        const float b2 = rhs[j * 4 + 2], b3 = rhs[j * 4 + 3];
-        for (int i = 0; i < 4; ++i)
-            lhs[j * 4 + i] = a[i] * b0 + a[4 + i] * b1 + a[8 + i] * b2 + a[12 + i] * b3;
-    }
-}
-#endif
-
-void TransformDataModule::UpdateLocalTransforms(ObjectManager* om, SceneData* scene)
-{
-    const uint64_t rev = om->EntityRevision();
-    if (rev != links_revision_) {
-        links_revision_ = rev;
-        local_links_.clear();
-        om->ForEach<Positions, ParentComponent, LocalMatrices>(scene,
-            [&](Entity e, SoAElement<Positions> pos_el, ParentComponent& parentComp, SoAElement<LocalMatrices> local_el)
-        {
-            // Ссылка на себя — метка «без родителя» из загрузки сцены; звеном она дала бы P = P x L каждый кадр.
-            if (parentComp.parent == e) return;
-            auto arch_it = scene->entity_to_archetype.find(parentComp.parent);
-            if (arch_it == scene->entity_to_archetype.end() || !arch_it->second) return;
-            auto* parentPosArr = arch_it->second->get_array<Positions>();
-            if (!parentPosArr) return;
-            auto idx_it = scene->entity_to_index.find(parentComp.parent);
-            if (idx_it == scene->entity_to_index.end()) return;
-
-            local_links_.push_back(LocalXformLink{
-                pos_el.soa, local_el.soa, &parentPosArr->data,
-                pos_el.index, local_el.index, idx_it->second });
-        });
-    }
-
-    for (const LocalXformLink& r : local_links_) {
-        float world[16], local[16];
-        LoadPositionMatrix(*r.parent_pos, r.parent_i, world);
-        LoadLocalMatrix(*r.local, r.local_i, local);
-        MulMat4InPlace(world, local);
-        StorePositionMatrix(*r.child_pos, r.child_i, world);
-    }
-}
-
 uint32_t TransformDataModule::CalculateTransformSize(ObjectManager* om, SceneData* scene)
 {
     const uint64_t rev = om->EntityRevision();
@@ -199,8 +107,6 @@ static size_t TransposeBlocks(const float* const src[16], float* dst, size_t n)
     return e;
 }
 #else
-// Заготовка: блоков нет, всё уедет в скалярный проход. Пустой она быть может, а MulMat4InPlace
-// выше — нет: без умножения иерархия считалась бы неверно.
 static size_t TransposeBlocks(const float* const[16], float*, size_t)
 {
     static bool logged = false;
@@ -219,8 +125,6 @@ static void TransposeSoAToMatrices(const float* const src[16], float* dst, size_
 
 void TransformDataModule::StoreTransforms(BufferManager* bm, UploadTask* task, ObjectManager* om, SceneData* scene)
 {
-    UpdateLocalTransforms(om, scene);
-
     om->ForEachArchetype<Positions, Renderable>(scene,
         [&](ComponentArray<Positions, void>* posArr, ComponentArray<Renderable, void>*)
     {

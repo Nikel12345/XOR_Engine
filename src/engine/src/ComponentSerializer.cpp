@@ -272,7 +272,7 @@ void RegisterBuiltinComponentSpecs()
             FieldSpec::Num("power", F32, AOS_NUM(SpotLightComponent, light_data.power), 0, FLT_MAX),
             FieldSpec::Num("attenuation", F32, AOS_NUM(SpotLightComponent, light_data.attenuation), 0, FLT_MAX),
             FieldSpec::Num("max_distance", F32,
-                AOS_CALC(SpotLightComponent, (c.light_data.ResolveDistance(), c.light_data.GetMaxDistance()))),
+                AOS_CALC(SpotLightComponent, c.light_data.GetMaxDistance())),
         },
         .after_edit = [](Archetype& a, size_t i) { (*a.get_array<SpotLightComponent>())[i].needsUpdate = true; } });
 
@@ -286,7 +286,7 @@ void RegisterBuiltinComponentSpecs()
             FieldSpec::Num("power", F32, AOS_NUM(SphereLightComponent, light_data.power), 0, FLT_MAX),
             FieldSpec::Num("attenuation", F32, AOS_NUM(SphereLightComponent, light_data.attenuation), 0, FLT_MAX),
             FieldSpec::Num("max_distance", F32,
-                AOS_CALC(SphereLightComponent, (c.light_data.ResolveDistance(), c.light_data.GetMaxDistance()))),
+                AOS_CALC(SphereLightComponent, c.light_data.GetMaxDistance())),
         },
         .after_edit = [](Archetype& a, size_t i) { (*a.get_array<SphereLightComponent>())[i].needsUpdate = true; } });
 

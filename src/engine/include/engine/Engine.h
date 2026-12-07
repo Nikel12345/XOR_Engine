@@ -37,6 +37,7 @@ class IndirectDataModule;
 class TextureStateDataModule;
 class UI_DataModule;
 class UI_ClipDataModule;
+class TransformHierarchySystem;
 class UI_Manager;
 class EngineContext;
 struct TransferBufferData;
@@ -197,6 +198,7 @@ private:
     TextureStateDataModule* tex_state_data_module = nullptr;
     UI_DataModule* ui_data_module = nullptr;
     UI_ClipDataModule* ui_clip_data_module = nullptr;
+    TransformHierarchySystem* transform_hierarchy = nullptr;
     UI_Manager* ui_manager = nullptr;
     std::string ui_path;
 
