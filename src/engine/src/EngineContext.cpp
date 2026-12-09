@@ -9,6 +9,7 @@
 #include "TextureManager.h"
 #include "MaterialManager.h"
 #include "ModelManager.h"
+#include "BufferManager.h"
 #include "ShaderManager.h"
 #include "PipeManager.h"
 #include "FontManager.h"
@@ -87,8 +88,9 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 	TextureAtlas* atlas = texture_manager->GetTextureAtlas(atlas_name);
 	if (!atlas) return nullptr;
 
-	DecodedImage img = texture_loader->LoadFromFile(path, PixelFormatForGpuFormat(atlas->tci.format));
-	if (!img.ok()) {
+	const SDL_PixelFormat format = PixelFormatForGpuFormat(atlas->tci.format);
+	SDL_Surface* surface = texture_loader->LoadFromFile(path, format);
+	if (!surface) {
 		Log::Warn("EngineContext::CreateTextureFromFile failed to load '{}'", path);
 		return nullptr;
 	}
@@ -98,39 +100,35 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 	const uint32_t P = atlas->padding;
 	if (P > 0) {
 		auto is_pot = [](uint32_t v) { return v && (v & (v - 1)) == 0; };
-		const int shrink = 2 * (int)P;
-		const int nw = (is_pot(img.width)  && img.width  < atlas->tci.width  && (int)img.width  > shrink) ? (int)img.width  - shrink : (int)img.width;
-		const int nh = (is_pot(img.height) && img.height < atlas->tci.height && (int)img.height > shrink) ? (int)img.height - shrink : (int)img.height;
-		if (nw != (int)img.width || nh != (int)img.height) {
-			const SDL_PixelFormat fmt = PixelFormatForGpuFormat(atlas->tci.format);
-			const int bpp = SDL_BYTESPERPIXEL(fmt);
-			SDL_Surface* src = SDL_CreateSurfaceFrom((int)img.width, (int)img.height, fmt, img.pixels.data(), (int)img.width * bpp);
-			SDL_Surface* dst = src ? SDL_ScaleSurface(src, nw, nh, SDL_SCALEMODE_LINEAR) : nullptr;
-			if (dst) {
-				std::vector<std::byte> px((size_t)nw * nh * bpp);
-				for (int y = 0; y < nh; ++y)
-					SDL_memcpy(px.data() + (size_t)y * nw * bpp, (const std::byte*)dst->pixels + (size_t)y * dst->pitch, (size_t)nw * bpp);
-				img.pixels = std::move(px);
-				img.width  = (uint32_t)nw;
-				img.height = (uint32_t)nh;
+		const uint32_t w = safe_i_u32(surface->w), h = safe_i_u32(surface->h);
+		const uint32_t shrink = 2 * P;
+		const uint32_t nw = (is_pot(w) && w < atlas->tci.width  && w > shrink) ? w - shrink : w;
+		const uint32_t nh = (is_pot(h) && h < atlas->tci.height && h > shrink) ? h - shrink : h;
+		if (nw != w || nh != h) {
+			if (SDL_Surface* scaled = SDL_ScaleSurface(surface, safe_u32t_i(nw), safe_u32t_i(nh), SDL_SCALEMODE_LINEAR)) {
+				SDL_DestroySurface(surface);
+				surface = scaled;
 			} else {
 				Log::Warn("EngineContext::CreateTextureFromFile: pot-fit scale failed for '{}': {}", path, SDL_GetError());
 			}
-			SDL_DestroySurface(dst);
-			SDL_DestroySurface(src);
 		}
 	}
 
+	const uint32_t width = safe_i_u32(surface->w), height = safe_i_u32(surface->h);
+	const UploadRegion pixels = texture_manager->SurfaceToPixels(surface, format);
+	SDL_DestroySurface(surface);
+
+	std::byte* bytes = texture_manager->UploadBytes(pixels);
 	if (conv == ChannelConvention::SmoothnessInGreen) {
-		for (size_t i = 1; i < img.pixels.size(); i += 4)
-			img.pixels[i] = std::byte{ static_cast<unsigned char>(255 - std::to_integer<int>(img.pixels[i])) };
+		for (size_t i = 1; i < pixels.size; i += 4)
+			bytes[i] = std::byte{ static_cast<unsigned char>(255 - std::to_integer<int>(bytes[i])) };
 	}
 	else if (conv == ChannelConvention::DepthInAlpha) {
-		for (size_t i = 3; i < img.pixels.size(); i += 4)
-			img.pixels[i] = std::byte{ static_cast<unsigned char>(255 - std::to_integer<int>(img.pixels[i])) };
+		for (size_t i = 3; i < pixels.size; i += 4)
+			bytes[i] = std::byte{ static_cast<unsigned char>(255 - std::to_integer<int>(bytes[i])) };
 	}
 
-	TextureHandle* h = texture_manager->CreateTexture(name, atlas, img.width, img.height, std::move(img.pixels), 1, tags);
+	TextureHandle* h = texture_manager->CreateTexture(name, atlas, width, height, pixels, 1, tags);
 	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; h->conv = conv; batch_builder->SetDirtyBatches(true); }
 	return h;
 }
@@ -153,13 +151,16 @@ TextureHandle* EngineContext::CreateCubeMapTexture(const TextureName& name, cons
 		return nullptr;
 	}
 
-	DecodedCubeMap cube = texture_loader->LoadCubeMapFromFile(path, atlas->tci.width, PixelFormatForGpuFormat(atlas->tci.format));
-	if (!cube.ok()) {
+	const SDL_PixelFormat format = PixelFormatForGpuFormat(atlas->tci.format);
+	const uint32_t face_size = atlas->tci.width;
+	const UploadRegion pixels = texture_manager->ReserveUpload(safe_u32((size_t)face_size * face_size * SDL_BYTESPERPIXEL(format) * 6));
+	if (!texture_loader->LoadCubeMapFromFile(path, face_size, format, texture_manager->UploadBytes(pixels))) {
+		texture_manager->ReleaseUpload(pixels);
 		Log::Warn("EngineContext::CreateCubeMapTexture: failed to decode cube faces from '{}'", path);
 		return nullptr;
 	}
 
-	TextureHandle* h = texture_manager->CreateTexture(name, atlas, cube.faceSize, cube.faceSize, std::move(cube.pixels), 6, tags);
+	TextureHandle* h = texture_manager->CreateTexture(name, atlas, face_size, face_size, pixels, 6, tags);
 	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; batch_builder->SetDirtyBatches(true); }
 	return h;
 }
@@ -526,6 +527,22 @@ void EngineContext::ExecuteSceneDestructors()
 
 void EngineContext::CreateGraphicsPipelines() { gpu_ctx->CreateGraphicsPipelines(); }
 void EngineContext::CreateComputePipelines()  { gpu_ctx->CreateComputePipelines(); }
+
+void EngineContext::RequestUploads()
+{
+	const AtlasRegistry& atlases = texture_manager->Atlases();
+	for (int32_t i = 0; i < atlases.Count(); ++i)
+		if (const TextureAtlas* atlas = atlases.At(i).object.get(); atlas && atlas->texture_binding.texture)
+			texture_manager->RequestAtlasUploads(atlas);
+
+	const BufferManager* bm = GetBufferManager();
+	const uint8_t frame = bm->logic_index.load();
+	auto has_body = [bm, frame](BufferId id) { return bm->_GetGPUBufferForFrame(bm->GetBufferData(id), frame) != nullptr; };
+	for (const auto& [name, pool] : model_manager->GetPools())
+		if (has_body(pool->IndexBuffer())
+		 && std::ranges::all_of(pool->Streams(), [&](const GeometryPool::Stream& s) { return has_body(s.buffer); }))
+			model_manager->RequestPoolUploads(pool.get());
+}
 
 // tags ставятся здесь, после создания: промах Get*Shader законен — компиляция могла не пройти.
 void EngineContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {

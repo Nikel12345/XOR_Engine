@@ -16,17 +16,11 @@
 #include "ResourceTags.h"
 #include "PreviewPacker.h"
 #include "ResourceRegistry.h"
-
-enum class TextureUploadStage : uint8_t {
-	Waiting,
-	Placed,
-	Uploaded,
-	Rejected,
-};
+#include "CpuUploadBuffer.h"
 
 struct UploadTaskTexture {
 	SDL_GPUTextureRegion dst{};
-	std::vector<std::byte> pixels;
+	UploadRegion region;
 	std::string name;
 	TextureId id;
 	TextureHandle* target_handle = nullptr;
@@ -34,10 +28,11 @@ struct UploadTaskTexture {
 	TextureData placement{};
 	Uint32 preview_x = 0, preview_y = 0;
 	Uint32 offset = 0;
+	// size и dst.w/dst.h — в transfer-буфере, width/height — в регионе; у мип-атласа первые больше на рамку.
 	Uint32 size = 0;
 	Uint32 width = 0, height = 0, pitch = 0;
 	Uint32 layer_span = 1;
-	TextureUploadStage stage = TextureUploadStage::Waiting;
+	UploadStage stage = UploadStage::Waiting;
 };
 
 
@@ -87,12 +82,17 @@ public:
 
 	TextureAtlas* CreateTextureAtlas(const std::string& name, SDL_GPUTextureCreateInfo tci, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	TextureAtlas* CreateTextureAtlas(const std::string& name, TextureAtlas* existing_atlas, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
-	TextureHandle* CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
-	TextureHandle* CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
+	TextureHandle* CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
+	TextureHandle* CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
+
+	UploadRegion ReserveUpload(uint32_t size) { return upload_buffer.Reserve(size); }
+	// Указатель живёт до следующего ReserveUpload: рост буфера переаллоцирует его.
+	std::byte*   UploadBytes(UploadRegion region) { return upload_buffer.Bytes(region); }
+	void         ReleaseUpload(UploadRegion region) { upload_buffer.Release(region); }
 
 	SDL_GPUTexture* CreateGPU_Texture(SDL_GPUTextureCreateInfo tci);
 
-	static std::vector<std::byte> SurfaceToPixels(SDL_Surface* surface, SDL_PixelFormat format);
+	UploadRegion SurfaceToPixels(SDL_Surface* surface, SDL_PixelFormat format);
 
 
 	void BakePending();
@@ -101,6 +101,7 @@ public:
 
 	TransferBufferData* ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass, TransferManager* trm);
 
+	void RequestAtlasUploads(const TextureAtlas* atlas);
 	void PackAtlases() { _ReleasePendingRegions(); _BuildUploadTasks(); }
 
 	SDL_GPUSampler* CreateSampler(const std::string& name, SDL_GPUSamplerCreateInfo sci);
@@ -131,7 +132,7 @@ public:
 
 	bool IsDirty() const {
 		return std::ranges::any_of(texture_upload_tasks,
-				[](const UploadTaskTexture& task) { return task.stage != TextureUploadStage::Waiting; })
+				[](const UploadTaskTexture& task) { return task.stage != UploadStage::Waiting; })
 			|| !mip_tasks.empty() || preview.HasPendingBlits();
 	}
 
@@ -170,7 +171,7 @@ public:
 	}
 	const AtlasRegistry& Atlases() const { return atlases_data; }
 private:
-	void CreateUploadTask(TextureId id, TextureHandle* handle, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, const std::string& name, uint32_t layer_span);
+	void CreateUploadTask(TextureId id, TextureHandle* handle, uint32_t w, uint32_t h, UploadRegion pixels, const std::string& name, uint32_t layer_span);
 
 	void _ReleasePendingRegions();
 	void _BuildUploadTasks();
@@ -188,6 +189,7 @@ private:
 
 	std::unordered_set<SDL_GPUTexture*> mip_tasks;
 	std::vector<UploadTaskTexture> texture_upload_tasks;
+	CpuUploadBuffer upload_buffer;
 
 	PreviewPacker preview;
 

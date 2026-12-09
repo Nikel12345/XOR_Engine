@@ -1,25 +1,14 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
-#include <vector>
 #include <SDL3/SDL_pixels.h>
-
-struct DecodedImage {
-	uint32_t width = 0;
-	uint32_t height = 0;
-	std::vector<std::byte> pixels;
-	bool ok() const { return width > 0 && height > 0 && !pixels.empty(); }
-};
-
-struct DecodedCubeMap {
-	uint32_t faceSize = 0;
-	std::vector<std::byte> pixels;
-	bool ok() const { return faceSize > 0 && !pixels.empty(); }
-};
+#include <SDL3/SDL_surface.h>
 
 class TextureLoader {
 public:
-	DecodedImage LoadFromFile(const char* path, SDL_PixelFormat target_format);
+	// Поверхность уже в target_format; освобождает вызывающий.
+	SDL_Surface* LoadFromFile(const char* path, SDL_PixelFormat target_format);
 
-	DecodedCubeMap LoadCubeMapFromFile(const char* path, uint32_t faceSize, SDL_PixelFormat target_format);
+	// Пишет 6 граней по faceSize x faceSize подряд в out.
+	bool LoadCubeMapFromFile(const char* path, uint32_t faceSize, SDL_PixelFormat target_format, std::byte* out);
 };

@@ -9,6 +9,7 @@
 #include "PositionStructure.h"
 #include "ModelData.h"
 #include "ResourceRegistry.h"
+#include "CpuUploadBuffer.h"
 
 class BufferManager;
 struct UploadTask;
@@ -64,12 +65,15 @@ public:
 
 	void UploadModelVertexStream(BufferManager* bm, UploadTask* task, const GeometryPool* pool,
 	                             uint32_t src_offset, uint32_t stream_stride);
-	// Идёт ПОСЛЕДНЕЙ инструкцией своего пула: финализирует цикл дозагрузки.
+	// Идёт ПОСЛЕДНЕЙ инструкцией своего пула: переводит записанные задачи в Uploaded.
 	void UploadModelIndexBuffer(BufferManager* bm, UploadTask* task, const GeometryPool* pool);
 
 
 	void ReclaimRanges();
+	void RequestPoolUploads(const GeometryPool* pool);
 	void PackModels();
+	// true — модель потеряла место, которое дерево этого кадра уже скопировало: нужна пересборка батчей.
+	bool CommitUploadTasks();
 
 	bool CheckDirty() const;
 
@@ -94,9 +98,7 @@ private:
 	                    const std::string& path_vert, const std::string& path_ind, AnchorShift anchor);
 	void StageMesh(ModelData& model, const std::string& name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor);
 
-	void _EnsureBatchAllocation(const GeometryPool* pool);
 	void _ReleaseModelRanges(ModelData* model);
-	void _PushBatchEntry(PoolResidency& res, ModelData* model, GeometryRange verts, GeometryRange index);
 	PoolResidency& _Residency(const GeometryPool* pool);
 	const PoolResidency* _FindResidency(const GeometryPool* pool) const;
 
@@ -104,4 +106,5 @@ private:
 	std::unordered_map<std::string, std::unique_ptr<GeometryPool>> pools;
 	std::unordered_map<const GeometryPool*, std::unique_ptr<PoolResidency>> residency;
 	GeometryPool* default_pool = nullptr;
+	CpuUploadBuffer upload_buffer;
 };

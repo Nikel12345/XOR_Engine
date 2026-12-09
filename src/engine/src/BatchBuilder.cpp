@@ -310,6 +310,8 @@ void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureMa
                 Log::Warn("Model '{}' not found - not drawn.", mdm->ModelNameOf(model_id));
             continue;
         }
+        // Размещение позже этой сборки пересборку не взводит: модель появится с ближайшей.
+        if (!model->placed) continue;
 
         uint32_t without_material = 0;
         for (uint32_t si = 0; si < model->submeshes.size(); ++si) {

@@ -10,12 +10,7 @@
 #include <glm/glm.hpp>
 #include "ResourceTags.h"
 #include "ResourceId.h"
-
-// Диапазон в буферах пула, В ЭЛЕМЕНТАХ.
-struct GeometryRange {
-    uint32_t first = 0;
-    uint32_t count = 0;
-};
+#include "RangeAllocator.h"
 
 using ModelGeneratorFn = std::function<void(std::vector<std::byte>&, std::vector<Uint32>&)>;
 
@@ -62,7 +57,7 @@ struct ModelData {
 
     std::string pool_name;
 
-    // При placed == false отсчитывается от начала стейджинга, дальше — от начала буфера.
+    // Пусты, пока placed == false; базы сабмешей до размещения отсчитываются от начала модели.
     GeometryRange vertex_range;
     GeometryRange index_range;
     bool          placed = false;

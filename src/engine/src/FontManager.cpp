@@ -58,17 +58,23 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 		if (s && s->w > 0 && s->h > 0) {
 			// Blended кладёт ПОКРЫТИЕ в АЛЬФУ (RGB=белый). Атлас R8 — вытаскиваем альфу в один
 			// канал R. Пиксельный размер осядет в handle->width/height (свой в GlyphInfo не держим).
-			std::vector<std::byte> bgra = TextureManager::SurfaceToPixels(s, SDL_PIXELFORMAT_BGRA32);
-			if (!bgra.empty()) {
-				const size_t n = static_cast<size_t>(s->w) * s->h;
-				std::vector<std::byte> r8(n);
-				for (size_t i = 0; i < n; ++i) r8[i] = bgra[i * 4 + 3];   // альфа BGRA (index 3) → R
+			if (SDL_Surface* bgra = SDL_ConvertSurface(s, SDL_PIXELFORMAT_BGRA32)) {
+				const size_t width = static_cast<size_t>(bgra->w);
+				const UploadRegion r8 = tm->ReserveUpload(safe_u32(width * bgra->h));
+				std::byte* dst = tm->UploadBytes(r8);
+				for (int y = 0; y < bgra->h; ++y) {
+					const std::byte* row = static_cast<const std::byte*>(bgra->pixels) + static_cast<size_t>(y) * bgra->pitch;
+					for (size_t x = 0; x < width; ++x)
+						dst[static_cast<size_t>(y) * width + x] = row[x * 4 + 3];   // альфа BGRA (index 3) → R
+				}
+				SDL_DestroySurface(bgra);
 				// имена глиф-текстур с "__" (движковая инфраструктура; в textures.json не пишутся)
 				g.handle = tm->CreateTexture("glyph_" + name + "_" + std::to_string(cp),
 				                             fd.atlas, static_cast<uint32_t>(s->w), static_cast<uint32_t>(s->h),
-				                             std::move(r8));
+				                             r8);
 				if (g.handle) g.handle->tags = ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System;
 			}
+			else Log::Warn("FontManager::CreateFont: SDL_ConvertSurface failed: {}", SDL_GetError());
 		}
 		if (s) SDL_DestroySurface(s);   // пробел/пустой глиф: без пикселей, остаётся advance
 

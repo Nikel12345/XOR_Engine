@@ -121,6 +121,9 @@ public:
 	void CreateGraphicsPipelines();
 	void CreateComputePipelines();
 
+	// Решает, пора ли задачам заливки грузиться, — менеджеры условия не проверяют.
+	void RequestUploads();
+
 	template<typename... Components>
 	Entity CreateEntity(const std::string& scene_name, Components&&... comps) {
 		return object_manager->CreateEntity(scene_name, std::forward<Components>(comps)...);

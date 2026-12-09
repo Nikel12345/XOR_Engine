@@ -3,84 +3,33 @@
 #include <iostream>
 #include <cstring>
 #include <optional>
+#include <span>
 #include "ModelManager.h"
 #include <algorithm>
 #include "BufferManager.h"
+#include "RangeAllocator.h"
 
 ModelManager::ModelManager() {};
 
-class RangeAllocator
-{
-public:
-    GeometryRange Allocate(uint32_t count)
-    {
-        if (count == 0) return {};
 
-        for (size_t i = 0; i < free_.size(); ++i) {
-            if (free_[i].count < count) continue;
-            GeometryRange out{ free_[i].first, count };
-            if (free_[i].count == count) free_.erase(free_.begin() + i);
-            else { free_[i].first += count; free_[i].count -= count; }
-            return out;
-        }
-
-        GeometryRange out{ top_, count };
-        top_ += count;
-        return out;
-    }
-
-    void Free(GeometryRange r)
-    {
-        if (r.count == 0) return;
-
-        auto it = std::lower_bound(free_.begin(), free_.end(), r.first,
-            [](const GeometryRange& a, uint32_t f) { return a.first < f; });
-        it = free_.insert(it, r);
-
-        // Сначала правый сосед, потом левый: после слияния с правым блок вырастает, и левый должен
-        // видеть уже итоговую границу — иначе цепочка из трёх смежных дыр слипнется не полностью.
-        if (it + 1 != free_.end() && it->first + it->count == (it + 1)->first) {
-            it->count += (it + 1)->count;
-            free_.erase(it + 1);
-        }
-        if (it != free_.begin() && (it - 1)->first + (it - 1)->count == it->first) {
-            (it - 1)->count += it->count;
-            free_.erase(it);
-        }
-
-        // Дыра, дошедшая до вершины, дырой не хранится: вершина опускается, и освободившийся хвост
-        // буфера снова считается свободным местом.
-        if (!free_.empty() && free_.back().first + free_.back().count == top_) {
-            top_ = free_.back().first;
-            free_.pop_back();
-        }
-    }
-
-private:
-    std::vector<GeometryRange> free_;
-    uint32_t top_ = 0;
-};
-
-
-struct StagedMesh {
-    ModelData*    model = nullptr;   // nullptr: модель удалена или перезалита до размещения
-    GeometryRange verts;
-    GeometryRange index;
+struct UploadTaskModel {
+    // nullptr: модель удалена или перезалита после размещения. Store её всё равно пишет: пропуск
+    // сдвинул бы следующие задачи пачки.
+    ModelData*   model = nullptr;
+    UploadRegion region;   // вершины в раскладке пула, за ними индексы с IndicesAt
+    uint32_t     vertex_count = 0;
+    uint32_t     index_count = 0;
+    UploadStage  stage = UploadStage::Waiting;
 };
 
 struct PoolResidency {
-    // БАЙТЫ раскладки пула: вершина i начинается с i * VertexSize().
-    std::vector<std::byte> staging_vertices;
-    std::vector<Uint32>    staging_indices;
-    bool dirty = false;
-
     RangeAllocator verts;
     RangeAllocator index;
 
+    // Место идущей пачки: Placed-задачи занимают его подряд в порядке tasks.
     GeometryRange batch_verts;
     GeometryRange batch_index;
-    bool batch_allocated = false;
-    std::vector<StagedMesh> batch;
+    std::vector<UploadTaskModel> tasks;
 
     std::vector<std::pair<GeometryRange, GeometryRange>> pending_free;
 };
@@ -95,11 +44,29 @@ struct SubMeshFileEntry {
 
 struct MeshSource {
     std::vector<SubMeshFileEntry> submeshes;
-    std::vector<std::byte>        vertices;
-    std::vector<Uint32>           indices;
+    UploadRegion                  region;
+    std::span<std::byte>          vertices;
+    std::span<Uint32>             indices;
 };
 
-static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, const std::string& path_ind, const GeometryPool& pool)
+static size_t IndicesAt(size_t vertex_bytes)
+{
+    return (vertex_bytes + sizeof(Uint32) - 1) / sizeof(Uint32) * sizeof(Uint32);
+}
+
+// Виды живут до следующего Reserve этого буфера.
+static MeshSource ReserveMesh(CpuUploadBuffer& buffer, size_t vertex_bytes, size_t index_count)
+{
+    MeshSource mesh;
+    const size_t indices_at = IndicesAt(vertex_bytes);
+    mesh.region = buffer.Reserve(safe_u32(indices_at + index_count * sizeof(Uint32)));
+    std::byte* bytes = buffer.Bytes(mesh.region);
+    mesh.vertices = { bytes, vertex_bytes };
+    mesh.indices = { reinterpret_cast<Uint32*>(bytes + indices_at), index_count };
+    return mesh;
+}
+
+static std::optional<MeshSource> ReadMeshFile(CpuUploadBuffer& buffer, const std::string& path_vert, const std::string& path_ind, const GeometryPool& pool)
 {
     std::ifstream vertex_file(path_vert, std::ios::binary | std::ios::ate);
     std::ifstream index_file(path_ind, std::ios::binary | std::ios::ate);
@@ -122,12 +89,11 @@ static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, cons
         return std::nullopt;
     }
 
-    MeshSource mesh;
-    mesh.submeshes.resize(submesh_count);
-    vertex_file.read(reinterpret_cast<char*>(mesh.submeshes.data()), safe_size_ss(table_bytes));
+    std::vector<SubMeshFileEntry> submeshes(submesh_count);
+    vertex_file.read(reinterpret_cast<char*>(submeshes.data()), safe_size_ss(table_bytes));
 
     uint64_t vertex_count = 0, index_count = 0;
-    for (const SubMeshFileEntry& e : mesh.submeshes) {
+    for (const SubMeshFileEntry& e : submeshes) {
         vertex_count = std::max(vertex_count, uint64_t{ e.vertexOffset } + e.vertexCount);
         index_count = std::max(index_count, uint64_t{ e.indexOffset } + e.indexCount);
     }
@@ -143,12 +109,13 @@ static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, cons
         return std::nullopt;
     }
 
-    mesh.vertices.resize(vertex_bytes);
-    mesh.indices.resize(index_count);
+    MeshSource mesh = ReserveMesh(buffer, vertex_bytes, index_count);
+    mesh.submeshes = std::move(submeshes);
     vertex_file.read(reinterpret_cast<char*>(mesh.vertices.data()), safe_size_ss(vertex_bytes));
     index_file.read(reinterpret_cast<char*>(mesh.indices.data()), safe_size_ss(index_bytes));
     if (!vertex_file || !index_file) {
         Log::Warn("Model file '{}' is not read to the end - model NOT loaded.", vertex_file ? path_ind : path_vert);
+        buffer.Release(mesh.region);
         return std::nullopt;
     }
     for (const SubMeshFileEntry& e : mesh.submeshes) {
@@ -158,6 +125,7 @@ static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, cons
         if (outside == last) continue;
         Log::Warn("Model file '{}': index {} points outside a submesh of {} vertices - model NOT loaded.",
             path_ind, *outside, e.vertexCount);
+        buffer.Release(mesh.region);
         return std::nullopt;
     }
     return mesh;
@@ -165,7 +133,7 @@ static std::optional<MeshSource> ReadMeshFile(const std::string& path_vert, cons
 
 // Вершина без позиции законна: сабмеши получают вырожденную сферу w = -1, и отсев
 // трактует такую модель как видимую всегда.
-static void BuildSubmeshes(ModelData& model, const MeshSource& mesh, const GeometryPool& pool, uint32_t vbase, uint32_t ibase)
+static void BuildSubmeshes(ModelData& model, const MeshSource& mesh, const GeometryPool& pool)
 {
     const uint32_t vsize = pool.VertexSize();
 
@@ -173,8 +141,8 @@ static void BuildSubmeshes(ModelData& model, const MeshSource& mesh, const Geome
     model.submeshes.reserve(mesh.submeshes.size());
     for (const SubMeshFileEntry& e : mesh.submeshes) {
         SubMeshData sub{};
-        sub.vertexOffset = vbase + e.vertexOffset;
-        sub.indexOffset = ibase + e.indexOffset;
+        sub.vertexOffset = e.vertexOffset;
+        sub.indexOffset = e.indexOffset;
         sub.vertexCount = e.vertexCount;
         sub.indexCount = e.indexCount;
         sub.material_index = e.material_index;
@@ -457,7 +425,7 @@ bool ModelManager::_LoadModelFile(ModelData& model, const std::string& name, con
         Log::Warn("Model '{}': no geometry pool - model NOT loaded.", name);
         return false;
     }
-    std::optional<MeshSource> mesh = ReadMeshFile(path_vert, path_ind, *pool);
+    std::optional<MeshSource> mesh = ReadMeshFile(upload_buffer, path_vert, path_ind, *pool);
     if (!mesh) return false;
 
     model.model_path = path_vert;
@@ -470,19 +438,11 @@ void ModelManager::StageMesh(ModelData& model, const std::string& name, const Ge
 {
     _ReleaseModelRanges(&model);
 
-    PoolResidency& res = _Residency(&pool);
-    const uint32_t vsize = pool.VertexSize();
-    const GeometryRange verts{ safe_u32(res.staging_vertices.size() / vsize), safe_u32(mesh.vertices.size() / vsize) };
-    const GeometryRange index{ safe_u32(res.staging_indices.size()), safe_u32(mesh.indices.size()) };
-
     model.pool_name = pool.Name();
     model.anchor = ApplyAnchorShift(mesh, pool, anchor, name);
-    BuildSubmeshes(model, mesh, pool, verts.first, index.first);
-
-    res.staging_vertices.insert(res.staging_vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
-    res.staging_indices.insert(res.staging_indices.end(), mesh.indices.begin(), mesh.indices.end());
-    _PushBatchEntry(res, &model, verts, index);
-    res.dirty = true;
+    BuildSubmeshes(model, mesh, pool);
+    _Residency(&pool).tasks.push_back({ &model, mesh.region,
+        safe_u32(mesh.vertices.size() / pool.VertexSize()), safe_u32(mesh.indices.size()) });
 }
 
 ModelData* ModelManager::CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
@@ -508,20 +468,25 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
         return nullptr;
     }
 
-    MeshSource mesh;
-    if (generator) generator(mesh.vertices, mesh.indices);
-    if (mesh.vertices.empty() || mesh.indices.empty() || mesh.vertices.size() % pool->VertexSize() != 0) {
+    std::vector<std::byte> vertices;
+    std::vector<Uint32> indices;
+    if (generator) generator(vertices, indices);
+    if (vertices.empty() || indices.empty() || vertices.size() % pool->VertexSize() != 0) {
         Log::Warn("Model '{}': generator made {} bytes of vertices ({} bytes each in pool '{}') and {} indices - model NOT created.",
-            name, mesh.vertices.size(), pool->VertexSize(), pool->Name(), mesh.indices.size());
+            name, vertices.size(), pool->VertexSize(), pool->Name(), indices.size());
         return nullptr;
     }
-    const uint32_t vertex_count = safe_u32(mesh.vertices.size() / pool->VertexSize());
-    const auto outside = std::ranges::find_if(mesh.indices, [vertex_count](Uint32 index) { return index >= vertex_count; });
-    if (outside != mesh.indices.end()) {
+    const uint32_t vertex_count = safe_u32(vertices.size() / pool->VertexSize());
+    const auto outside = std::ranges::find_if(indices, [vertex_count](Uint32 index) { return index >= vertex_count; });
+    if (outside != indices.end()) {
         Log::Warn("Model '{}': generator made index {} for {} vertices - model NOT created.", name, *outside, vertex_count);
         return nullptr;
     }
-    mesh.submeshes.push_back({ 0, 0, vertex_count, safe_u32(mesh.indices.size()), 0 });
+
+    MeshSource mesh = ReserveMesh(upload_buffer, vertices.size(), indices.size());
+    std::ranges::copy(vertices, mesh.vertices.begin());
+    std::ranges::copy(indices, mesh.indices.begin());
+    mesh.submeshes.push_back({ 0, 0, vertex_count, safe_u32(indices.size()), 0 });
 
     auto model = std::make_unique<ModelData>();
     model->tags = tags;
@@ -535,75 +500,89 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
 uint32_t ModelManager::CalculateModelsVerticesSize(const GeometryPool* pool, uint32_t stream_stride)
 {
     const PoolResidency* res = _FindResidency(pool);
-    if (!res || !res->dirty) return 0;
-    return safe_u32(res->staging_vertices.size() / pool->VertexSize() * stream_stride);
+    return res ? safe_u32(size_t(res->batch_verts.count) * stream_stride) : 0;
 }
 
 uint32_t ModelManager::CalculateModelsIndicesSize(const GeometryPool* pool)
 {
     const PoolResidency* res = _FindResidency(pool);
-    if (!res || !res->dirty) return 0;
-    return safe_u32(res->staging_indices.size() * sizeof(Uint32));
+    return res ? safe_u32(size_t(res->batch_index.count) * sizeof(Uint32)) : 0;
 }
 
 uint32_t ModelManager::GetVertexBaseOffset(const GeometryPool* pool, uint32_t stream_stride)
 {
-    _EnsureBatchAllocation(pool);
     const PoolResidency* res = _FindResidency(pool);
-    return (res && res->batch_allocated) ? res->batch_verts.first * stream_stride : 0;
+    return res ? res->batch_verts.first * stream_stride : 0;
 }
 
 uint32_t ModelManager::GetIndexBaseOffset(const GeometryPool* pool)
 {
-    _EnsureBatchAllocation(pool);
     const PoolResidency* res = _FindResidency(pool);
     // Аллокатор считает В ЭЛЕМЕНТАХ, а заливке нужны БАЙТЫ.
-    return (res && res->batch_allocated) ? res->batch_index.first * safe_u32(sizeof(Uint32)) : 0;
+    return res ? res->batch_index.first * safe_u32(sizeof(Uint32)) : 0;
+}
+
+void ModelManager::RequestPoolUploads(const GeometryPool* pool)
+{
+    auto it = residency.find(pool);
+    if (it == residency.end()) return;
+    for (UploadTaskModel& task : it->second->tasks)
+        if (task.stage == UploadStage::Waiting) task.stage = UploadStage::Requested;
 }
 
 void ModelManager::PackModels()
 {
     for (auto& [pool, slot] : residency) {
         PoolResidency& res = *slot;
-        _EnsureBatchAllocation(pool);
-        if (!res.batch_allocated) continue;
+        uint32_t vertex_count = 0, index_count = 0;
+        for (const UploadTaskModel& task : res.tasks)
+            if (task.stage == UploadStage::Requested) {
+                vertex_count += task.vertex_count;
+                index_count += task.index_count;
+            }
+        res.batch_verts = {};
+        res.batch_index = {};
+        if (vertex_count == 0) continue;
+        res.batch_verts = res.verts.Allocate(vertex_count);
+        res.batch_index = res.index.Allocate(index_count);
 
-        for (const StagedMesh& staged : res.batch) {
-            const GeometryRange verts{ res.batch_verts.first + staged.verts.first, staged.verts.count };
-            const GeometryRange index{ res.batch_index.first + staged.index.first, staged.index.count };
-            if (!staged.model) {
-                res.pending_free.push_back({ verts, index });
-                continue;
+        uint32_t vertex_first = res.batch_verts.first, index_first = res.batch_index.first;
+        for (UploadTaskModel& task : res.tasks) {
+            if (task.stage != UploadStage::Requested) continue;
+            for (SubMeshData& s : task.model->submeshes) {
+                s.vertexOffset += vertex_first;
+                s.indexOffset += index_first;
             }
-            for (SubMeshData& s : staged.model->submeshes) {
-                s.vertexOffset += res.batch_verts.first;
-                s.indexOffset += res.batch_index.first;
-            }
-            staged.model->vertex_range = verts;
-            staged.model->index_range = index;
-            staged.model->placed = true;
+            task.model->vertex_range = { vertex_first, task.vertex_count };
+            task.model->index_range = { index_first, task.index_count };
+            task.model->placed = true;
+            task.stage = UploadStage::Placed;
+            vertex_first += task.vertex_count;
+            index_first += task.index_count;
         }
-        res.batch.clear();
     }
 }
 
-void ModelManager::_EnsureBatchAllocation(const GeometryPool* pool)
+bool ModelManager::CommitUploadTasks()
 {
-    PoolResidency& res = _Residency(pool);
-    if (res.batch_allocated || !res.dirty || res.staging_vertices.empty()) return;
-
-    res.batch_verts = res.verts.Allocate(safe_u32(res.staging_vertices.size() / pool->VertexSize()));
-    res.batch_index = res.index.Allocate(safe_u32(res.staging_indices.size()));
-    res.batch_allocated = true;
-}
-
-void ModelManager::_PushBatchEntry(PoolResidency& res, ModelData* model,
-    GeometryRange verts, GeometryRange index)
-{
-    model->vertex_range = verts;   // стейджинг-относительные до PackModels
-    model->index_range = index;
-    model->placed = false;
-    res.batch.push_back({ model, verts, index });
+    bool place_returned = false;
+    for (auto& [pool, slot] : residency) {
+        PoolResidency& res = *slot;
+        for (UploadTaskModel& task : res.tasks) {
+            if (task.stage == UploadStage::Placed && task.model) {
+                Log::Warn("Pool '{}': a model of {} vertices was not uploaded - placement rolled back, the model stays empty",
+                    pool->Name(), task.vertex_count);
+                res.pending_free.push_back({ task.model->vertex_range, task.model->index_range });
+                task.model->vertex_range = {};
+                task.model->index_range = {};
+                task.model->placed = false;
+                place_returned = true;
+            }
+            if (task.stage != UploadStage::Waiting) upload_buffer.Release(task.region);
+        }
+        std::erase_if(res.tasks, [](const UploadTaskModel& task) { return task.stage != UploadStage::Waiting; });
+    }
+    return place_returned;
 }
 
 void ModelManager::_ReleaseModelRanges(ModelData* model)
@@ -613,11 +592,14 @@ void ModelManager::_ReleaseModelRanges(ModelData* model)
     if (pit == pools.end()) return;   // пул не резолвится — место вернуть некуда
 
     PoolResidency& res = _Residency(pit->second.get());
-    if (!model->placed) {
-        for (StagedMesh& staged : res.batch)
-            if (staged.model == model) staged.model = nullptr;
-        return;
+    for (UploadTaskModel& task : res.tasks) {
+        if (task.model != model) continue;
+        if (task.stage == UploadStage::Placed) task.model = nullptr;
+        else upload_buffer.Release(task.region);
     }
+    std::erase_if(res.tasks, [model](const UploadTaskModel& task) { return task.model == model; });
+
+    if (!model->placed) return;
     res.pending_free.push_back({ model->vertex_range, model->index_range });
     model->vertex_range = {};
     model->index_range = {};
@@ -639,45 +621,36 @@ void ModelManager::ReclaimRanges()
 void ModelManager::UploadModelVertexStream(BufferManager* bm, UploadTask* task, const GeometryPool* pool,
     uint32_t src_offset, uint32_t stream_stride)
 {
-    PoolResidency& res = _Residency(pool);
-    if (!res.dirty || res.staging_vertices.empty()) return;
-
     // Гатер прямо в mapped transfer-буфер: он write-combined, читать из него нельзя.
     const uint32_t vsize = pool->VertexSize();
-    const size_t   count = res.staging_vertices.size() / vsize;
-    const uint32_t bytes = safe_u32(count * stream_stride);
-    std::byte* dst = static_cast<std::byte*>(bm->AcquireTransferWritePtr(task, bytes));
-    if (!dst) return;
-    const std::byte* src = res.staging_vertices.data() + src_offset;
-    for (size_t i = 0; i < count; ++i)
-        SDL_memcpy(dst + i * stream_stride, src + i * vsize, stream_stride);
+    for (const UploadTaskModel& model_task : _Residency(pool).tasks) {
+        if (model_task.stage != UploadStage::Placed) continue;
+        std::byte* dst = static_cast<std::byte*>(
+            bm->AcquireTransferWritePtr(task, safe_u32(size_t(model_task.vertex_count) * stream_stride)));
+        const std::byte* src = upload_buffer.Bytes(model_task.region) + src_offset;
+        for (uint32_t i = 0; i < model_task.vertex_count; ++i)
+            SDL_memcpy(dst + size_t(i) * stream_stride, src + size_t(i) * vsize, stream_stride);
+    }
 }
 
 void ModelManager::UploadModelIndexBuffer(BufferManager* bm, UploadTask* task, const GeometryPool* pool)
 {
-    PoolResidency& res = _Residency(pool);
-    if (!res.dirty || res.staging_indices.empty()) return;
-
-    uint32_t ibytes = safe_u32(res.staging_indices.size() * sizeof(Uint32));
-    bm->UploadToTransferBuffer(task, ibytes, res.staging_indices.data());
-
-    // Идёт после ВСЕХ стрим-заливок этого пула — закрываем цикл. Размещение уже сделал PackModels.
-    res.batch_allocated = false;
-    res.batch_verts = {};
-    res.batch_index = {};
-
-    res.staging_vertices.clear();
-    res.staging_vertices.shrink_to_fit();
-    res.staging_indices.clear();
-    res.staging_indices.shrink_to_fit();
-
-    res.dirty = false;
+    // Идёт после ВСЕХ стрим-заливок этого пула, поэтому задача записана целиком.
+    const size_t vsize = pool->VertexSize();
+    for (UploadTaskModel& model_task : _Residency(pool).tasks) {
+        if (model_task.stage != UploadStage::Placed) continue;
+        const std::byte* region = upload_buffer.Bytes(model_task.region);
+        bm->UploadToTransferBuffer(task, safe_u32(size_t(model_task.index_count) * sizeof(Uint32)),
+            region + IndicesAt(model_task.vertex_count * vsize));
+        model_task.stage = UploadStage::Uploaded;
+    }
 }
 
 bool ModelManager::CheckDirty() const
 {
     for (const auto& [pool, slot] : residency)
-        if (slot->dirty) return true;
+        if (std::ranges::any_of(slot->tasks, [](const UploadTaskModel& task) { return task.stage == UploadStage::Placed; }))
+            return true;
     return false;
 }
 

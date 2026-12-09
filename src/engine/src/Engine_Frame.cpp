@@ -77,8 +77,18 @@ void Engine::PrepareFunc(uint8_t slot)
 	}
 
 	{
+		PROF_SCOPE(Sim, " request_uploads");
+		engine_context->RequestUploads();
+	}
+
+	{
 		PROF_SCOPE(Sim, " pack_atlases");
 		texture_manager->PackAtlases();
+	}
+
+	{
+		PROF_SCOPE(Sim, " pack_models");
+		model_manager->PackModels();
 	}
 
 	// Запись идёт на графическую очередь, так что fence этого CB стопит поток рендера
@@ -102,11 +112,6 @@ void Engine::PrepareFunc(uint8_t slot)
 			pending_texture_tbs[slot] = tex_tbd;
 			slot_controller->PushUploadFence(slot, tex_cb.SubmitAndAcquireFence());
 		}
-	}
-
-	{
-		PROF_SCOPE(Sim, " pack_models");
-		model_manager->PackModels();
 	}
 
 	{
@@ -163,6 +168,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 			PROF_SCOPE(Sim, "  exec_update_instructions (total)");
 			tbd = buffer_manager->ExecuteUpdateInstructions(cp.Raw());
 		}
+		if (model_manager->CommitUploadTasks()) batch_builder->SetDirtyBatches(true);
 		cp.End();
 		cb.Cancel();
 		transfer_manager->ReleaseTB(tbd);
@@ -179,6 +185,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		PROF_SCOPE(Sim, "  exec_update_instructions (total)");
 		pending_upload_tbs[slot] = buffer_manager->ExecuteUpdateInstructions(upload_cp.Raw());
 	}
+	if (model_manager->CommitUploadTasks()) batch_builder->SetDirtyBatches(true);
 	{
 		PROF_SCOPE(Sim, "  exec_upload_tasks (buffers)");
 		buffer_manager->ExecuteUploadTasks(upload_cp.Raw(), slot);

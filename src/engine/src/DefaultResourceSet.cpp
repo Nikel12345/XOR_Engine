@@ -83,11 +83,16 @@ void DefaultResourceSet::SetDefaultResources(EngineContext* ctx)
 
 	ctx->GetBatchBuilder()->SetDummyTexture("NoTextureDummy", tm);
 
+	auto solid_pixels = [tm](uint32_t size, Uint8 value) {
+		const UploadRegion region = tm->ReserveUpload(size);
+		SDL_memset(tm->UploadBytes(region), value, size);
+		return region;
+	};
 	TextureHandle* def_tex[] = {
-		tm->CreateTexture("default_albedo",   "FallbackAtlas", 4, 4, std::vector<std::byte>(4 * 4 * 4, std::byte{ 0xFF })),
-		tm->CreateTexture("default_normal",   "FallbackAtlas", 4, 4, std::vector<std::byte>(4 * 4 * 4, std::byte{ 0x80 })),
-		tm->CreateTexture("default_orm",      "FallbackAtlas", 2, 2, std::vector<std::byte>(2 * 2 * 4, std::byte{ 0xFF })),
-		tm->CreateTexture("default_emissive", "FallbackAtlas", 2, 2, std::vector<std::byte>(2 * 2 * 4, std::byte{ 0xFF })),
+		tm->CreateTexture("default_albedo",   "FallbackAtlas", 4, 4, solid_pixels(4 * 4 * 4, 0xFF)),
+		tm->CreateTexture("default_normal",   "FallbackAtlas", 4, 4, solid_pixels(4 * 4 * 4, 0x80)),
+		tm->CreateTexture("default_orm",      "FallbackAtlas", 2, 2, solid_pixels(2 * 2 * 4, 0xFF)),
+		tm->CreateTexture("default_emissive", "FallbackAtlas", 2, 2, solid_pixels(2 * 2 * 4, 0xFF)),
 	};
 	for (TextureHandle* h : def_tex) if (h) h->tags = ResourceTag::CodeOwned | ResourceTag::Default;
 

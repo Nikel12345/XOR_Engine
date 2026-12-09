@@ -132,6 +132,7 @@ set(ENGINEGPU_SRC
     src/RenderCommandData.cpp
     src/GpuContext.cpp
     src/SparseRankChannel.cpp
+    src/CpuUploadBuffer.cpp
 )
 set(ENGINEGPU_HDR
     include/gpu/GpuQueues.h
@@ -153,6 +154,8 @@ set(ENGINEGPU_HDR
     include/gpu/RenderSnapshot.h
     include/gpu/GpuContext.h
     include/gpu/SparseRankChannel.h
+    include/gpu/RangeAllocator.h
+    include/gpu/CpuUploadBuffer.h
 )
 list(TRANSFORM ENGINEGPU_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 list(TRANSFORM ENGINEGPU_HDR PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)

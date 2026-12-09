@@ -142,28 +142,31 @@ void TextureManager::BakePending()
     std::erase_if(pending_atlas_bakes, [](TextureAtlas* atlas) { return !atlas || atlas->texture_binding.texture; });
 }
 
-TextureHandle* TextureManager::CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span, ResourceTag tags)
+TextureHandle* TextureManager::CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span, ResourceTag tags)
 {
 	const AtlasId atlas_id = atlases_data.Find(atlas_name);
 	TextureAtlas* atlas = atlases_data.Get(atlas_id);
     if (!atlas) {
         Log::Warn("Texture atlas '{}' not found for texture '{}'", atlas_name, name);
+        upload_buffer.Release(pixels);
         return nullptr;
 	}
-	TextureHandle* handle = CreateTexture(name, atlas, w, h, std::move(pixels), layer_span, tags);
+	TextureHandle* handle = CreateTexture(name, atlas, w, h, pixels, layer_span, tags);
 	if (handle) handle->atlas_id = atlas_id;
 	return handle;
 }
 
-TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, uint32_t layer_span, ResourceTag tags)
+TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span, ResourceTag tags)
 {
 	if (!atlas) {
         Log::Warn("Invalid atlas provided for texture '{}'", name);
+        upload_buffer.Release(pixels);
         return nullptr;
 	}
 	if (atlas->shares_with) {
         Log::Warn("Texture '{}': atlas '{}' is a view of '{}' - textures go to the original atlas",
             name, AtlasNameOf(atlas), AtlasNameOf(atlas->shares_with));
+        upload_buffer.Release(pixels);
         return nullptr;
 	}
 	if (layer_span == 0) layer_span = 1;
@@ -171,6 +174,7 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtl
 	const TextureId id = handles_data.Intern(name);
     if (TextureHandle* existing = handles_data.Get(id)) {
         Log::Warn("Texture '{}' already exists, returning existing texture.", name);
+        upload_buffer.Release(pixels);
         return existing;
     }
 
@@ -186,7 +190,7 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtl
 	atlas->textures.push_back(&handle->texture_data);
 	preview.Reserve(id);
 
-	CreateUploadTask(id, handle, w, h, std::move(pixels), name, layer_span);
+	CreateUploadTask(id, handle, w, h, pixels, name, layer_span);
 
 	return handle;
 }
@@ -197,23 +201,23 @@ SDL_GPUTexture* TextureManager::CreateGPU_Texture(SDL_GPUTextureCreateInfo tci)
     return tex;
 }
 
-std::vector<std::byte> TextureManager::SurfaceToPixels(SDL_Surface* surface, SDL_PixelFormat format)
+UploadRegion TextureManager::SurfaceToPixels(SDL_Surface* surface, SDL_PixelFormat format)
 {
-    std::vector<std::byte> out;
-    if (!surface) return out;
+    if (!surface) return {};
 
-    SDL_Surface* converted = SDL_ConvertSurface(surface, format);
-    if (!converted) { Log::Warn("TextureManager::SurfaceToPixels: SDL_ConvertSurface failed: {}", SDL_GetError()); return out; }
+    SDL_Surface* converted = surface->format == format ? surface : SDL_ConvertSurface(surface, format);
+    if (!converted) { Log::Warn("TextureManager::SurfaceToPixels: SDL_ConvertSurface failed: {}", SDL_GetError()); return {}; }
 
     const int    width     = converted->w, height = converted->h;
     const size_t bpp       = SDL_BYTESPERPIXEL(format);
     const size_t row_bytes = static_cast<size_t>(width) * bpp;
-    out.resize(row_bytes * height);
-    const uint8_t* src = static_cast<const uint8_t*>(converted->pixels);
+    const UploadRegion out = upload_buffer.Reserve(safe_u32(row_bytes * height));
+    std::byte* dst = upload_buffer.Bytes(out);
+    const std::byte* src = static_cast<const std::byte*>(converted->pixels);
     for (int y = 0; y < height; ++y)   // построчно: pitch поверхности ≥ плотной строки
-        SDL_memcpy(out.data() + static_cast<size_t>(y) * row_bytes,
+        SDL_memcpy(dst + static_cast<size_t>(y) * row_bytes,
                    src + static_cast<size_t>(y) * converted->pitch, row_bytes);
-    SDL_DestroySurface(converted);
+    if (converted != surface) SDL_DestroySurface(converted);
     return out;
 }
 
@@ -345,17 +349,17 @@ static float UnpackUnorm16(uint16_t value) {
     return static_cast<float>(value) / 65535.0f;
 }
 
-void TextureManager::CreateUploadTask(TextureId id, TextureHandle* handle, uint32_t w, uint32_t h, std::vector<std::byte>&& pixels, const std::string& name, uint32_t layer_span)
+void TextureManager::CreateUploadTask(TextureId id, TextureHandle* handle, uint32_t w, uint32_t h, UploadRegion pixels, const std::string& name, uint32_t layer_span)
 {
     UploadTaskTexture task;
     task.id = id;
     task.name = name;
-    task.pixels = std::move(pixels);
+    task.region = pixels;
     task.target_handle = handle;
     task.width = w;
     task.height = h;
     task.layer_span = layer_span;
-    task.size = (uint32_t)task.pixels.size();
+    task.size = pixels.size;
     texture_upload_tasks.push_back(std::move(task));
 }
 
@@ -369,7 +373,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
 
     const uint32_t src_width = task.width, src_height = task.height;
     // Пустой текстуре нечего ни укладывать, ни заливать: коммит оставит её место нулевым.
-    if (src_width == 0 || src_height == 0) { task.stage = TextureUploadStage::Uploaded; return true; }
+    if (src_width == 0 || src_height == 0) { task.stage = UploadStage::Uploaded; return true; }
 
     if ((atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE
       || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY) && task.layer_span == 1) {
@@ -436,12 +440,14 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         task.dst.h         = src_height;
         task.dst.d         = 1;
 
-        task.stage = TextureUploadStage::Placed;
+        task.stage = UploadStage::Placed;
         return true;
     }
 
     const uint32_t pad_x = (src_width  >= atlas->tci.width)  ? 0 : atlas->padding;
     const uint32_t pad_y = (src_height >= atlas->tci.height) ? 0 : atlas->padding;
+    const uint32_t padded_width  = src_width  + pad_x * 2;
+    const uint32_t padded_height = src_height + pad_y * 2;
 
     uint32_t placed_layer = 0;
     rect_xywh outer{};
@@ -464,7 +470,7 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
         return false;
     };
 
-    if (!try_place(src_width + pad_x * 2, src_height + pad_y * 2, /*allow_new_layer=*/true)) {
+    if (!try_place(padded_width, padded_height, /*allow_new_layer=*/true)) {
         Log::Warn("Failed to pack task '{}' ({}x{}) - atlas full", task.name, src_width, src_height);
         return false;
     }
@@ -481,25 +487,8 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     task.preview_y = safe_i_u32(outer.y) + pad_y;
 
     if (pad_x > 0 || pad_y > 0) {
-        const uint32_t bpp           = (uint32_t)(task.pixels.size() / ((size_t)src_width * src_height));
-        const uint32_t padded_width  = src_width  + pad_x * 2;
-        const uint32_t padded_height = src_height + pad_y * 2;
-        std::vector<std::byte> padded((size_t)padded_width * padded_height * bpp);
-        for (uint32_t y = 0; y < padded_height; ++y) {
-            const uint32_t src_y = (uint32_t)SDL_clamp((int)y - (int)pad_y, 0, (int)src_height - 1);
-            const std::byte* src_row = task.pixels.data() + (size_t)src_y * src_width * bpp;
-            std::byte* dst_row = padded.data() + (size_t)y * padded_width * bpp;
-            for (uint32_t x = 0; x < pad_x; ++x)
-                SDL_memcpy(dst_row + (size_t)x * bpp, src_row, bpp);
-            SDL_memcpy(dst_row + (size_t)pad_x * bpp, src_row, (size_t)src_width * bpp);
-            for (uint32_t x = 0; x < pad_x; ++x)
-                SDL_memcpy(dst_row + ((size_t)pad_x + src_width + x) * bpp,
-                           src_row + (size_t)(src_width - 1) * bpp, bpp);
-        }
-        task.pixels = std::move(padded);
-        task.width  = padded_width;
-        task.height = padded_height;
-        task.size   = (uint32_t)task.pixels.size();
+        const size_t bpp = task.region.size / ((size_t)src_width * src_height);
+        task.size = safe_u32((size_t)padded_width * padded_height * bpp);
     }
 
     task.dst.x         = (Uint32)outer.x;
@@ -507,11 +496,11 @@ bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     task.dst.z         = 0;
     task.dst.layer     = placed_layer;
     task.dst.mip_level = 0;
-    task.dst.w         = task.width;
-    task.dst.h         = task.height;
+    task.dst.w         = padded_width;
+    task.dst.h         = padded_height;
     task.dst.d         = 1;
 
-    task.stage = TextureUploadStage::Placed;
+    task.stage = UploadStage::Placed;
     return true;
 }
 
@@ -552,22 +541,30 @@ void TextureManager::_ReleasePendingRegions() {
     pending_region_release_.clear();
 }
 
+void TextureManager::RequestAtlasUploads(const TextureAtlas* atlas)
+{
+    for (UploadTaskTexture& task : texture_upload_tasks)
+        if (task.stage == UploadStage::Waiting && task.target_handle->atlas == atlas)
+            task.stage = UploadStage::Requested;
+}
+
 void TextureManager::_BuildUploadTasks() {
     for (auto& task : texture_upload_tasks)
-        if (task.stage == TextureUploadStage::Waiting && task.target_handle->atlas->texture_binding.texture
-            && !_PlaceTask(task))
-            task.stage = TextureUploadStage::Rejected;
+        if (task.stage == UploadStage::Requested && !_PlaceTask(task)) {
+            task.stage = UploadStage::Rejected;
+            upload_buffer.Release(task.region);
+        }
     std::erase_if(texture_upload_tasks,
-        [](const UploadTaskTexture& task) { return task.stage == TextureUploadStage::Rejected; });
+        [](const UploadTaskTexture& task) { return task.stage == UploadStage::Rejected; });
 
     for (auto& task : texture_upload_tasks) {
-        if (task.stage != TextureUploadStage::Placed) continue;
+        if (task.stage != UploadStage::Placed) continue;
         const TextureAtlas* atlas = task.atlas;
         const uint32_t expected =
             SDL_CalculateGPUTextureFormatSize(atlas->tci.format, task.width, task.height, task.layer_span);
-        if (task.size != expected)
+        if (task.region.size != expected)
             Log::Warn("Upload '{}': {} байт, а формат атласа '{}' ждёт {} ({}x{}, {} слоёв)",
-                task.name, task.size, AtlasNameOf(atlas), expected,
+                task.name, task.region.size, AtlasNameOf(atlas), expected,
                 task.width, task.height, task.layer_span);
     }
 }
@@ -578,12 +575,12 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
 
     std::unordered_set<TextureAtlas*> placed_atlases;
     for (const auto& task : texture_upload_tasks)
-        if (task.stage == TextureUploadStage::Placed) placed_atlases.insert(task.atlas);
+        if (task.stage == UploadStage::Placed) placed_atlases.insert(task.atlas);
     for (TextureAtlas* atlas : placed_atlases)
         _EnsureAtlasCapacity(copy_pass, atlas, safe_u32(atlas_packers[atlas]->layers.size()));
 
     auto uploadable = [](const UploadTaskTexture& task) {
-        return task.stage == TextureUploadStage::Placed
+        return task.stage == UploadStage::Placed
             && task.dst.layer + task.layer_span <= task.atlas->tci.layer_count_or_depth;
     };
 
@@ -614,11 +611,28 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
         SDL_GPUTextureTransferInfo src{};
         src.transfer_buffer = transfer->tb;
         src.offset = task.offset;
-        src.pixels_per_row = task.width;    // размер ОДНОГО слоя: слои лежат стопкой
-        src.rows_per_layer = task.height;
+        src.pixels_per_row = task.dst.w;    // размер ОДНОГО слоя: слои лежат стопкой
+        src.rows_per_layer = task.dst.h;
 
-        std::byte* mapped = static_cast<std::byte*>(transfer->mapped);
-        SDL_memcpy(mapped + task.offset, task.pixels.data(), task.size);
+        std::byte* dst = static_cast<std::byte*>(transfer->mapped) + task.offset;
+        const std::byte* pixels = upload_buffer.Bytes(task.region);
+        if (task.dst.w == task.width && task.dst.h == task.height)
+            SDL_memcpy(dst, pixels, task.size);
+        else {
+            const size_t bpp = task.region.size / ((size_t)task.width * task.height);
+            const uint32_t pad_x = (task.dst.w - task.width) / 2, pad_y = (task.dst.h - task.height) / 2;
+            for (uint32_t y = 0; y < task.dst.h; ++y) {
+                const uint32_t src_y = (uint32_t)SDL_clamp((int)y - (int)pad_y, 0, (int)task.height - 1);
+                const std::byte* src_row = pixels + (size_t)src_y * task.width * bpp;
+                std::byte* dst_row = dst + (size_t)y * task.dst.w * bpp;
+                for (uint32_t x = 0; x < pad_x; ++x)
+                    SDL_memcpy(dst_row + (size_t)x * bpp, src_row, bpp);
+                SDL_memcpy(dst_row + (size_t)pad_x * bpp, src_row, (size_t)task.width * bpp);
+                for (uint32_t x = 0; x < pad_x; ++x)
+                    SDL_memcpy(dst_row + ((size_t)pad_x + task.width + x) * bpp,
+                               src_row + (size_t)(task.width - 1) * bpp, bpp);
+            }
+        }
 
         const uint32_t span = task.layer_span ? task.layer_span : 1;
         const uint32_t layer_bytes = task.size / span;
@@ -629,7 +643,7 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
             layer_dst.layer = task.dst.layer + i;
             SDL_UploadToGPUTexture(copy_pass, &layer_src, &layer_dst, false);
         }
-        task.stage = TextureUploadStage::Uploaded;
+        task.stage = UploadStage::Uploaded;
 
         const TextureAtlas* atlas = task.atlas;
         if (atlas->tci.num_levels <= 1) continue;
@@ -651,19 +665,20 @@ TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pas
 void TextureManager::_CommitUploadTasks()
 {
     for (UploadTaskTexture& task : texture_upload_tasks) {
-        if (task.stage == TextureUploadStage::Uploaded) {
+        if (task.stage == UploadStage::Uploaded) {
             task.target_handle->texture_data = task.placement;
             if (task.placement.uv_scale_x != 0)
                 preview.Request(task.id, task.atlas, task.preview_x, task.preview_y,
                                 task.target_handle->width, task.target_handle->height, task.placement.layer);
         }
-        else if (task.stage == TextureUploadStage::Placed) {
+        else if (task.stage == UploadStage::Placed) {
             _ReleasePlacement(task.atlas, task.placement);
             Log::Warn("Texture '{}': upload failed - placement rolled back, the texture stays empty", task.name);
         }
+        if (task.stage != UploadStage::Waiting) upload_buffer.Release(task.region);
     }
     std::erase_if(texture_upload_tasks,
-        [](const UploadTaskTexture& task) { return task.stage != TextureUploadStage::Waiting; });
+        [](const UploadTaskTexture& task) { return task.stage != UploadStage::Waiting; });
 }
 
 void TextureManager::_ReleasePlacement(TextureAtlas* atlas, const TextureData& placement)
@@ -733,6 +748,8 @@ bool TextureManager::DeleteTextureHandle(TextureId id, NameSlot slot)
         _ReleasePlacement(atlas, *placement);
     }
 
+    for (const UploadTaskTexture& task : texture_upload_tasks)
+        if (task.target_handle == handle) upload_buffer.Release(task.region);
     texture_upload_tasks.erase(
         std::remove_if(texture_upload_tasks.begin(), texture_upload_tasks.end(),
                        [handle](const UploadTaskTexture& t) { return t.target_handle == handle; }),
