@@ -1,7 +1,10 @@
 ﻿#pragma once
 #include <vector>
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <cstdint>
 #include <SDL3/SDL_gpu.h>
 #include <glm/glm.hpp>
@@ -129,6 +132,29 @@ enum class TextureSlotRole {
     Custom6,
     Custom7,
 };
+
+// Имена ролей в манифестах и в редакторе. Роль без строки здесь манифест не запишет.
+inline constexpr std::pair<TextureSlotRole, const char*> kTextureSlotRoles[] = {
+    { TextureSlotRole::Albedo,  "Albedo"  }, { TextureSlotRole::Normal,   "Normal"   },
+    { TextureSlotRole::ORM,     "ORM"     }, { TextureSlotRole::Emissive, "Emissive" },
+    { TextureSlotRole::Custom0, "Custom0" }, { TextureSlotRole::Custom1,  "Custom1"  },
+    { TextureSlotRole::Custom2, "Custom2" }, { TextureSlotRole::Custom3,  "Custom3"  },
+    { TextureSlotRole::Custom4, "Custom4" }, { TextureSlotRole::Custom5,  "Custom5"  },
+    { TextureSlotRole::Custom6, "Custom6" }, { TextureSlotRole::Custom7,  "Custom7"  },
+};
+
+inline const char* TextureSlotRoleName(TextureSlotRole role, const char* unknown = nullptr)
+{
+    for (const auto& [known, name] : kTextureSlotRoles) if (known == role) return name;
+    return unknown;
+}
+
+inline std::optional<TextureSlotRole> TextureSlotRoleFromName(const char* name)
+{
+    if (!name) return std::nullopt;
+    for (const auto& [role, known] : kTextureSlotRoles) if (std::string_view(known) == name) return role;
+    return std::nullopt;
+}
 
 inline constexpr uint32_t MAX_SLOTS = 12;
 inline constexpr uint32_t MAX_VARIATIVE_SLOTS = 4;

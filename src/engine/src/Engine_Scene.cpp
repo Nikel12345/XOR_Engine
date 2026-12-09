@@ -64,37 +64,6 @@ static double JsonReal(yyjson_val* obj, const char* key, double dflt) {
 	return JsonNum(yyjson_obj_get(obj, key), n) ? n : dflt;
 }
 
-static const char* RoleToStr(TextureSlotRole r) {
-	switch (r) {
-	case TextureSlotRole::Albedo:   return "Albedo";
-	case TextureSlotRole::Normal:   return "Normal";
-	case TextureSlotRole::ORM:      return "ORM";
-	case TextureSlotRole::Emissive: return "Emissive";
-	case TextureSlotRole::Custom0:  return "Custom0";
-	case TextureSlotRole::Custom1:  return "Custom1";
-	case TextureSlotRole::Custom2:  return "Custom2";
-	case TextureSlotRole::Custom3:  return "Custom3";
-	case TextureSlotRole::Custom4:  return "Custom4";
-	case TextureSlotRole::Custom5:  return "Custom5";
-	case TextureSlotRole::Custom6:  return "Custom6";
-	case TextureSlotRole::Custom7:  return "Custom7";
-	default:                        return "Albedo";
-	}
-}
-static bool RoleFromStr(const char* s, TextureSlotRole& out) {
-	if (!s) return false;
-	static const std::pair<const char*, TextureSlotRole> kMap[] = {
-		{ "Albedo", TextureSlotRole::Albedo }, { "Normal", TextureSlotRole::Normal },
-		{ "ORM", TextureSlotRole::ORM }, { "Emissive", TextureSlotRole::Emissive },
-		{ "Custom0", TextureSlotRole::Custom0 }, { "Custom1", TextureSlotRole::Custom1 },
-		{ "Custom2", TextureSlotRole::Custom2 }, { "Custom3", TextureSlotRole::Custom3 },
-		{ "Custom4", TextureSlotRole::Custom4 }, { "Custom5", TextureSlotRole::Custom5 },
-		{ "Custom6", TextureSlotRole::Custom6 }, { "Custom7", TextureSlotRole::Custom7 },
-	};
-	for (auto& [n, role] : kMap) if (std::strcmp(s, n) == 0) { out = role; return true; }
-	return false;
-}
-
 static void WriteDefines(yyjson_mut_doc* doc, yyjson_mut_val* obj, const std::vector<ShaderDefine>& defs) {
 	if (defs.empty()) return;
 	yyjson_mut_val* d = yyjson_mut_obj_add_obj(doc, obj, "defines");
@@ -272,9 +241,8 @@ static bool ReadRoles(yyjson_val* obj, const char* key, const std::string& progr
 {
 	bool all_known = true;
 	ForEachIn(obj, key, [&](yyjson_val* v) {
-		TextureSlotRole role;
 		const char* s = yyjson_get_str(v);
-		if (RoleFromStr(s, role)) { out.push_back(role); return; }
+		if (const std::optional<TextureSlotRole> role = TextureSlotRoleFromName(s)) { out.push_back(*role); return; }
 		Log::Warn("LoadScene: shader program '{}': unknown texture slot role '{}' - program NOT created.",
 			program, s ? s : "<not a string>");
 		all_known = false;
@@ -403,7 +371,10 @@ static void SaveShaders(const std::string& dir, ShaderManager* sm, ModelManager*
 		WriteIdArray(d.doc, e, "vs_buffers", sp->vertex_shader_buffer_ids,   buffer_name);
 		WriteIdArray(d.doc, e, "fs_buffers", sp->fragment_shader_buffer_ids, buffer_name);
 		yyjson_mut_val* slots = yyjson_mut_obj_add_arr(d.doc, e, "slots");
-		for (TextureSlotRole r : sp->required_slots) yyjson_mut_arr_add_str(d.doc, slots, RoleToStr(r));
+		for (TextureSlotRole r : sp->required_slots) {
+			if (const char* role_name = TextureSlotRoleName(r)) yyjson_mut_arr_add_str(d.doc, slots, role_name);
+			else Log::Warn("SaveScene: shader program '{}': texture slot role {} has no name - slot NOT saved", name, static_cast<int>(r));
+		}
 		WriteSpd(d.doc, yyjson_mut_obj_add_obj(d.doc, e, "spd"), sp->spd);
 	}
 
@@ -469,8 +440,13 @@ static void SaveMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 
 		yyjson_mut_val* tex = yyjson_mut_obj_add_arr(d.doc, e, "textures");
 		for (auto& [role, tns] : m->textures) {
+			const char* role_name = TextureSlotRoleName(role);
+			if (!role_name) {
+				Log::Warn("SaveScene: material '{}': texture slot role {} has no name - its textures NOT saved", name, static_cast<int>(role));
+				continue;
+			}
 			yyjson_mut_val* t = yyjson_mut_arr_add_obj(d.doc, tex);
-			yyjson_mut_obj_add_str(d.doc, t, "role", RoleToStr(role));
+			yyjson_mut_obj_add_str(d.doc, t, "role", role_name);
 			WriteIdArray(d.doc, t, "textures", tns, [tm](TextureId id) -> const std::string& { return tm->TextureNameOf(id); });
 		}
 		++saved;
@@ -691,16 +667,16 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 		});
 
 		ForEachIn(e, "textures", [&](yyjson_val* t) {
-			TextureSlotRole role;
 			const char* role_name = JsonStr(t, "role");
-			if (!RoleFromStr(role_name, role)) {
+			const std::optional<TextureSlotRole> role = TextureSlotRoleFromName(role_name);
+			if (!role) {
 				Log::Warn("LoadScene: material '{}': unknown texture slot role '{}' - its textures are skipped.",
 					me.name, role_name ? role_name : "<not a string>");
 				return;
 			}
 			std::vector<TextureName> names;
 			ForEachIn(t, "textures", [&](yyjson_val* s) { if (const char* str = yyjson_get_str(s)) names.emplace_back(str); });
-			me.textures.emplace_back(role, std::move(names));
+			me.textures.emplace_back(*role, std::move(names));
 		});
 
 		entries.push_back(std::move(me));

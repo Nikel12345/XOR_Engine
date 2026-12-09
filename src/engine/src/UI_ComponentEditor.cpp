@@ -284,7 +284,7 @@ void DrawVariants(const EditTarget& t, MaterialSlot& part, const Material& mat, 
         const uint32_t cur = (sit != st.end() && sit->second < count) ? sit->second : 0u;
 
         ImGui::PushID(static_cast<int>(role));
-        ImGui::TextUnformatted(RoleName(role));
+        ImGui::TextUnformatted(TextureSlotRoleName(role, "Role"));
         ImGui::SameLine();
         uint32_t next = cur;
         StepArrows(next, count);

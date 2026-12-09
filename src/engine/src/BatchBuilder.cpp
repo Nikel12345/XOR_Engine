@@ -176,7 +176,7 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
         if (!def || !def->atlas) {
             if (tm && names && !names->empty() && (*names)[0])
                 Log::Warn("Material '{}': texture '{}' (role {}, shader program '{}') not found - dummy texture is used.",
-                    material_name, tm->TextureNameOf((*names)[0]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
+                    material_name, tm->TextureNameOf((*names)[0]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp));
             def = dummy;
         }
         else if (def->texture_data.uv_scale_x == 0 && !has_cell && dummy
@@ -197,10 +197,10 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
                 if (!h || !h->atlas || h->atlas != slot_atlas) {
                     if (tm && (*names)[v] && (!h || !h->atlas))
                         Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') not found - the default is drawn in its place.",
-                            material_name, tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp));
+                            material_name, tm->TextureNameOf((*names)[v]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp));
                     else if (tm && h && h->atlas)
                         Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') lives in atlas '{}', the slot binds '{}' - the default is drawn in its place.",
-                            material_name, tm->TextureNameOf((*names)[v]), static_cast<int>(role), sm->ShaderProgramNameOf(binding.sp),
+                            material_name, tm->TextureNameOf((*names)[v]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp),
                             tm->AtlasNameOf(h->atlas), tm->AtlasNameOf(slot_atlas));
                     h = def;
                 }

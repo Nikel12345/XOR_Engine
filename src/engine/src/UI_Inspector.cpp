@@ -399,7 +399,7 @@ namespace {
                     if (n == 0)      v = 0;
                     else if (v >= n) v = n - 1;
 
-                    ImGui::TextUnformatted(RoleName(role));
+                    ImGui::TextUnformatted(TextureSlotRoleName(role, "Role"));
                     if (n > 1 && !has_cell(role))
                         MissingRefMark("too many variative slots for MAX_VARIATIVE_SLOTS - "
                                        "this one is not switchable, it always shows variant 0");
@@ -1109,11 +1109,6 @@ namespace {
 
     void RoleListEditor(std::vector<TextureSlotRole>& list)
     {
-        static const TextureSlotRole kRoles[] = {
-            TextureSlotRole::Albedo, TextureSlotRole::Normal, TextureSlotRole::ORM, TextureSlotRole::Emissive,
-            TextureSlotRole::Custom0, TextureSlotRole::Custom1, TextureSlotRole::Custom2, TextureSlotRole::Custom3,
-            TextureSlotRole::Custom4, TextureSlotRole::Custom5, TextureSlotRole::Custom6, TextureSlotRole::Custom7,
-        };
         ImGui::PushID("roles");
         ImGui::SeparatorText("Texture slots");
         auto used_elsewhere = [&](TextureSlotRole r, int self) {
@@ -1124,11 +1119,11 @@ namespace {
         for (int i = 0; i < static_cast<int>(list.size()); ++i) {
             ImGui::PushID(i);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-            if (ImGui::BeginCombo("##role", RoleName(list[i]))) {
-                for (TextureSlotRole r : kRoles) {
+            if (ImGui::BeginCombo("##role", TextureSlotRoleName(list[i], "Role"))) {
+                for (const auto& [r, role_name] : kTextureSlotRoles) {
                     if (used_elsewhere(r, i)) continue;
                     bool is_cur = (r == list[i]);
-                    if (ImGui::Selectable(RoleName(r), is_cur)) list[i] = r;
+                    if (ImGui::Selectable(role_name, is_cur)) list[i] = r;
                     if (is_cur) ImGui::SetItemDefaultFocus();
                 }
                 ImGui::EndCombo();
@@ -1140,9 +1135,9 @@ namespace {
         if (rm_at >= 0) list.erase(list.begin() + rm_at);
 
         if (ImGui::BeginCombo("+ slot", "(add)")) {
-            for (TextureSlotRole r : kRoles) {
+            for (const auto& [r, role_name] : kTextureSlotRoles) {
                 if (std::find(list.begin(), list.end(), r) != list.end()) continue;
-                if (ImGui::Selectable(RoleName(r))) list.push_back(r);
+                if (ImGui::Selectable(role_name)) list.push_back(r);
             }
             ImGui::EndCombo();
         }
