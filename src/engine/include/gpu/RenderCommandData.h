@@ -57,7 +57,7 @@ struct alignas(16) VariantLayout {
     uint32_t material_index = 0;
 };
 
-// TextureUVLBlock из texture_batch.hlsli. Пушится целиком: хвост таблицы за заполненными записями — нули.
+// TextureUVLBlock из texture_batch.hlsli.
 struct TextureUVLPush {
     VariantLayout variants;
     UVL_Block     textures[MAX_UVL_BLOCKS];

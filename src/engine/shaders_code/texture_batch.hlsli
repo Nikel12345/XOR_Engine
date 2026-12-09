@@ -1,17 +1,9 @@
 #ifndef TEXTURE_BATCH_HLSLI
 #define TEXTURE_BATCH_HLSLI
 
-// Блок текстурного батча: раскладка вариантов, за ней таблица UVL. Его объявляет каждый шейдер,
-// которому пушится `uvl`, — со своим регистром, но с этими полями в этом порядке:
-//
-//   //@push uvl
-//   cbuffer TextureUVLBlock : register(bN, space3) {
-//       VariantLayout variants;
-//       TextureData   textures[MAX_UVL_BLOCKS];
-//   };
-//
-// Зеркало TextureUVLPush из RenderCommandData.h. Таблица начинается за раскладкой, поэтому шейдер,
-// не читающий варианты, всё равно объявляет поле variants.
+// Каждый шейдер с маркером uvl объявляет блок TextureUVLBlock из VariantLayout variants и
+// TextureData textures[MAX_UVL_BLOCKS], со своим регистром. Зеркало TextureUVLPush из
+// RenderCommandData.h.
 
 // Приходят ДЕФАЙНАМИ (DefaultShaderProgramSet::SetDefaultShaders, они же в ключе кэша .spv).
 // Дефолты держат шейдеры, собранные без них, и обязаны совпадать с C++ (ShaderTypes.h).
