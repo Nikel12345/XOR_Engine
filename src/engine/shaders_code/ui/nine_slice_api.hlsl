@@ -4,6 +4,7 @@
 // Контракт пользовательской части и программы — docs/ui.md, «Картинка из 9 частей».
 
 #include "main_pass/math.hlsl"
+#include "texture_batch.hlsli"
 
 // Выход ui.vert.
 struct PSInput
@@ -23,14 +24,12 @@ struct PSInput
 
 StructuredBuffer<float4x4> ModelMatrixBlock : register(t2, space2);
 
-// Значение приходит дефайном (DefaultShaderSet). Дефолт держит пользовательские шейдеры, собранные
-// без него, и обязан совпадать с C++ (ShaderTypes.h).
-#ifndef MAX_UVL_BLOCKS
-#define MAX_UVL_BLOCKS 32
-#endif
-struct TextureData { uint4 data; };
+// Вариантов у 9-slice нет, variants не читается.
 //@push uvl
-cbuffer TextureUVLBlock : register(b0, space3) { TextureData textures[MAX_UVL_BLOCKS]; };
+cbuffer TextureUVLBlock : register(b0, space3) {
+    VariantLayout variants;
+    TextureData   textures[MAX_UVL_BLOCKS];
+};
 
 // Порядок маркеров в тексте = порядок слотов, поэтому слот MaterialBlock раздаёт пролог.
 //@push material_params

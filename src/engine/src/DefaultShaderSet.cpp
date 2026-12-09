@@ -62,9 +62,11 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
 
     sm->RegisterPushKind("uvl", [](const PushConstantBinder& b, const PushInput& in) {
         if (!in.texture_batch) return;
-        if (!in.texture_batch->texture_uvl.empty()) { b.Push(in.texture_batch->texture_uvl); return; }
-        const UVL_Block empty{};
-        b.Push(empty);
+        const std::vector<UVL_Block>& uvl = in.texture_batch->texture_uvl;
+        TextureUVLPush block{};
+        block.variants = in.texture_batch->variant_layout;
+        std::copy_n(uvl.begin(), std::min<size_t>(uvl.size(), MAX_UVL_BLOCKS), std::begin(block.textures));
+        b.Push(block);
     });
     sm->RegisterPushKind("material_params", [](const PushConstantBinder& b, const PushInput& in) {
         std::array<uint8_t, kMaxParamsBlob> block{};
@@ -73,10 +75,6 @@ void DefaultShaderProgramSet::SetDefaultPushes(EngineContext* ctx, LightDataModu
             std::copy_n(params.begin(), std::min(params.size(), block.size()), block.begin());
         }
         b.Push(block);
-    });
-    sm->RegisterPushKind("variant_layout", [](const PushConstantBinder& b, const PushInput& in) {
-        if (!in.texture_batch) return;
-        b.Push(in.texture_batch->variant_layout);
     });
 
     sm->RegisterPushKind<RP::UICameraPassState>("ui_camera",
@@ -242,7 +240,8 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 			{ TextureSlotRole::Albedo }, ResourceTag::CodeOwned | ResourceTag::Default);
 
 		ctx->CreateFragmentShader("ui_nine_slice_fs", EnginePath("shaders_code/ui/nine_slice_surface.hlsl").c_str(),
-			ResourceTag::CodeOwned | ResourceTag::Default, { { "MAX_UVL_BLOCKS", std::to_string(MAX_UVL_BLOCKS) } });
+			ResourceTag::CodeOwned | ResourceTag::Default,
+			{ { "MAX_SLOTS", std::to_string(MAX_SLOTS) }, { "MAX_UVL_BLOCKS", std::to_string(MAX_UVL_BLOCKS) } });
 		ctx->CreateShaderProgram("UINineSlice", spd, RP::UI_PASS,
 			"ui_vs", { DEFAULT_TRANSFORM_BUFFER, DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_INSTANCE_BUFFER,
 			           UI_CLIP_RANK_BUFFER, UI_CLIP_INDEX_BUFFER, UI_CLIP_RECT_BUFFER },

@@ -8,20 +8,11 @@
 
 #include "main_pass/math.hlsl"
 #include "main_pass/material.hlsl"
+#include "texture_batch.hlsli"
 
-// ── Потолки раскладки вариантов ──
-// Значения приходят ДЕФАЙНАМИ (DefaultShaderProgramSet::SetDefaultShaders, они же в ключе кэша
-// .spv). Дефолты ниже держат шейдеры, собранные БЕЗ них (напр. пользовательские surface из кода
-// игры) — значения обязаны совпадать с C++ (ShaderTypes.h). Объявлены В НАЧАЛЕ пролога: ниже
-// они уже нужны размером textures[].
-#ifndef MAX_SLOTS
-#define MAX_SLOTS 12
-#endif
+// Приходит ДЕФАЙНОМ, как и потолки в texture_batch.hlsli; дефолт обязан совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_VARIATIVE_SLOTS
 #define MAX_VARIATIVE_SLOTS 4
-#endif
-#ifndef MAX_UVL_BLOCKS
-#define MAX_UVL_BLOCKS 32
 #endif
 
 // Контракт VS→PS (вход getSurface) и поверхности (выход). Движковый: PSInput = выход
@@ -75,7 +66,6 @@ Texture2DArray u_emissive      : register(t5, space2);
 [[vk::combinedImageSampler]]
 SamplerState   u_emissiveSampler : register(s5, space2);
 
-struct TextureData { uint4 data; };
 // Число источников света в LIGHT_BUFFER. Приходит push-константой, а НЕ из LightBlock.GetDimensions:
 // буфер умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
 //@push light_count
@@ -85,6 +75,8 @@ cbuffer LightCountBlock : register(b0, space3) {
 
 //@push uvl
 cbuffer TextureUVLBlock : register(b1, space3) {
+    // variants — как адресовать textures[]: слово на слот + номер материала у сущности.
+    VariantLayout variants;
     // Таблица СГРУППИРОВАНА ПО СЛОТАМ: подряд все блоки слота, внутри группы [0] — дефолт.
     // Поэтому индекс блока слота s НЕ равен s — только через TexIndex(s) (см. ниже).
     // У материала без вариантов таблица вырождается в прежнюю плотную по required_slots.
@@ -92,7 +84,7 @@ cbuffer TextureUVLBlock : register(b1, space3) {
 };
 
 // Слот раздаёт ПРОЛОГ (сам cbuffer объявляет шейдер этим макросом), поэтому и маркер здесь:
-// порядок маркеров в тексте = порядок слотов, и блок обязан встать между UVL и раскладкой.
+// порядок маркеров в тексте = порядок слотов.
 //@push material_params
 #define MATERIAL_BLOCK_REGISTER register(b2, space3)
 
@@ -104,15 +96,6 @@ cbuffer TextureUVLBlock : register(b1, space3) {
 #define SHADOW_CAMERAS_REGISTER  register(t7, space2)
 #define CAMERA_REGISTER          register(t8, space2)
 // ── Переключаемые варианты текстур ──
-
-// Как адресовать textures[]: слово на слот + номер материала у сущности. Третий uniform, ПОСЛЕ
-// MaterialBlock — чтобы не двигать его регистр (b0 занят счётчиком светов, см. выше).
-// Зеркало VariantLayout из RenderCommandData.h.
-//@push variant_layout
-cbuffer VariantLayoutBlock : register(b3, space3) {
-    uint4 slot_layout[MAX_SLOTS / 4];   // (base<<16)|(cell<<8)|count на слот
-    uint  material_index;               // offset 48 — массив кончается на 16-байтной границе
-};
 
 // ПЕРЕКЛЮЧЕНИЕ вариантов — OPT-IN по дефайну TEXTURE_VARIANTS (его ставит Engine своим fs).
 // Пролог общий: его включают и пользовательские surface из кода игры, а два буфера ниже
@@ -142,7 +125,7 @@ int TexStateOfs(int row)
 static int  g_stateOfs   = -1;
 static uint g_sectionOfs = 0;
 #define BEGIN_MATERIAL_API(input) { g_stateOfs = TexStateOfs((input).v_row); \
-                                    g_sectionOfs = material_index * MAX_VARIATIVE_SLOTS; }
+                                    g_sectionOfs = variants.material_index * MAX_VARIATIVE_SLOTS; }
 #else
 #define BEGIN_MATERIAL_API(input)
 #endif
@@ -157,7 +140,7 @@ static uint g_sectionOfs = 0;
 //                      невариативные. Заодно объявление намерения.
 uint TexIndex(uint s)
 {
-    uint L     = slot_layout[s >> 2][s & 3];
+    uint L     = variants.slot_layout[s >> 2][s & 3];
     uint count = L & 0xFFu;
     uint v = 0u;
 #ifdef TEXTURE_VARIANTS

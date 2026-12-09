@@ -4,6 +4,7 @@
 // чтобы перекрытие решала z, а не порядок отрисовки (см. решение по прозрачности UI).
 
 #include "ui/glyph_text.hlsli"
+#include "texture_batch.hlsli"
 
 struct PSInput
 {
@@ -29,38 +30,27 @@ StructuredBuffer<TextSpan> TextIndex : register(t3, space2);
 StructuredBuffer<uint>  TextPool  : register(t4, space2);      // коды глифов подряд
 StructuredBuffer<uint4> GlyphUVL  : register(t5, space2);      // code → UVL глифа (.w = advance-биты)
 
-// ── Потолки раскладки вариантов ──
-// Приходят ДЕФАЙНАМИ (DefaultShaderProgramSet::SetDefaultShaders, они же в ключе кэша .spv).
-// Дефолты держат сборку без них и ОБЯЗАНЫ совпадать с C++ (ShaderTypes.h).
-#ifndef MAX_SLOTS
-#define MAX_SLOTS 12
-#endif
+// Приходит ДЕФАЙНОМ, как и потолки в texture_batch.hlsli; дефолт обязан совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_VARIATIVE_SLOTS
 #define MAX_VARIATIVE_SLOTS 4
-#endif
-#ifndef MAX_UVL_BLOCKS
-#define MAX_UVL_BLOCKS 32
 #endif
 #ifndef UI_LINE_BREAK_CODE
 #error "UI_LINE_BREAK_CODE is not defined: ui_fs gets it from DefaultShaderSet (FontManager.h)"
 #endif
 
-// ── Униформы (space3): b0 = UVL слотов материала (albedo), b1 = MaterialBlock (UIMaterialParams),
-//    b2 = раскладка таблицы UVL (варианты). Порядок фиксирован пушем в ExecuteRenderBatches. ──
-struct TextureData { uint4 data; };
+// ── Униформы (space3): b0 = раскладка вариантов + UVL слотов материала (albedo),
+//    b1 = MaterialBlock (UIMaterialParams). ──
 // Таблица СГРУППИРОВАНА ПО СЛОТАМ: подряд все блоки слота, внутри группы [0] — дефолт. Индекс
 // блока слота НЕ равен номеру слота — только через TexIndex. У материала без вариантов
 // вырождается в прежний плотный UVL по required_slots (у UI это один albedo).
 //@push uvl
-cbuffer TextureUVLBlock : register(b0, space3) { TextureData textures[MAX_UVL_BLOCKS]; };
+cbuffer TextureUVLBlock : register(b0, space3) {
+    VariantLayout variants;
+    TextureData   textures[MAX_UVL_BLOCKS];
+};
 //@push material_params
 cbuffer MaterialBlock   : register(b1, space3) { float4 bg_color; float4 text_color; float4 text_params; };
 // text_params.x = text_height (доля высоты ректа под строку), .y = text_anchor (0=верх..1=низ).
-//@push variant_layout
-cbuffer VariantLayoutBlock : register(b2, space3) {
-    uint4 slot_layout[MAX_SLOTS / 4];   // (base<<16)|(cell<<8)|count на слот
-    uint  material_index;               // offset 48 — массив кончается на 16-байтной границе
-};
 
 // ПЕРЕКЛЮЧЕНИЕ вариантов — opt-in по TEXTURE_VARIANTS (ставит Engine своим ui_fs). Без него
 // шейдер собирается без обоих буферов и показывает ДЕФОЛТ слота: адресация через base остаётся
@@ -86,12 +76,12 @@ int TexStateOfs(int row)
 // стоимость (иначе storage читал бы каждый пиксель каждого материала). См. main_pass/material_api.
 uint TexIndex(uint s, int state_ofs)
 {
-    uint L     = slot_layout[s >> 2][s & 3];
+    uint L     = variants.slot_layout[s >> 2][s & 3];
     uint count = L & 0xFFu;
     uint v = 0u;
 #ifdef TEXTURE_VARIANTS
     if (count > 1u && state_ofs >= 0)
-        v = TexState[state_ofs + material_index * MAX_VARIATIVE_SLOTS + ((L >> 8) & 0xFFu)];
+        v = TexState[state_ofs + variants.material_index * MAX_VARIATIVE_SLOTS + ((L >> 8) & 0xFFu)];
     if (v >= count) v = 0u;
 #endif
     return (L >> 16) + v;

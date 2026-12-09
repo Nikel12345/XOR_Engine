@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <bit>
 #include <cassert>
+#include <cstddef>
 #include <vector>
 #include <unordered_map>
 #include <memory>
@@ -20,7 +21,7 @@ class PassManager;
 // заполнена. Оба случая читаются одинаково.
 inline constexpr uint32_t kPibNoRow = 0xFFFFFFFFu;
 
-// Должно совпадать с material_api.hlsl: шейдер читает блок как uint4 и распаковывает
+// Должно совпадать с TextureData из texture_batch.hlsli: шейдер читает блок как uint4 и распаковывает
 // unpackUnorm2x16, поэтому пары x/y обязаны лежать в одном слове.
 struct alignas(16) UVL_Block {
     uint16_t uv_offset_x = 0;
@@ -48,11 +49,21 @@ static_assert(std::endian::native == std::endian::little,
               "SlotWord ложится в GPU-слово побайтно");
 static_assert(sizeof(SlotWord) == sizeof(uint32_t) && alignof(SlotWord) <= alignof(uint32_t));
 
-// Должно совпадать с material_api.hlsl.
-struct VariantLayout {
+// Должно совпадать с texture_batch.hlsli: там слоты лежат по четыре в uint4, а структура занимает
+// целое число 16-байтных регистров, и таблица UVL в блоке начинается сразу за ней.
+static_assert(MAX_SLOTS % 4 == 0, "slot_layout в шейдере — uint4 на четыре слота");
+struct alignas(16) VariantLayout {
     SlotWord slot[MAX_SLOTS] = {};
     uint32_t material_index = 0;
 };
+
+// TextureUVLBlock из texture_batch.hlsli. Пушится целиком: хвост таблицы за заполненными записями — нули.
+struct TextureUVLPush {
+    VariantLayout variants;
+    UVL_Block     textures[MAX_UVL_BLOCKS];
+};
+static_assert(offsetof(TextureUVLPush, textures) == MAX_SLOTS * sizeof(SlotWord) + 16,
+              "в HLSL таблица начинается со следующего регистра за material_index");
 
 // Потолок SDL (MAX_COLOR_TARGET_BINDINGS в его исходниках).
 inline constexpr uint32_t MAX_COLOR_TARGETS = 8;
