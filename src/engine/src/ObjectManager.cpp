@@ -159,6 +159,7 @@ std::vector<uint8_t> ObjectManager::SaveScene(SceneData* scene)
         std::vector<const ComponentSpec*> specs;
     };
     std::vector<Block> blocks;
+    size_t unsaved = 0;
     for (auto& [sig, arch] : scene->archetypes) {
         // Производные сущности в файл не идут — их пересоздаст генератор сцены.
         if (arch.components.count(std::type_index(typeid(GeneratedComponent)))) continue;
@@ -166,12 +167,18 @@ std::vector<uint8_t> ObjectManager::SaveScene(SceneData* scene)
         Block b{ {}, &arch, {} };
         for (auto& [tindex, arr] : arch.components)
             if (const ComponentSpec* h = reg.ByType(tindex)) b.specs.push_back(h);
-        if (b.specs.empty()) continue;
+        if (b.specs.empty()) { unsaved += arch.entities.size(); continue; }
         std::sort(b.specs.begin(), b.specs.end(),
                   [](const ComponentSpec* x, const ComponentSpec* y) { return x->name < y->name; });
         for (size_t i = 0; i < b.specs.size(); ++i) { if (i) b.key += ','; b.key += b.specs[i]->name; }
+        // Тип без схемы назван архетипом: текст type_index::name() у каждого компилятора свой.
+        if (const size_t without = arch.components.size() - b.specs.size())
+            Log::Warn("SaveScene: {} entities [{}] have {} components without a spec - saved without them",
+                arch.entities.size(), b.key, without);
         blocks.push_back(std::move(b));
     }
+    if (unsaved)
+        Log::Warn("SaveScene: {} entities have no component with a spec - not saved", unsaved);
     // Порядок обхода scene->archetypes — порядок std::type_index, стандартом он не определён:
     // без сортировки пересохранение той же сцены тасовало бы таблицы.
     std::sort(blocks.begin(), blocks.end(), [](const Block& x, const Block& y) { return x.key < y.key; });
@@ -225,6 +232,7 @@ public:
     std::vector<Entity>   created;
     std::vector<Entity>   by_row;     // сквозной номер строки файла → новый Entity
     std::set<std::string> unknown;
+    std::set<std::string> unknown_fields;
     // Куски created из таблиц, где у известного компонента есть поле ref: ссылки переводятся
     // только в них.
     std::vector<std::pair<size_t, size_t>> with_refs;
@@ -253,6 +261,12 @@ public:
             first += c.fields.size();
         }
         if (t.rows == 0 || specs_.empty()) return;
+        for (const Spec& s : specs_) {
+            if (s.spec->custom_load) continue;        // свои колонки custom_load разбирает сам
+            for (const sheaf::Column& c : s.header->fields)
+                if (std::ranges::none_of(s.spec->fields, [&](const FieldSpec& f) { return c.name == f.key && (f.set_num || f.set_str); }))
+                    unknown_fields.insert(s.header->name + "." + c.name);
+        }
 
         arch_ = &scene_->archetypes[sig];
         arch_->reserve(arch_->entities.size() + t.rows);
@@ -351,6 +365,8 @@ std::expected<std::vector<Entity>, std::string> ObjectManager::LoadScene(const S
         pass1_ms, pass2_ms, loader.created.size(), scene->archetypes.size());
     for (const std::string& n : loader.unknown)
         Log::Warn("LoadScene: component '{}' is not registered - its columns dropped", n);
+    for (const std::string& n : loader.unknown_fields)
+        Log::Warn("LoadScene: field '{}' is not in the component spec - column dropped", n);
     if (unresolved)
         Log::Warn("LoadScene: {} parent links point to objects that were not loaded - hierarchy dropped", unresolved);
 

@@ -15,7 +15,10 @@ ComponentSpecRegistry& ComponentSpecRegistry::Get()
 
 void ComponentSpecRegistry::Register(ComponentSpec s)
 {
-    if (by_name_.count(s.name)) return;
+    if (by_name_.count(s.name)) {
+        Log::Warn("ComponentSpecRegistry: '{}' is already registered - not registered.", s.name);
+        return;
+    }
     if (auto it = by_type_.find(s.sig_type); it != by_type_.end()) {
         Log::Warn("ComponentSpecRegistry: '{}' has the storage type of '{}' - not registered.",
             s.name, specs_[it->second].name);
