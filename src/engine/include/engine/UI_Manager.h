@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -54,6 +55,7 @@ struct UIVarElement {
 struct UIVar {
     std::string                      default_value;
     std::map<UIVarKey, UIVarElement> elements;
+    bool                             declared = false;
 };
 
 struct UIVarCell { std::string name; std::unique_ptr<UIVar> object; };
@@ -222,6 +224,8 @@ private:
     std::string                 document_path;
     std::string                 document_source;
     uint32_t                    unsaved_edits = 0;
+    // mutable: пишет и константный FindNode.
+    mutable std::set<std::string> reported_names;
 
     std::unordered_map<std::string, UIClickFunc> click_instructions;
     std::vector<UIClick>                         pending_clicks;

@@ -98,10 +98,13 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
         return false;
     }
 
-    for (const UIDocumentVar& var : vars) variables.Get(var.id)->default_value = var.default_value;
-
     // Стиль корня читает переменные — только после Clear, который сбрасывает их значения.
     Clear();
+    for (const UIDocumentVar& var : vars) {
+        UIVar* declared_var = variables.Get(var.id);
+        declared_var->default_value = var.default_value;
+        declared_var->declared      = true;
+    }
     const UIVarKey no_instance;
     const auto value_of = [this, &no_instance](const UITemplatePart& part) { return PartValue(part, no_instance); };
     const UIElementIndex root_element{ 0 };
@@ -121,6 +124,9 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
     std::vector<UISlot> slots = BuildItems(root_element, root, no_instance, font_manager);
     nodes[root.value].slots = std::move(slots);
     ResolveScrollbarTargets();
+    for (const auto& [id, click] : click_instructions)
+        if (std::ranges::none_of(elements, [&id](const UIElement& element) { const UIElementStyle* style = element.Style(); return style && style->id == id; }))
+            Log::Warn("UI_Manager::Load: OnClick '{}' has no element in '{}'", id, path);
     return true;
 }
 
@@ -335,6 +341,23 @@ void UI_Manager::SetVar(UIVarId id, const UIVarKey& key, std::string_view value)
     UIVar* var = variables.Get(id);
     if (!var) return;
     UIVarElement& element = var->elements[key];
+    if (element.bindings.empty() && !document_path.empty()) {
+        // Элемент без связей при длине ключа, которую файл читает, — экземпляр, который ещё не построен.
+        size_t read_length = key.size();
+        for (const auto& [read_key, read_element] : var->elements) {
+            if (read_element.bindings.empty()) continue;
+            read_length = read_key.size();
+            if (read_length == key.size()) break;
+        }
+        const std::string& name = variables.NameOf(id);
+        if ((!var->declared || read_length != key.size()) && reported_names.insert("var " + name).second) {
+            if (!var->declared)
+                Log::Warn("UI_Manager::SetVar: variable '{}' is not declared in '{}'", name, document_path);
+            else
+                Log::Warn("UI_Manager::SetVar: '{}' is written with {} indices, '{}' reads it with {}",
+                    name, key.size(), document_path, read_length);
+        }
+    }
     const bool unchanged = (element.assigned ? element.value : var->default_value) == value;
     element.assigned = true;
     element.value    = value;

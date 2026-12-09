@@ -90,6 +90,10 @@ void UI_Manager::HandleInput(InputManager* input_manager, bool editor_has_mouse)
 
 void UI_Manager::OnClick(const std::string& node_id, UIClickFunc fn)
 {
+    if (!document_path.empty() && std::ranges::none_of(elements, [&node_id](const UIElement& element) {
+            const UIElementStyle* style = element.Style();
+            return style && style->id == node_id; }))
+        Log::Warn("UI_Manager::OnClick: no element '{}' in '{}'", node_id, document_path);
     click_instructions[node_id] = std::move(fn);
 }
 

@@ -68,8 +68,27 @@ std::string UI_Manager::NodeLabel(UINodeIndex node) const
 UINodeIndex UI_Manager::FindNode(std::string_view id, const UIVarKey& instance) const
 {
     if (id.empty()) return {};
-    for (size_t i = 0; i < nodes.size(); ++i)
-        if (nodes[i].id == id && nodes[i].instance == instance) return UINodeIndex{ safe_u32(i) };
+    const UINode* built_node = nullptr;
+    bool          built_with_this_length = false;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].id != id) continue;
+        if (nodes[i].instance == instance) return UINodeIndex{ safe_u32(i) };
+        built_node = &nodes[i];
+        built_with_this_length = built_with_this_length || nodes[i].instance.size() == instance.size();
+    }
+    // Промах при верной длине ключа, как и элемент файла без единого узла, — экземпляр ещё не построен.
+    if (document_path.empty() || built_with_this_length) return {};
+    const bool in_file = std::ranges::any_of(elements, [id](const UIElement& element) {
+        const UIElementStyle* style = element.Style();
+        return style && style->id == id;
+    });
+    if (in_file && !built_node) return {};
+    if (!reported_names.insert("node " + std::string(id)).second) return {};
+    if (!in_file)
+        Log::Warn("UI_Manager::FindNode: no element '{}' in '{}'", id, document_path);
+    else
+        Log::Warn("UI_Manager::FindNode: '{}' is looked up with {} loop indices, its nodes have {}",
+            id, instance.size(), built_node->instance.size());
     return {};
 }
 
@@ -202,8 +221,12 @@ void UI_Manager::Clear()
     bindings.clear();
     dirty_bindings.clear();
     for (int32_t i = 0; i < variables.Count(); ++i)
-        if (UIVar* var = variables.Get(UIVarId{ i })) var->elements.clear();
+        if (UIVar* var = variables.Get(UIVarId{ i })) {
+            var->elements.clear();
+            var->declared = false;
+        }
     document_path.clear();
+    reported_names.clear();
 }
 
 void UI_Manager::Reset()
