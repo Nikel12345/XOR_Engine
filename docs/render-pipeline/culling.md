@@ -90,8 +90,10 @@ out_pib:   out_base(прохода) + b * out_capacity + group.out_offset + L * 
 выбирают уровень.
 
 `CullGroupLayout` и `CullModel` продублированы в HLSL и совпадают с ним байт в байт. `CullModel`
-собран из одних скаляров, поэтому его раскладка одинакова в SPIR-V и DXIL. Длину `switches` и число
-бит уровня шейдеры получают дефайнами `MAX_MODEL_LODS` и `GROUP_LEVEL_BITS` при создании.
+собран из одних скаляров, поэтому его раскладка одинакова в SPIR-V и DXIL. Длину `switches`
+scatter получает дефайном движка `MAX_MODEL_LODS`
+([`../gpu/shaders/programs.md`](../gpu/shaders/programs.md), «Компиляция и кэш»), число бит уровня
+fixup — дефайном `GROUP_LEVEL_BITS` при создании.
 
 ---
 

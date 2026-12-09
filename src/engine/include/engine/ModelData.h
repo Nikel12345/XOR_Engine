@@ -11,6 +11,7 @@
 #include "ResourceTags.h"
 #include "ResourceId.h"
 #include "RangeAllocator.h"
+#include "ShaderTypes.h"
 
 using ModelGeneratorFn = std::function<void(std::vector<std::byte>&, std::vector<Uint32>&)>;
 
@@ -35,8 +36,6 @@ struct SubMeshData {
 
 // L/R = X min/max, B/T = Y min/max (Bottom/Top), B/F = Z min/max (Back/Front).
 enum class AnchorShift { Keep, Center, LBB, RBB, LTB, RTB, LBF, RBF, LTF, RTF };
-
-inline constexpr uint32_t MAX_MODEL_LODS = 4;
 
 struct LodFiles {
     std::string vertex_path;

@@ -131,10 +131,7 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 		POS_UV_NORM_POOL, { "POSITION" }, ResourceTag::CodeOwned | ResourceTag::Default);
 
 	const ShaderDefines kVariantDefines = {
-		{ "TEXTURE_VARIANTS",    "1" },
-		{ "MAX_VARIATIVE_SLOTS", std::to_string(MAX_VARIATIVE_SLOTS) },
-		{ "MAX_SLOTS",           std::to_string(MAX_SLOTS) },
-		{ "MAX_UVL_BLOCKS",      std::to_string(MAX_UVL_BLOCKS) },
+		{ "TEXTURE_VARIANTS", "1" },
 	};
 	ctx->CreateFragmentShader("main_surface_fs",        EnginePath("shaders_code/main_pass/surface.hlsl").c_str(), ResourceTag::CodeOwned | ResourceTag::Default, kVariantDefines);
 	ShaderDefines facing_defines = kVariantDefines;
@@ -240,8 +237,7 @@ void DefaultShaderProgramSet::SetDefaultShaders(EngineContext* ctx, LightDataMod
 			{ TextureSlotRole::Albedo }, ResourceTag::CodeOwned | ResourceTag::Default);
 
 		ctx->CreateFragmentShader("ui_nine_slice_fs", EnginePath("shaders_code/ui/nine_slice_surface.hlsl").c_str(),
-			ResourceTag::CodeOwned | ResourceTag::Default,
-			{ { "MAX_SLOTS", std::to_string(MAX_SLOTS) }, { "MAX_UVL_BLOCKS", std::to_string(MAX_UVL_BLOCKS) } });
+			ResourceTag::CodeOwned | ResourceTag::Default);
 		ctx->CreateShaderProgram("UINineSlice", spd, RP::UI_PASS,
 			"ui_vs", { DEFAULT_TRANSFORM_BUFFER, DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_INSTANCE_BUFFER,
 			           UI_CLIP_RANK_BUFFER, UI_CLIP_INDEX_BUFFER, UI_CLIP_RECT_BUFFER },
@@ -537,8 +533,7 @@ void DefaultShaderProgramSet::SetCullingPrograms(EngineContext* ctx, CullingData
     const ResourceTag tags = ResourceTag::CodeOwned | ResourceTag::Default;
 
     ctx->CreateComputeShader("culling_clear_cs",   EnginePath("shaders_code/comp/culling_clear.comp.hlsl").c_str(), tags);
-    ctx->CreateComputeShader("culling_scatter_cs", EnginePath("shaders_code/comp/culling_scatter.comp.hlsl").c_str(), tags,
-        { { "MAX_MODEL_LODS", std::to_string(MAX_MODEL_LODS) } });
+    ctx->CreateComputeShader("culling_scatter_cs", EnginePath("shaders_code/comp/culling_scatter.comp.hlsl").c_str(), tags);
     ctx->CreateComputeShader("culling_fixup_cs",   EnginePath("shaders_code/comp/culling_fixup.comp.hlsl").c_str(), tags,
         { { "GROUP_LEVEL_BITS", std::to_string(kGroupLevelBits) } });
 

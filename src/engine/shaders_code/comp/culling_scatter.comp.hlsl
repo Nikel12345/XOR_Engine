@@ -7,7 +7,7 @@
 //   счётчик:  cnt_base + b * group_level_count + group.first_group_level + L
 
 #ifndef MAX_MODEL_LODS
-#error MAX_MODEL_LODS
+#error "MAX_MODEL_LODS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 
 struct GroupLayout {

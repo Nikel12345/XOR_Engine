@@ -9,9 +9,8 @@
 #include "main_pass/material.hlsl"
 #include "texture_batch.hlsli"
 
-// Приходит ДЕФАЙНОМ, как и потолки в texture_batch.hlsli; дефолт обязан совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_VARIATIVE_SLOTS
-#define MAX_VARIATIVE_SLOTS 4
+#error "MAX_VARIATIVE_SLOTS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 
 // Контракт VS→PS (вход getSurface) и поверхности (выход) — движковый, идентичен main-пассу

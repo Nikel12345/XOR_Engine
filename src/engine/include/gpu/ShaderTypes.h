@@ -159,6 +159,7 @@ inline std::optional<TextureSlotRole> TextureSlotRoleFromName(const char* name)
 inline constexpr uint32_t MAX_SLOTS = 12;
 inline constexpr uint32_t MAX_VARIATIVE_SLOTS = 4;
 inline constexpr uint32_t MAX_UVL_BLOCKS = 32;
+inline constexpr uint32_t MAX_MODEL_LODS = 4;
 
 // Копия лимитов из SDL_sysgpu.h: этот заголовок собирается только внутри SDL (тянет SDL_internal.h).
 namespace SdlGpuLimits {

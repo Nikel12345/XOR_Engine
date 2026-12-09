@@ -30,9 +30,8 @@ StructuredBuffer<TextSpan> TextIndex : register(t3, space2);
 StructuredBuffer<uint>  TextPool  : register(t4, space2);      // коды глифов подряд
 StructuredBuffer<uint4> GlyphUVL  : register(t5, space2);      // code → UVL глифа (.w = advance-биты)
 
-// Приходит ДЕФАЙНОМ, как и потолки в texture_batch.hlsli; дефолт обязан совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_VARIATIVE_SLOTS
-#define MAX_VARIATIVE_SLOTS 4
+#error "MAX_VARIATIVE_SLOTS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 #ifndef UI_LINE_BREAK_CODE
 #error "UI_LINE_BREAK_CODE is not defined: ui_fs gets it from DefaultShaderSet (FontManager.h)"

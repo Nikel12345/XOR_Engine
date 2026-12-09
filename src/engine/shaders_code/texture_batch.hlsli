@@ -5,13 +5,11 @@
 // TextureData textures[MAX_UVL_BLOCKS], со своим регистром. Зеркало TextureUVLPush из
 // RenderCommandData.h.
 
-// Приходят ДЕФАЙНАМИ (DefaultShaderProgramSet::SetDefaultShaders, они же в ключе кэша .spv).
-// Дефолты держат шейдеры, собранные без них, и обязаны совпадать с C++ (ShaderTypes.h).
 #ifndef MAX_SLOTS
-#define MAX_SLOTS 12
+#error "MAX_SLOTS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 #ifndef MAX_UVL_BLOCKS
-#define MAX_UVL_BLOCKS 32
+#error "MAX_UVL_BLOCKS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 
 struct TextureData { uint4 data; };

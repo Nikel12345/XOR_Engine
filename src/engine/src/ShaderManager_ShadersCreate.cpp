@@ -35,6 +35,13 @@ static std::vector<ShaderDefine> NormalizeDefines(const ShaderDefines& in)
     return out;
 }
 
+static const ShaderDefines kEngineShaderDefines = {
+    { "MAX_SLOTS",           std::to_string(MAX_SLOTS) },
+    { "MAX_UVL_BLOCKS",      std::to_string(MAX_UVL_BLOCKS) },
+    { "MAX_VARIATIVE_SLOTS", std::to_string(MAX_VARIATIVE_SLOTS) },
+    { "MAX_MODEL_LODS",      std::to_string(MAX_MODEL_LODS) },
+};
+
 static std::string ResolveInclude(const std::string& includer_dir, const std::string& rel, const std::string& include_dir)
 {
     std::string local = includer_dir.empty() ? rel : includer_dir + "/" + rel;
@@ -44,7 +51,7 @@ static std::string ResolveInclude(const std::string& includer_dir, const std::st
 
 static void HashIncludesRecursive(uint64_t& hash, const std::string& path, const std::string& includer_dir,
     const std::string& include_dir, std::unordered_set<std::string>& visited,
-    std::vector<std::string>* markers = nullptr)
+    std::vector<bool>& engine_defines_used, std::vector<std::string>* markers = nullptr)
 {
     if (!visited.insert(path).second) return;
 
@@ -55,6 +62,15 @@ static void HashIncludesRecursive(uint64_t& hash, const std::string& path, const
 
     static constexpr std::string_view kMarker = "//@push";
     std::string_view sv(data, size);
+
+    auto is_name_char = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+    for (size_t i = 0; i < kEngineShaderDefines.size(); ++i) {
+        const std::string& name = kEngineShaderDefines[i].name;
+        for (size_t at = sv.find(name); !engine_defines_used[i] && at != std::string_view::npos; at = sv.find(name, at + 1))
+            engine_defines_used[i] = (at == 0 || !is_name_char(sv[at - 1]))
+                && (at + name.size() == sv.size() || !is_name_char(sv[at + name.size()]));
+    }
+
     size_t pos = 0;
     while (pos < sv.size()) {
         const size_t inc  = sv.find("#include", pos);
@@ -81,7 +97,7 @@ static void HashIncludesRecursive(uint64_t& hash, const std::string& path, const
         if (q2 == std::string_view::npos) break;
         std::string rel(sv.substr(q1 + 1, q2 - q1 - 1));
         const std::string resolved = ResolveInclude(includer_dir, rel, include_dir);
-        HashIncludesRecursive(hash, resolved, std::filesystem::path(resolved).parent_path().string(), include_dir, visited, markers);
+        HashIncludesRecursive(hash, resolved, std::filesystem::path(resolved).parent_path().string(), include_dir, visited, engine_defines_used, markers);
         pos = q2 + 1;
     }
     SDL_free(data);
@@ -118,19 +134,30 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
     const std::string include_dir = EnginePath("shaders_code");
 
     uint64_t hash = 14695981039346656037ULL;
+    std::vector<bool> engine_defines_used(kEngineShaderDefines.size(), false);
     {
         std::unordered_set<std::string> visited;
         // Маркеры снимаются ДО возможного выхода по кэш-хиту: типы должны быть известны и когда
         // .spv взят готовым.
-        HashIncludesRecursive(hash, hlsl_path, std::string(), include_dir, visited, &source.pushes);
+        HashIncludesRecursive(hash, hlsl_path, std::string(), include_dir, visited, engine_defines_used, &source.pushes);
     }
 
     // Разделители обязательны: иначе {"AB",""} и {"A","B"} дают один поток байт.
-    for (const ShaderDefine& d : source.defines) {
+    auto mix_define = [&hash](const ShaderDefine& d) {
         FnvMix(hash, (const uint8_t*)d.name.data(), d.name.size());
         FnvMix(hash, (const uint8_t*)"=", 1);
         FnvMix(hash, (const uint8_t*)d.value.data(), d.value.size());
         FnvMix(hash, (const uint8_t*)"\n", 1);
+    };
+    for (const ShaderDefine& d : source.defines) mix_define(d);
+
+    ShaderDefines compile_defines = source.defines;
+    for (size_t i = 0; i < kEngineShaderDefines.size(); ++i) {
+        const ShaderDefine& engine_define = kEngineShaderDefines[i];
+        if (std::ranges::any_of(source.defines, [&engine_define](const ShaderDefine& d) { return d.name == engine_define.name; }))
+            continue;
+        compile_defines.push_back(engine_define);
+        if (engine_defines_used[i]) mix_define(engine_define);
     }
 
     hash ^= (uint64_t)supported;
@@ -177,14 +204,12 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::LoadOrCompileSPIRV(con
     // API требует массив, ЗАВЕРШЁННЫЙ полностью нулевой записью. Пустое значение отдаётся как
     // NULL: -D NAME даёт 1, а -D NAME= даёт пустую подстановку.
     std::vector<SDL_ShaderCross_HLSL_Define> hlsl_defines;
-    if (!source.defines.empty()) {
-        hlsl_defines.reserve(source.defines.size() + 1);
-        for (const ShaderDefine& d : source.defines)
-            hlsl_defines.push_back({ const_cast<char*>(d.name.c_str()),
-                                     d.value.empty() ? nullptr : const_cast<char*>(d.value.c_str()) });
-        hlsl_defines.push_back({ nullptr, nullptr });
-    }
-    hlsl_info.defines = hlsl_defines.empty() ? nullptr : hlsl_defines.data();
+    hlsl_defines.reserve(compile_defines.size() + 1);
+    for (const ShaderDefine& d : compile_defines)
+        hlsl_defines.push_back({ const_cast<char*>(d.name.c_str()),
+                                 d.value.empty() ? nullptr : const_cast<char*>(d.value.c_str()) });
+    hlsl_defines.push_back({ nullptr, nullptr });
+    hlsl_info.defines = hlsl_defines.data();
     hlsl_info.props = m_compileProps;
 
     size_t compiled_size = 0;
