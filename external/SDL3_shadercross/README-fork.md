@@ -1,8 +1,8 @@
 # Fork changes
 
-This fork adds five small changes on top of upstream `1ff05bec`, one commit each. They exist so
+This fork adds seven small changes on top of upstream `1ff05bec`, one commit each. They exist so
 that an engine can build shadercross from source inside its own CMake tree, compile SPIR-V for
-a Vulkan version newer than 1.0, check the uniform buffer bindings of a shader, and see whether a
+a Vulkan version newer than 1.0, check the resource bindings of a shader, and see whether a
 vertex shader declares its point size.
 
 ## SPIRV-Cross added by the parent project
@@ -48,6 +48,38 @@ The new field `uniform_buffer_binding_end` of `SDL_ShaderCross_GraphicsShaderMet
 `SDL_ShaderCross_ComputePipelineMetadata` is one past the highest binding among the counted
 uniform buffers. It equals `num_uniform_buffers` exactly when they occupy bindings 0..N-1. The
 fields are appended at the end of the structs; nothing else changes.
+
+## Binding ends of samplers and storage resources
+
+Samplers, storage textures and storage buffers have the same gap, with one difference: SDL lays
+several kinds out in one descriptor set, each kind right after the previous one. In a graphics
+stage the samplers take bindings 0..S-1, the storage textures S..S+T-1 and the storage buffers
+follow them. In a compute shader the read-only set holds samplers, read-only storage textures and
+read-only storage buffers in that order, and the read-write set holds read-write storage textures,
+then read-write storage buffers.
+
+The new fields `sampler_binding_end`, `storage_texture_binding_end` and
+`storage_buffer_binding_end` of `SDL_ShaderCross_GraphicsShaderMetadata`, and
+`sampler_binding_end`, `readonly_storage_texture_binding_end`,
+`readonly_storage_buffer_binding_end`, `readwrite_storage_texture_binding_end` and
+`readwrite_storage_buffer_binding_end` of `SDL_ShaderCross_ComputePipelineMetadata`, are one past
+the highest binding among the resources counted in the matching count. A kind lies where SDL
+expects it exactly when its end equals the sum of its own count and the counts of the kinds before
+it in its set. The fields are appended at the end of the structs; nothing else changes.
+
+## `num_separate_samplers` in the compute reflection metadata
+
+A sampler combined with its texture, as `[[vk::combinedImageSampler]]` makes it in HLSL, is one
+resource of its own type. A separate sampler leaves its texture a separate image, the same type as
+a read-only storage texture. The reflection then takes the first separate images of the list as the
+samplers' textures and counts the rest as storage textures, whatever their bindings; next to
+combined samplers it does not count the separate ones at all and counts their textures as storage
+textures.
+
+The new field `num_separate_samplers` of `SDL_ShaderCross_ComputePipelineMetadata` is the number of
+separate samplers the shader reads, counted whether or not combined ones are present. A caller can
+refuse a shader for which it is not zero, since its counts of samplers and read-only storage
+textures may be mixed up. The field is appended at the end of the struct; nothing else changes.
 
 ## `declares_point_size` in the reflection metadata
 

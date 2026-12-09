@@ -299,11 +299,13 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
 
     fits &= BindsDeclared(sp_name, "vertex storage buffers", v.resources.num_storage_buffers, sp.vertex_shader_buffer_ids.size());
     fits &= BindsDeclared(sp_name, "vertex samplers", v.resources.num_samplers, 0);
-    fits &= BindsDeclared(sp_name, "vertex storage textures", v.resources.num_storage_textures, 0);
+    fits &= BindsDeclared(sp_name, "vertex storage textures (graphics binds none; next to combined samplers a SamplerState "
+        "without [[vk::combinedImageSampler]] turns its texture into one)", v.resources.num_storage_textures, 0);
     fits &= BindsDeclared(sp_name, "fragment storage buffers", f.resources.num_storage_buffers, sp.fragment_shader_buffer_ids.size());
     const size_t fragment_samplers = pass->global_texture_bindings.size() + sp.required_slots.size();
     fits &= BindsDeclared(sp_name, "fragment samplers (pass global textures + texture slots)", f.resources.num_samplers, fragment_samplers);
-    fits &= BindsDeclared(sp_name, "fragment storage textures", f.resources.num_storage_textures, 0);
+    fits &= BindsDeclared(sp_name, "fragment storage textures (graphics binds none; next to combined samplers a SamplerState "
+        "without [[vk::combinedImageSampler]] turns its texture into one)", f.resources.num_storage_textures, 0);
 
     fits &= BindsWithinLimit(sp_name, "vertex storage buffers", sp.vertex_shader_buffer_ids.size(), SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);
     fits &= BindsWithinLimit(sp_name, "fragment storage buffers", sp.fragment_shader_buffer_ids.size(), SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);

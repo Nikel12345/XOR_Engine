@@ -286,6 +286,23 @@ namespace {
         return false;
     }
 
+    struct BindingRun { const char* resource; Uint32 count; Uint32 binding_end; };
+
+    bool ResourcesInRow(const std::string& shader, char reg, std::initializer_list<BindingRun> runs)
+    {
+        Uint32 next = 0;
+        for (const BindingRun& run : runs) {
+            const Uint32 first = next;
+            next += run.count;
+            if (run.count == 0 || run.binding_end == next) continue;
+            Log::Warn("Shader '{}': reads {} {}, SDL binds them to {}{}..{}{}, but the highest is {}{} - "
+                "an unread resource sits below it, or the kinds are declared out of order - shader NOT created.",
+                shader, run.count, run.resource, reg, first, reg, next - 1, reg, run.binding_end - 1);
+            return false;
+        }
+        return true;
+    }
+
     // Рефлексия считает только блоки, которые шейдер читает: непрочитанный cbuffer с маркером тоже даёт расхождение.
     bool PushesMatchUniformBlocks(const std::string& shader, size_t pushes, Uint32 blocks)
     {
@@ -490,10 +507,15 @@ bool ShaderManager::ReflectGraphicsShader(const Uint8* spv, size_t spv_size, con
     out.inputs    = stage_vars(metadata->inputs, metadata->num_inputs);
     out.outputs   = stage_vars(metadata->outputs, metadata->num_outputs);
     out.declares_point_size = metadata->declares_point_size;
-    const bool blocks_in_row = UniformBlocksInRow(dbg_name ? dbg_name : "",
-        metadata->resource_info.num_uniform_buffers, metadata->uniform_buffer_binding_end);
+    const std::string shader = dbg_name ? dbg_name : "";
+    const SDL_ShaderCross_GraphicsShaderResourceInfo& resources = metadata->resource_info;
+    const bool blocks_in_row = UniformBlocksInRow(shader, resources.num_uniform_buffers, metadata->uniform_buffer_binding_end);
+    const bool resources_in_row = ResourcesInRow(shader, 't', {
+        { "samplers", resources.num_samplers, metadata->sampler_binding_end },
+        { "storage textures", resources.num_storage_textures, metadata->storage_texture_binding_end },
+        { "storage buffers", resources.num_storage_buffers, metadata->storage_buffer_binding_end } });
     SDL_free(metadata);
-    return blocks_in_row;
+    return blocks_in_row && resources_in_row;
 }
 
 std::shared_ptr<SDL_GPUShader> ShaderManager::CreateGpuShader(const Uint8* spv, size_t spv_size,
@@ -552,10 +574,24 @@ std::optional<ComputeShaderData> ShaderManager::DescribeComputeShader(const Uint
     cs.num_readwrite_storage_textures = metadata->num_readwrite_storage_textures;
     cs.num_readwrite_storage_buffers = metadata->num_readwrite_storage_buffers;
     cs.num_uniform_buffers = metadata->num_uniform_buffers;
-    const Uint32 uniform_binding_end = metadata->uniform_buffer_binding_end;
+
+    bool fits = UniformBlocksInRow(cs.source_path, cs.num_uniform_buffers, metadata->uniform_buffer_binding_end);
+    if (metadata->num_separate_samplers > 0) {
+        Log::Warn("Shader '{}': reads {} samplers without [[vk::combinedImageSampler]] - their textures cannot be told "
+            "from read-only storage textures - shader NOT created.", cs.source_path, metadata->num_separate_samplers);
+        fits = false;
+    }
+    else {
+        fits &= ResourcesInRow(cs.source_path, 't', {
+            { "samplers", cs.num_samplers, metadata->sampler_binding_end },
+            { "read-only storage textures", cs.num_readonly_storage_textures, metadata->readonly_storage_texture_binding_end },
+            { "read-only storage buffers", cs.num_readonly_storage_buffers, metadata->readonly_storage_buffer_binding_end } });
+        fits &= ResourcesInRow(cs.source_path, 'u', {
+            { "read-write storage textures", cs.num_readwrite_storage_textures, metadata->readwrite_storage_texture_binding_end },
+            { "read-write storage buffers", cs.num_readwrite_storage_buffers, metadata->readwrite_storage_buffer_binding_end } });
+    }
     SDL_free(metadata);
 
-    bool fits = UniformBlocksInRow(cs.source_path, cs.num_uniform_buffers, uniform_binding_end);
     fits &= DeclaresWithinLimit(cs.source_path, "samplers", cs.num_samplers, SdlGpuLimits::SAMPLERS_PER_STAGE);
     fits &= DeclaresWithinLimit(cs.source_path, "read-only storage textures", cs.num_readonly_storage_textures, SdlGpuLimits::STORAGE_TEXTURES_PER_STAGE);
     fits &= DeclaresWithinLimit(cs.source_path, "read-only storage buffers", cs.num_readonly_storage_buffers, SdlGpuLimits::STORAGE_BUFFERS_PER_STAGE);

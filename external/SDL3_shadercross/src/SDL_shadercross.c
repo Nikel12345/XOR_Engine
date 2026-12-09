@@ -1843,6 +1843,18 @@ static Uint32 SDL_ShaderCross_INTERNAL_GetBindingEnd(
     return binding_end;
 }
 
+/* ENGINE-FORK: GetBindingEnd for a resource counted one at a time. */
+static void SDL_ShaderCross_INTERNAL_ExtendBindingEnd(
+    spvc_compiler compiler,
+    spvc_variable_id id,
+    Uint32 *binding_end)
+{
+    Uint32 binding = spvc_compiler_get_decoration(compiler, id, SpvDecorationBinding);
+    if (binding + 1 > *binding_end) {
+        *binding_end = binding + 1;
+    }
+}
+
 // Acquire metadata from SPIRV bytecode.
 // TODO: validate descriptor sets
 SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
@@ -1938,6 +1950,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
         }
         num_texture_samplers = num_separate_samplers;
     }
+    Uint32 sampler_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_texture_samplers); /* ENGINE-FORK */
 
     // Storage textures
     result = spvc_resources_get_resource_list_for_type(
@@ -1950,6 +1963,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
         spvc_context_destroy(context);
         return NULL;
     }
+    Uint32 storage_texture_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_storage_textures); /* ENGINE-FORK */
 
     // If source is HLSL, storage images might be marked as separate images
     result = spvc_resources_get_resource_list_for_type(
@@ -1964,6 +1978,10 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
     }
     // The number of storage textures is the number of separate images minus the number of samplers.
     num_storage_textures += (num_separate_images - num_separate_samplers);
+    /* ENGINE-FORK: the separate images past the samplers' count are the ones counted as storage textures above. */
+    for (size_t i = num_separate_samplers; i < num_separate_images; i += 1) {
+        SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &storage_texture_binding_end);
+    }
 
     // Storage buffers
     result = spvc_resources_get_resource_list_for_type(
@@ -1976,6 +1994,7 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
         spvc_context_destroy(context);
         return NULL;
     }
+    Uint32 storage_buffer_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_storage_buffers); /* ENGINE-FORK */
 
     // Uniform buffers
     result = spvc_resources_get_resource_list_for_type(
@@ -2097,6 +2116,9 @@ SDL_ShaderCross_GraphicsShaderMetadata * SDL_ShaderCross_ReflectGraphicsSPIRV(
     allocMetadata->resource_info.num_uniform_buffers = num_uniform_buffers;
     allocMetadata->uniform_buffer_binding_end = uniform_buffer_binding_end; /* ENGINE-FORK */
     allocMetadata->declares_point_size = declares_point_size; /* ENGINE-FORK */
+    allocMetadata->sampler_binding_end = sampler_binding_end; /* ENGINE-FORK */
+    allocMetadata->storage_texture_binding_end = storage_texture_binding_end; /* ENGINE-FORK */
+    allocMetadata->storage_buffer_binding_end = storage_buffer_binding_end; /* ENGINE-FORK */
     allocMetadata->num_inputs = num_inputs;
     allocMetadata->num_outputs = num_outputs;
 
@@ -2198,6 +2220,27 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
         }
         num_texture_samplers = num_separate_samplers;
     }
+    Uint32 sampler_binding_end = SDL_ShaderCross_INTERNAL_GetBindingEnd(compiler, reflected_resources, num_texture_samplers); /* ENGINE-FORK */
+
+    /* ENGINE-FORK: next to combined samplers the separate ones are not counted above, and their images
+     * are counted as storage textures below. */
+    const spvc_reflected_resource *separate_sampler_resources = NULL;
+    size_t num_read_separate_samplers = 0;
+    result = spvc_resources_get_resource_list_for_type(
+        resources,
+        SPVC_RESOURCE_TYPE_SEPARATE_SAMPLERS,
+        &separate_sampler_resources,
+        &num_read_separate_samplers);
+    if (result < 0) {
+        SPVC_ERROR(spvc_resources_get_resource_list_for_type);
+        spvc_context_destroy(context);
+        return false;
+    }
+
+    Uint32 readonly_storage_texture_binding_end = 0; /* ENGINE-FORK */
+    Uint32 readwrite_storage_texture_binding_end = 0; /* ENGINE-FORK */
+    Uint32 readonly_storage_buffer_binding_end = 0; /* ENGINE-FORK */
+    Uint32 readwrite_storage_buffer_binding_end = 0; /* ENGINE-FORK */
 
     // Storage textures
     result = spvc_resources_get_resource_list_for_type(
@@ -2222,8 +2265,10 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
 
         if (descriptor_set_index == 0) {
             num_readonly_storage_textures += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readonly_storage_texture_binding_end); /* ENGINE-FORK */
         } else if (descriptor_set_index == 1) {
             num_readwrite_storage_textures += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readwrite_storage_texture_binding_end); /* ENGINE-FORK */
         } else {
             SDL_SetError("%s", "Descriptor set index for compute storage texture must be 0 or 1!");
             spvc_context_destroy(context);
@@ -2257,8 +2302,10 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
 
         if (descriptor_set_index == 0) {
             num_readonly_storage_textures += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readonly_storage_texture_binding_end); /* ENGINE-FORK */
         } else if (descriptor_set_index == 1) {
             num_readwrite_storage_textures += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readwrite_storage_texture_binding_end); /* ENGINE-FORK */
         } else {
             SDL_SetError("%s", "Descriptor set index for compute storage texture must be 0 or 1!");
             spvc_context_destroy(context);
@@ -2295,8 +2342,10 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
 
         if (descriptor_set_index == 0) {
             num_readonly_storage_buffers += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readonly_storage_buffer_binding_end); /* ENGINE-FORK */
         } else if (descriptor_set_index == 1) {
             num_readwrite_storage_buffers += 1;
+            SDL_ShaderCross_INTERNAL_ExtendBindingEnd(compiler, reflected_resources[i].id, &readwrite_storage_buffer_binding_end); /* ENGINE-FORK */
         } else {
             SDL_SetError("%s", "Descriptor set index for compute storage buffer must be 0 or 1!");
             spvc_context_destroy(context);
@@ -2335,6 +2384,12 @@ SDL_ShaderCross_ComputePipelineMetadata * SDL_ShaderCross_ReflectComputeSPIRV(
     metadata->num_readwrite_storage_buffers = num_readwrite_storage_buffers;
     metadata->num_uniform_buffers = num_uniform_buffers;
     metadata->uniform_buffer_binding_end = uniform_buffer_binding_end; /* ENGINE-FORK */
+    metadata->sampler_binding_end = sampler_binding_end; /* ENGINE-FORK */
+    metadata->readonly_storage_texture_binding_end = readonly_storage_texture_binding_end; /* ENGINE-FORK */
+    metadata->readonly_storage_buffer_binding_end = readonly_storage_buffer_binding_end; /* ENGINE-FORK */
+    metadata->readwrite_storage_texture_binding_end = readwrite_storage_texture_binding_end; /* ENGINE-FORK */
+    metadata->readwrite_storage_buffer_binding_end = readwrite_storage_buffer_binding_end; /* ENGINE-FORK */
+    metadata->num_separate_samplers = (Uint32)num_read_separate_samplers; /* ENGINE-FORK */
     return metadata;
 }
 
