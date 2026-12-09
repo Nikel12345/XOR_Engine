@@ -456,6 +456,9 @@ std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(co
 void ShaderManager::RegisterPushKind(const std::string& kind, PushFunc fn)
 {
     const PushKindId id = push_kinds.Intern(kind);
+    if (push_kinds.Get(id))
+        Log::Warn("RegisterPushKind: '{}' already has a push function - replaced for every program with marker '//@push {}'",
+            kind, kind);
     push_kinds.Put(id, std::make_unique<PushFunc>(std::move(fn)));
     push_state_structs.erase(id);
 }
