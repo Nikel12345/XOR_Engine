@@ -40,6 +40,10 @@ ShaderProgram* ShaderManager::CreateShaderProgram(
     const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, PassManager* pm, ResourceTag tags)
 {
     const ShaderProgramId id = shader_programs.Intern(name);
+    if (!id) {
+        Log::Warn("CreateShaderProgram: empty name - program NOT created.");
+        return nullptr;
+    }
     if (ShaderProgram* existing = shader_programs.Get(id)) {
         Log::Warn("Shader program '{}' already exists, returning existing program.", name);
         return existing;
@@ -122,6 +126,10 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     const ComputePassName& compute_pass_name,
     BufferManager* bm, TextureManager* tm, PassManager* pm, ResourceTag tags)
 {
+    if (name.empty()) {
+        Log::Warn("CreateComputeShaderProgram: empty name - program NOT created.");
+        return nullptr;
+    }
     if (ComputeShaderProgram* existing = compute_shader_programs.Get(compute_shader_programs.Find(name))) {
         Log::Warn("Compute shader program '{}' already exists, returning existing.", name);
         return existing;

@@ -11,6 +11,10 @@ MaterialManager::MaterialManager()
 Material* MaterialManager::CreateMaterial(std::string name, std::vector<std::pair<TextureSlotRole, std::vector<TextureId>>> textures, std::vector<ShaderProgramId> shaders, ResourceTag tags)
 {
 	const MaterialId id = materials.Intern(name);
+	if (!id) {
+		Log::Warn("CreateMaterial: empty name - material NOT created.");
+		return nullptr;
+	}
 	if (Material* existing = materials.Get(id)) {
 		Log::Warn("Material '{}' already exists.", name);
 		return existing;

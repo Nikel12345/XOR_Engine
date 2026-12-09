@@ -23,6 +23,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
                                   const std::string& name, const char* path, float px, bool sdf)
 {
 	if (!ttf_ready_) { Log::Warn("FontManager::CreateFont: TTF not initialized"); return nullptr; }
+	if (name.empty()) { Log::Warn("FontManager::CreateFont: empty name - font NOT created"); return nullptr; }
 	if (FontData* existing = GetFont(name)) { Log::Warn("FontManager::CreateFont: '{}' already exists", name); return existing; }
 
 	TTF_Font* ttf = TTF_OpenFont(path, px);

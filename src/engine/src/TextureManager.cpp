@@ -63,6 +63,10 @@ TextureManager::TextureManager(SDL_GPUDevice* device): dev(device){
 TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, SDL_GPUTextureCreateInfo tci, SDL_GPUSampler* sampler, ResourceTag tags)
 {
 	const AtlasId id = atlases_data.Intern(name);
+    if (!id) {
+        Log::Warn("CreateTextureAtlas: empty name - atlas NOT created.");
+        return nullptr;
+    }
     if (TextureAtlas* existing = atlases_data.Get(id)) {
         Log::Warn("Texture atlas '{}' already exists, returning existing atlas.", name);
         return existing;
@@ -96,6 +100,10 @@ TextureAtlas* TextureManager::CreateTextureAtlas(const std::string& name, Textur
         return nullptr;
     }
     const AtlasId id = atlases_data.Intern(name);
+    if (!id) {
+        Log::Warn("CreateTextureAtlas: empty name - atlas NOT created.");
+        return nullptr;
+    }
     if (TextureAtlas* existing = atlases_data.Get(id)) {
         Log::Warn("Texture atlas '{}' already exists, returning existing atlas.", name);
         return existing;
@@ -172,6 +180,11 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtl
 	if (layer_span == 0) layer_span = 1;
 
 	const TextureId id = handles_data.Intern(name);
+    if (!id) {
+        Log::Warn("CreateTexture: empty name - texture NOT created.");
+        upload_buffer.Release(pixels);
+        return nullptr;
+    }
     if (TextureHandle* existing = handles_data.Get(id)) {
         Log::Warn("Texture '{}' already exists, returning existing texture.", name);
         upload_buffer.Release(pixels);

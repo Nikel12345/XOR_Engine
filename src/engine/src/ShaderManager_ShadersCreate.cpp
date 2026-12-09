@@ -341,6 +341,10 @@ ComputeShaderData* ShaderManager::CreateComputeShader(const std::string& name, c
 VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
     const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags)
 {
+    if (name.empty()) {
+        Log::Warn("CreateVertexShader: empty name - shader NOT created.");
+        return nullptr;
+    }
     if (!source) return nullptr;
     if (!pool) {
         Log::Warn("Vertex shader '{}': no geometry pool - shader NOT created.", name);
@@ -417,6 +421,10 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
 
 FragmentShaderData* ShaderManager::RegisterFragmentShader(const std::string& name, std::optional<ShaderSource> source, PassManager* pm, ResourceTag tags)
 {
+    if (name.empty()) {
+        Log::Warn("CreateFragmentShader: empty name - shader NOT created.");
+        return nullptr;
+    }
     if (!source) return nullptr;
     std::optional<FragmentShaderData> fs = DescribeFragmentShader(source->spv.get(), source->spv_size, source->path.c_str());
     if (!fs) return nullptr;
@@ -446,6 +454,10 @@ FragmentShaderData* ShaderManager::RegisterFragmentShader(const std::string& nam
 
 ComputeShaderData* ShaderManager::RegisterComputeShader(const std::string& name, std::optional<ShaderSource> source, ResourceTag tags)
 {
+    if (name.empty()) {
+        Log::Warn("CreateComputeShader: empty name - shader NOT created.");
+        return nullptr;
+    }
     if (!source) return nullptr;
     std::optional<ComputeShaderData> cs = DescribeComputeShader(source->spv.get(), source->spv_size, source->path.c_str());
     if (!cs) return nullptr;
