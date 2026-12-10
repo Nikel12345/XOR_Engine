@@ -4,20 +4,12 @@
 // ПОЛЬЗОВАТЕЛЬСКАЯ часть ТЕКСТУРЕЛЕСС main-материала. Ни одной текстуры: цвет — фактор,
 // нормаль — геометрическая (интерполированная из VS). Контракт/слоты — из пролога.
 #include "main_pass/untextured/material_api.hlsl"
-
-// Раскладка совпадает с OpaqueMaterialParams (C++): baseColor — это сам цвет (не тинт).
-cbuffer MaterialBlock : MATERIAL_BLOCK_REGISTER {
-    float4 baseColor;
-    float3 emissive;          // дублирует OpaqueMaterialParams (C++)
-    float  emissiveStrength;
-    float  metallic;
-    float  roughness;
-};
+#include "main_pass/opaque_material_block.hlsli"
 
 SurfaceData getSurface(PSInput input, bool isFrontFace)
 {
     SurfaceData s;
-    s.baseColor = baseColor.rgb;
+    s.baseColor = baseColor.rgb;   // сам цвет, а не тинт: альбедо-карты нет
     float3 n    = normalize(input.v_worldNormal);   // нормаль-мапы нет → геометрическая
     s.normal    = isFrontFace ? n : -n;
     s.alpha     = baseColor.a * input.v_alpha;

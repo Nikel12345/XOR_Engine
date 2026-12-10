@@ -2,16 +2,7 @@
 #define SURFACE_HLSL
 
 #include "main_pass/material_api.hlsl"
-
-cbuffer MaterialBlock : MATERIAL_BLOCK_REGISTER {
-    float4 baseColorFactor;   // rgb-тинт × albedo
-    float3 emissive;          // дублирует OpaqueMaterialParams (C++)
-    float  emissiveStrength;
-    float  metallic;
-    float  roughness;
-    float  heightScale;       // глубина POM (0 = выключен); альфа normal-карты = ВЫСОТА (depth = 1-A)
-    float  pomBias;           // префильтр POM к крупным деталям (нужны мипы у normal-атласа)
-};
+#include "main_pass/opaque_material_block.hlsli"
 
 SurfaceData getSurface(PSInput input, bool isFrontFace)
 {
@@ -28,7 +19,7 @@ SurfaceData getSurface(PSInput input, bool isFrontFace)
     // доливает непрозрачную альфу источникам без альфа-канала) и тест проходят все.
     // Цена — аппаратный early-Z у программ с этим фрагментником выключается.
     clip(alb.a - 0.5);
-    s.baseColor = alb.rgb * baseColorFactor.rgb;
+    s.baseColor = alb.rgb * baseColor.rgb;
     s.normal    = SampleNormalWorld(input, uv, isFrontFace);
     s.alpha     = alb.a * input.v_alpha;
 

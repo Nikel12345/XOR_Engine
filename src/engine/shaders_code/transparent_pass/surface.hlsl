@@ -2,13 +2,9 @@
 #define TRANSPARENT_SURFACE_HLSL
 
 // ПОЛЬЗОВАТЕЛЬСКАЯ часть прозрачного материала. Движковый контракт — из пролога; здесь
-// только свои факторы + логика поверхности.
+// только блок параметров + логика поверхности.
 #include "transparent_pass/material_api.hlsl"
-
-// Свои факторы. Дублирует TransparentMaterialParams (C++). Слот — из макроса пролога.
-cbuffer MaterialBlock : MATERIAL_BLOCK_REGISTER {
-    float u_alpha;   // множитель прозрачности
-};
+#include "transparent_pass/transparent_material_block.hlsli"
 
 SurfaceData getSurface(PSInput input, bool isFrontFace)
 {
@@ -16,7 +12,7 @@ SurfaceData getSurface(PSInput input, bool isFrontFace)
     float4 alb  = SampleAlbedo(input.v_uv);
     s.baseColor = alb.rgb;
     s.normal    = SampleNormalWorld(input, isFrontFace);
-    s.alpha     = alb.a * u_alpha * input.v_alpha;   // текстура × per-material × per-instance
+    s.alpha     = alb.a * alpha * input.v_alpha;   // текстура × per-material × per-instance
     return s;
 }
 
