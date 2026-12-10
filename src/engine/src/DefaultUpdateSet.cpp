@@ -186,7 +186,7 @@ void DefaultUpdateSet::SetDefaultTexStateUpdater(EngineContext& ctx, TextureStat
         [om, tsm]() -> uint32_t { SceneData* scene = om->GetActiveScene(); return scene ? tsm->CalculateStateSize(om, scene) : 0u; });
 }
 
-void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm, FontManager* fm, const std::string& fontName)
+void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm, FontManager* fm)
 {
     static bool inited = false;
     if (inited) { Log::Warn("DefaultUpdateSet::SetUITextUpdaters: already initialized"); return; }
@@ -210,11 +210,9 @@ void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm
         [uidm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { uidm->StoreText(bm, &task); },
         [uidm]() -> uint32_t { return uidm->CalcTextSize(); });
 
-    // Шрифт создаёт приложение позже: ячейка заводится здесь по имени, и CreateFont ляжет в неё.
-    const FontId font = fm->InternFont(fontName);
     bm->CreateUpdateInstruction(UI_FONT_UVL_BUFFER,
-        [fm, font](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { fm->StoreGlyphUVL(fm->GetFont(font), bm, &task); },
-        [fm, font]() -> uint32_t { return fm->GlyphUvlBytes(fm->GetFont(font)); });
+        [fm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { fm->StoreGlyphUVL(bm, &task); },
+        [fm]() -> uint32_t { return fm->GlyphUvlBytes(); });
 }
 
 void DefaultUpdateSet::SetUIClipUpdaters(EngineContext& ctx, UI_ClipDataModule* ucdm)

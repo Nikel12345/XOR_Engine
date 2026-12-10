@@ -35,6 +35,8 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	fd.px   = px;
 	fd.sdf  = sdf;
 	fd.line_height = TTF_GetFontHeight(ttf);
+	for (int32_t i = 0; i < fonts_.Count(); ++i)
+		if (const FontData* created = fonts_.At(i).object.get()) fd.first_code += safe_u32(created->glyphs.size());
 
 	// Единый текстовый атлас (создан заранее в конструкторе TM) — свой НЕ заводим. Глифы всех
 	// шрифтов пакуются в него, packer даёт уникальные координаты.
@@ -46,7 +48,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	}
 
 	// Растеризация диапазона кодпоинтов в глиф-атлас через штатный путь текстур: каждый глиф —
-	// CreateTexture, UVL ему даст коммит заливки (в кадре). Порядок = glyph_index.
+	// CreateTexture, UVL ему даст коммит заливки (в кадре).
 	const SDL_Color WHITE{ 255, 255, 255, 255 };
 	// Шрифт не назначает этой кодовой точке глиф, и SDL_ttf отдаёт за неё .notdef.
 	constexpr uint32_t kNoGlyphCodepoint = 0xFFFF;
@@ -79,7 +81,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 		}
 		if (s) SDL_DestroySurface(s);   // пробел/пустой глиф: без пикселей, остаётся advance
 
-		fd.cp_to_index[cp] = static_cast<uint32_t>(fd.glyphs.size());
+		fd.cp_to_index[cp] = fd.first_code + safe_u32(fd.glyphs.size());
 		fd.glyphs.push_back(g);
 	};
 	auto rasterize_range = [&](uint32_t lo, uint32_t hi) {
@@ -145,24 +147,37 @@ std::vector<uint32_t> FontManager::ShapeString(const FontData* font, const std::
 	return codes;
 }
 
-uint32_t FontManager::GlyphUvlBytes(const FontData* font) const
+uint32_t FontManager::GlyphUvlBytes() const
 {
-	return font ? safe_u32(font->glyphs.size() * sizeof(GlyphUVL)) : 0u;
+	size_t glyph_count = 0;
+	for (int32_t i = 0; i < fonts_.Count(); ++i)
+		if (const FontData* font = fonts_.At(i).object.get()) glyph_count += font->glyphs.size();
+	return safe_u32(glyph_count * sizeof(GlyphUVL));
 }
 
-void FontManager::StoreGlyphUVL(FontData* font, BufferManager* bm, UploadTask* task)
+void FontManager::StoreGlyphUVL(BufferManager* bm, UploadTask* task)
 {
-	if (!font || font->glyphs.empty()) return;
+	// Запись глифа ложится по его коду, а заливка пишет подряд, поэтому шрифты идут по first_code, а не
+	// по ячейкам: ячейку, заведённую InternFont заранее, шрифт займёт позже соседей.
+	uint32_t written = 0;
+	for (int32_t next = 0; next < fonts_.Count(); ++next) {
+		const FontData* font = nullptr;
+		for (int32_t i = 0; i < fonts_.Count() && !font; ++i)
+			if (const FontData* candidate = fonts_.At(i).object.get(); candidate && candidate->first_code == written)
+				font = candidate;
+		if (!font) return;
 
-	// UVL прямо из хэндлов (валидно после коммита заливки). advance НОРМИРУЕМ на line_height (биты
-	// float) — FS суммирует их и получает пропорции ШРИФТА (ширина строки в единицах её высоты),
-	// чтобы un-squish'ить текст под форму ректа без пикселей.
-	// Пустой глиф (пробел): UVL нулевой, но advance есть → корректный пробел.
-	const float inv_lh = font->line_height > 0 ? 1.0f / static_cast<float>(font->line_height) : 0.0f;
-	for (const GlyphInfo& g : font->glyphs) {
-		const TextureData td = g.handle ? g.handle->texture_data : TextureData{};
-		GlyphUVL entry{ td.uv_offset_x, td.uv_offset_y, td.uv_scale_x, td.uv_scale_y, td.layer,
-		                std::bit_cast<uint32_t>(static_cast<float>(g.advance) * inv_lh) };
-		bm->UploadToTransferBuffer(task, sizeof(GlyphUVL), &entry);
+		// UVL прямо из хэндлов (валидно после коммита заливки). advance НОРМИРУЕМ на line_height (биты
+		// float) — FS суммирует их и получает пропорции ШРИФТА (ширина строки в единицах её высоты),
+		// чтобы un-squish'ить текст под форму ректа без пикселей.
+		// Пустой глиф (пробел): UVL нулевой, но advance есть → корректный пробел.
+		const float inv_lh = font->line_height > 0 ? 1.0f / static_cast<float>(font->line_height) : 0.0f;
+		for (const GlyphInfo& g : font->glyphs) {
+			const TextureData td = g.handle ? g.handle->texture_data : TextureData{};
+			GlyphUVL entry{ td.uv_offset_x, td.uv_offset_y, td.uv_scale_x, td.uv_scale_y, td.layer,
+			                std::bit_cast<uint32_t>(static_cast<float>(g.advance) * inv_lh) };
+			bm->UploadToTransferBuffer(task, sizeof(GlyphUVL), &entry);
+		}
+		written += safe_u32(font->glyphs.size());
 	}
 }

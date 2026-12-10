@@ -6,7 +6,8 @@ std::vector<UITextShape::Glyph> ShapeUIText(const FontData* font, const FontMana
 {
     std::vector<UITextShape::Glyph> glyphs;
     for (uint32_t code : font_manager->ShapeString(font, utf8)) {
-        const GlyphInfo* glyph = code < font->glyphs.size() ? &font->glyphs[code] : nullptr;
+        const uint32_t index = code - font->first_code;
+        const GlyphInfo* glyph = index < font->glyphs.size() ? &font->glyphs[index] : nullptr;
         glyphs.push_back({ code, glyph ? safe_sint32_f(glyph->advance) : 0.0f, glyph && glyph->codepoint == ' ' });
     }
     return glyphs;

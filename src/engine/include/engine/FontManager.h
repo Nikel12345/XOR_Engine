@@ -41,7 +41,6 @@ static_assert(sizeof(GlyphUVL) == 16, "GlyphUVL using in shader as uint4");
 // его дефайном UI_LINE_BREAK_CODE и обязан проверять до чтения GlyphUVL[code] — индекс за буфером.
 inline constexpr uint32_t UI_LINE_BREAK_CODE = 0xFFFFFFFEu;
 
-// Растеризованный шрифт: глиф-атлас + метрики + карта codepoint→glyph_index + GlyphUVL.
 // Топ-левел (не вложен в FontManager) — чтобы EngineContext возвращал FontData* форвардом,
 // как TextureHandle*/Material* (заголовок фасада не тянет FontManager.h).
 struct FontData {
@@ -51,9 +50,10 @@ struct FontData {
 	int           line_height = 0;
 	TextureAtlas* atlas = nullptr;        // владелец — TextureManager
 
-	std::vector<GlyphInfo>                  glyphs;        // индекс = glyph_index
-	std::unordered_map<uint32_t, uint32_t>  cp_to_index;  // codepoint → glyph_index
+	std::vector<GlyphInfo>                  glyphs;
+	std::unordered_map<uint32_t, uint32_t>  cp_to_index;
 	uint32_t                                missing_glyph = 0;
+	uint32_t                                first_code = 0;
 };
 
 struct FontCell { std::string name; std::unique_ptr<FontData> object; };
@@ -78,20 +78,12 @@ public:
 	FontId    FontIdOf(const std::string& name) const { return fonts_.Find(name); }
 	FontId    InternFont(const std::string& name)     { return fonts_.Intern(name); }
 
-	// glyph_index по кодпоинту (0xFFFFFFFF — нет глифа в шрифте).
 	uint32_t GlyphIndex(const FontData* font, uint32_t codepoint) const;
 
-	// UTF-8 строка → коды глифов (glyph_index) для UITextComponent.glyphs. '\n' → UI_LINE_BREAK_CODE,
-	// кодпоинт вне атласа → FontData::missing_glyph. Продвинутый shaping (кернинг/лигатуры)
-	// — позже; сейчас codepoint→index.
 	std::vector<uint32_t> ShapeString(const FontData* font, const std::string& utf8) const;
 
-	// Размер GlyphUVL-буфера в байтах (для size-фазы UpdateInstruction при проводке).
-	uint32_t GlyphUvlBytes(const FontData* font) const;
-	// Залить GlyphUVL (code=glyph_index → handle->texture_data) в общий UI_FONT_UVL_BUFFER.
-	// UVL читается ПРЯМО из хэндлов (единый источник) — ВАЛИДНО только ПОСЛЕ коммита заливки. Отдельной
-	// CPU-копии нет. Заводится при проводке (UpdateInstruction на UI_FONT_UVL_BUFFER).
-	void StoreGlyphUVL(FontData* font, BufferManager* bm, UploadTask* task);
+	uint32_t GlyphUvlBytes() const;
+	void StoreGlyphUVL(BufferManager* bm, UploadTask* task);
 
 private:
 	FontRegistry fonts_;

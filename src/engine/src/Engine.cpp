@@ -372,7 +372,7 @@ void Engine::InitDefaultBufferUpdaters()
 	SetDefaultTexStateChannel(*engine_context, tex_state_data_module);
 	SetDefaultTexStateUpdater(*engine_context, tex_state_data_module);
 
-	SetUITextUpdaters(*engine_context, ui_data_module, font_manager, "default");
+	SetUITextUpdaters(*engine_context, ui_data_module, font_manager);
 	SetUIClipUpdaters(*engine_context, ui_clip_data_module);
 }
 
