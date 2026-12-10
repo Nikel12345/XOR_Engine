@@ -352,8 +352,9 @@ void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtl
 {
     const Uint32 old_layers = atlas->tci.layer_count_or_depth;
     SDL_GPUTexture* old_texture = atlas->texture_binding.texture;
+    const bool grows = old_layers < required_layers;
     const bool lacks_usage = old_texture && (atlas->tci.usage & ~atlas->body_usage);
-    if (old_layers >= required_layers && !lacks_usage) return;
+    if (!grows && !lacks_usage) return;
 
     if (!old_texture) {
         atlas->tci.layer_count_or_depth = required_layers;
@@ -378,7 +379,7 @@ void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtl
     atlas->body_usage = grown.usage;
     SDL_SetGPUTextureName(dev, new_texture, AtlasNameOf(atlas).c_str());
 
-    if (atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
+    if (!grows || atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
         // У 3D-атласа layer_count_or_depth — глубина: слой копии один, глубина — в размере копии.
         const bool volume = atlas->tci.type == SDL_GPU_TEXTURETYPE_3D;
         for (Uint32 layer = 0; layer < (volume ? 1 : old_layers); ++layer)

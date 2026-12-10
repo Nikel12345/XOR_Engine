@@ -176,8 +176,11 @@ TransferBufferData* BufferManager::_BuildUploadTasks(SDL_GPUCopyPass* cp, std::v
         tb_size += task.size;
     }
 
-    for (auto& [buffer_data, req_size] : buffers_req_size)
-        EnsureBufferCapacity(cp, buffer_data, req_size, li);
+    for (int32_t i = 0; i < buffers_data.Count(); ++i)
+        if (BufferData* buffer_data = buffers_data.At(i).object.get()) {
+            const auto required = buffers_req_size.find(buffer_data);
+            EnsureBufferCapacity(cp, buffer_data, required == buffers_req_size.end() ? 0 : required->second, li);
+        }
 
     TransferBufferData* tbd = trm->AcquireUploadTB(tb_size);
     for (auto& task : target_vector)

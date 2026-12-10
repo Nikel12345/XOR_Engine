@@ -25,4 +25,5 @@ struct BufferData {
     Uint32 used_buffer_size[BUFFERING_LEVEL]{};
 
     SDL_GPUBufferUsageFlags usage = 0;
+    SDL_GPUBufferUsageFlags body_usage[BUFFERING_LEVEL]{};
 };

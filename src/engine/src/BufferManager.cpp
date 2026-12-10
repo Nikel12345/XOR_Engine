@@ -45,6 +45,7 @@ void BufferManager::BakePending()
             data->buffers[i] = CreateBuffer(data->buffer_size[i], data->usage);
             if (!data->buffers[i])
                 Log::Error("BufferManager::BakePending: buffer '{}' [{}] failed.", data->debug_name, i);
+            data->body_usage[i] = data->usage;
         }
     }
 
