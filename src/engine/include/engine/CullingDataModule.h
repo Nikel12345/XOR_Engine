@@ -9,6 +9,7 @@
 class BufferManager;
 class PassManager;
 class ModelManager;
+struct BufferData;
 struct UploadTask;
 struct PassBatches;
 
@@ -45,6 +46,9 @@ class CullingDataModule {
 public:
     CullingDataModule();
 
+    void MarkCulled(RenderPassId pass);
+    void SetRowBuffers(const BufferData* pib, const BufferData* out_pib);
+
     // Sim-поток, фаза размеров: дерево и регионы слота уже устоялись. Идемпотентно в пределах кадра.
     void Stamp(PassManager* pm, ModelManager* mm, const std::vector<PassBatches>& passes, uint64_t revision, uint8_t slot);
 
@@ -74,4 +78,9 @@ private:
     uint32_t total_out[BUFFERING_LEVEL] = {};
     uint32_t total_counters[BUFFERING_LEVEL] = {};
     uint64_t uploaded[static_cast<size_t>(Table::Count)][BUFFERING_LEVEL];
+
+    std::vector<RenderPassId> culled_passes;
+    std::vector<RenderPassId> reported_passes;
+    const BufferData* pib_buffer = nullptr;
+    const BufferData* out_pib_buffer = nullptr;
 };

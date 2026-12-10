@@ -569,7 +569,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
     if (!lod_atlas) Log::Error("AddPassCulling: pass '{}': LOD target atlas '{}' not found", pass_name, lod_target);
 
     const std::string scatter_program = "csp_cull_scatter_" + pass_name;
-    ctx->CreateComputeShaderProgram(scatter_program, "culling_scatter_cs",
+    const ComputeShaderProgram* scatter = ctx->CreateComputeShaderProgram(scatter_program, "culling_scatter_cs",
         { DEFAULT_OUT_PIB_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         { DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_CULL_RECORD_TO_GROUP_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER,
           DEFAULT_CULL_MODEL_BUFFER, DEFAULT_TRANSFORM_BUFFER, camera_buffer, lod_camera_buffer },
@@ -596,7 +596,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
         });
 
     const std::string fixup_program = "csp_cull_fixup_" + pass_name;
-    ctx->CreateComputeShaderProgram(fixup_program, "culling_fixup_cs",
+    const ComputeShaderProgram* fixup = ctx->CreateComputeShaderProgram(fixup_program, "culling_fixup_cs",
         { DEFAULT_INDIRECT_BUFFER },
         { DEFAULT_CULL_COMMAND_TO_GROUP_LEVEL_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
@@ -611,4 +611,5 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             binder.Dispatch(pass_layout.blocks * pass_layout.commands);
         });
+    if (scatter && fixup) culling_module->MarkCulled(ctx->GetPassManager()->RenderPassIdOf(pass_name));
 }

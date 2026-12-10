@@ -129,6 +129,7 @@ void DefaultUpdateSet::SetDefaultCullingUpdaters(EngineContext& ctx, CullingData
     auto* bb = ctx.GetBatchBuilder();
     auto* mm = ctx.GetModelManager();
 
+    cdm->SetRowBuffers(bm->GetBufferData(DEFAULT_POSITION_INDEX_BUFFER), bm->GetBufferData(DEFAULT_OUT_PIB_BUFFER));
     auto stamp = [pm, mm, bb, cdm](uint8_t slot) { cdm->Stamp(pm, mm, bb->GetPassBatches(), bb->BatchesRevision(), slot); };
 
     bm->CreateUpdateInstruction(DEFAULT_OUT_PIB_BUFFER, nullptr,

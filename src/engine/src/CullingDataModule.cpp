@@ -12,6 +12,17 @@ CullingDataModule::CullingDataModule()
         for (uint64_t& r : per_slot) r = ~0ull;
 }
 
+void CullingDataModule::MarkCulled(RenderPassId pass)
+{
+    if (std::ranges::find(culled_passes, pass) == culled_passes.end()) culled_passes.push_back(pass);
+}
+
+void CullingDataModule::SetRowBuffers(const BufferData* pib, const BufferData* out_pib)
+{
+    pib_buffer = pib;
+    out_pib_buffer = out_pib;
+}
+
 void CullingDataModule::Stamp(PassManager* pm, ModelManager* mm, const std::vector<PassBatches>& passes,
                               uint64_t revision, uint8_t slot)
 {
@@ -19,6 +30,30 @@ void CullingDataModule::Stamp(PassManager* pm, ModelManager* mm, const std::vect
         PROF_SCOPE(Sim, "     culling_rebuild");
         Rebuild(passes, revision);
         FillModels(mm);
+
+        const RenderPassRegistry& render_passes = pm->GetRenderPasses();
+        for (int32_t i = 0; i < render_passes.Count(); ++i) {
+            const RenderPassStep* step = render_passes.At(i).object.get();
+            const RenderPassId pass{ i };
+            if (!step || step->ordinal >= passes.size()) continue;
+            if (std::ranges::find(reported_passes, pass) != reported_passes.end()) continue;
+            const bool culled = std::ranges::find(culled_passes, pass) != culled_passes.end();
+            const BufferData* foreign_rows = culled ? pib_buffer : out_pib_buffer;
+            if (!foreign_rows) continue;
+            bool reads_foreign_rows = false;
+            for (const auto& [_, shader_batch] : passes[step->ordinal].shader_batches)
+                for (const auto& [_, resource_batch] : shader_batch.resource_batches)
+                    if (std::ranges::find(resource_batch.vertexStorageBuffers, foreign_rows) != resource_batch.vertexStorageBuffers.end())
+                        reads_foreign_rows = true;
+            if (!reads_foreign_rows) continue;
+            reported_passes.push_back(pass);
+            if (culled)
+                Log::Warn("CullingDataModule: pass '{}' is culled, but its programs read PIB: the commands address out_pib, rows come from wrong places or past the end of PIB",
+                          render_passes.At(i).name);
+            else
+                Log::Warn("CullingDataModule: pass '{}' is not culled, but its programs read out_pib: the commands address PIB, rows come from other passes or past the end of out_pib",
+                          render_passes.At(i).name);
+        }
     }
 
     const PassRegions& regions = pm->AskRegions(slot);
