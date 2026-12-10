@@ -21,5 +21,10 @@ namespace ui {
     bool DrawComponentFields(const EditTarget& target, const ComponentSpec& spec,
                              Archetype& arch, size_t row);
 
+    bool WriteFields(const EditTarget& target, const ComponentSpec& spec, Archetype& arch, size_t row,
+                     size_t first, const double* values, size_t count);
+
+    const ComponentSpec* GizmoTarget(const Archetype& arch, size_t& first);
+
     bool DrawParamsFields(const ParamsSpec& spec, std::vector<uint8_t>& blob);
 }

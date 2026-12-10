@@ -220,7 +220,7 @@ void RegisterBuiltinComponentSpecs()
     reg.Register({ .name = "Transform", .sig_type = typeid(Positions),
         .add_default = AddDefaultSoA<Positions, PositionProxy16>,
         .fields = {
-            FieldSpec::Num("scale_x", F32, SOA_NUM(Positions, scale_x)).Group(FieldGroup::Mat4),
+            FieldSpec::Num("scale_x", F32, SOA_NUM(Positions, scale_x)).Group(FieldGroup::WorldMat4),
             FieldSpec::Num("rot_xy", F32, SOA_NUM(Positions, rot_xy)), FieldSpec::Num("rot_xz", F32, SOA_NUM(Positions, rot_xz)),
             FieldSpec::Num("last_row_x", F32, SOA_NUM(Positions, last_row_x)),
             FieldSpec::Num("rot_yx", F32, SOA_NUM(Positions, rot_yx)), FieldSpec::Num("scale_y", F32, SOA_NUM(Positions, scale_y)),
@@ -240,7 +240,7 @@ void RegisterBuiltinComponentSpecs()
     reg.Register({ .name = "LocalMatrix", .sig_type = typeid(LocalMatrices),
         .add_default = AddDefaultSoA<LocalMatrices, LocalMatrixProxy16>,
         .fields = {
-            FieldSpec::Num("m0",  F32, SOA_NUM(LocalMatrices, m0)).Group(FieldGroup::Mat4), FieldSpec::Num("m1",  F32, SOA_NUM(LocalMatrices, m1)),
+            FieldSpec::Num("m0",  F32, SOA_NUM(LocalMatrices, m0)).Group(FieldGroup::LocalMat4), FieldSpec::Num("m1",  F32, SOA_NUM(LocalMatrices, m1)),
             FieldSpec::Num("m2",  F32, SOA_NUM(LocalMatrices, m2)),  FieldSpec::Num("m3",  F32, SOA_NUM(LocalMatrices, m3)),
             FieldSpec::Num("m4",  F32, SOA_NUM(LocalMatrices, m4)),  FieldSpec::Num("m5",  F32, SOA_NUM(LocalMatrices, m5)),
             FieldSpec::Num("m6",  F32, SOA_NUM(LocalMatrices, m6)),  FieldSpec::Num("m7",  F32, SOA_NUM(LocalMatrices, m7)),

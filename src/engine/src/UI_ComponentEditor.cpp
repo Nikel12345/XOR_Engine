@@ -23,6 +23,45 @@ bool ReadOnly(const FieldSpec& f) { return f.ui_readonly || (!f.set_num && !f.se
 
 }
 
+// Команда ВМЕСТО записи в колонку, а не вместе с ней: иначе UI-поток всё равно писал бы
+// живой ECS, ради чего команда и заводилась, а хендлер записал бы второй раз.
+// id тут РАНТАЙМНЫЙ (из схемы), поэтому пара с нагрузкой мимо cmd::Push: любое поле с .Cmd()
+// обязано принимать FieldEditCmd.
+// true — хоть одно поле записано на месте, и after_edit за вызывающим.
+bool ui::WriteFields(const EditTarget& target, const ComponentSpec& spec, Archetype& arch, size_t row,
+                     size_t first, const double* values, size_t count)
+{
+    bool in_place = false;
+    for (size_t k = 0; k < count; ++k) {
+        const FieldSpec& f = spec.fields[first + k];
+        if (target.live() && f.cmd != CommandId::None)
+            target.ctx->GetInputManager()->PushCommand(f.cmd,
+                new FieldEditCmd{ target.entity, spec.name, f.key, values[k], {} });
+        else { f.set_num(arch, row, values[k]); in_place = true; }
+    }
+    return in_place;
+}
+
+const ComponentSpec* ui::GizmoTarget(const Archetype& arch, size_t& first)
+{
+    const ComponentSpec* fallback = nullptr;
+    size_t fallback_first = 0;
+    for (const ComponentSpec& s : ComponentSpecRegistry::Get().All()) {
+        if (!arch.components.count(s.sig_type)) continue;
+        const auto& fs = s.fields;
+        size_t group = fs.size();
+        for (size_t i = 0; i < fs.size(); i += FieldGroupSize(fs[i].group)) {
+            const bool gizmo = fs[i].group == FieldGroup::WorldMat4 || fs[i].group == FieldGroup::LocalMat4;
+            if (gizmo && i + FieldGroupSize(fs[i].group) <= fs.size() && !ReadOnly(fs[i])) { group = i; break; }
+        }
+        if (group == fs.size()) continue;
+        if (s.name == g_gizmo_component) { first = group; return &s; }
+        if (!fallback) { fallback = &s; fallback_first = group; }
+    }
+    first = fallback_first;
+    return fallback;
+}
+
 bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec,
                              Archetype& arch, size_t row)
 {
@@ -30,23 +69,16 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
     ImGui::PushID(spec.name.c_str());
     bool edited = false;   // прямая запись в колонку → после цикла дёргаем after_edit
     bool sent   = false;   // ушло командой: колонку НЕ трогали, after_edit сделает хендлер
+    bool gizmo_offered = false;
     const auto& fs = spec.fields;
 
-    // Команда ВМЕСТО записи в колонку, а не вместе с ней: иначе UI-поток всё равно писал бы
-    // живой ECS, ради чего команда и заводилась, а хендлер записал бы второй раз.
-    // id тут РАНТАЙМНЫЙ (из схемы), поэтому пара с нагрузкой мимо cmd::Push: любое поле с .Cmd()
-    // обязано принимать FieldEditCmd.
-    const bool routed = target.live();
-    auto put_num = [&](const FieldSpec& f, double v) {
-        if (routed && f.cmd != CommandId::None) {
-            target.ctx->GetInputManager()->PushCommand(f.cmd,
-                new FieldEditCmd{ target.entity, spec.name, f.key, v, {} });
-            sent = true;
-        }
-        else { f.set_num(arch, row, v); edited = true; }
+    auto put_nums = [&](size_t first, const double* values, size_t count) {
+        if (WriteFields(target, spec, arch, row, first, values, count)) edited = true;
+        else sent = true;
     };
+    auto put_num = [&](size_t index, double value) { put_nums(index, &value, 1); };
     auto put_str = [&](const FieldSpec& f, std::string v) {
-        if (routed && f.cmd != CommandId::None) {
+        if (target.live() && f.cmd != CommandId::None) {
             target.ctx->GetInputManager()->PushCommand(f.cmd,
                 new FieldEditCmd{ target.entity, spec.name, f.key, 0.0, std::move(v) });
             sent = true;
@@ -67,6 +99,15 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             case FieldGroup::Color3:
                 changed = ImGui::ColorEdit3(GroupLabel(f), v);
                 break;
+            case FieldGroup::WorldMat4:
+            case FieldGroup::LocalMat4:
+                if (target.live() && !ReadOnly(f) && !gizmo_offered) {
+                    gizmo_offered = true;
+                    size_t gizmo_first = 0;
+                    if (ImGui::RadioButton("gizmo", GizmoTarget(arch, gizmo_first) == &spec))
+                        g_gizmo_component = spec.name;
+                }
+                [[fallthrough]];
             case FieldGroup::Mat4: {
                 for (int r = 0; r < 4; ++r) {
                     char label[64];
@@ -84,7 +125,11 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             }
             ImGui::EndDisabled();
 
-            if (changed) for (size_t k = 0; k < gsize; ++k) put_num(fs[i + k], v[k]);
+            if (changed) {
+                double values[16];
+                for (size_t k = 0; k < gsize; ++k) values[k] = v[k];
+                put_nums(i, values, gsize);
+            }
             i += gsize;
             continue;
         }
@@ -97,7 +142,7 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             if (ro) { ImGui::LabelText(f.key, "%.3f", v); break; }
             if (ImGui::DragFloat(f.key, &v, f.speed, f.lo, f.hi, "%.3f",
                                  f.lo < f.hi ? ImGuiSliderFlags_AlwaysClamp : 0)) {
-                put_num(f, v);
+                put_num(i, v);
             }
             break;
         }
@@ -106,7 +151,7 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             if (ro) { ImGui::LabelText(f.key, "%.1f deg", v * 57.2957795f); break; }
             const bool ranged = f.lo < f.hi;
             if (ImGui::SliderAngle(f.key, &v, ranged ? f.lo : -360.0f, ranged ? f.hi : 360.0f)) {
-                put_num(f, v);
+                put_num(i, v);
             }
             break;
         }
@@ -116,14 +161,14 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             if (ImGui::DragInt(f.key, &v, f.speed < 1.0f ? 1.0f : f.speed, (int)f.lo, (int)f.hi, "%d",
                                f.lo < f.hi ? ImGuiSliderFlags_AlwaysClamp : 0)) {
                 if (v < 0) v = 0;
-                put_num(f, v);
+                put_num(i, v);
             }
             break;
         }
         case FieldKind::Bool: {
             bool v = f.get_num(arch, row) != 0.0;
             if (ro) { ImGui::LabelText(f.key, "%s", v ? "true" : "false"); break; }
-            if (ImGui::Checkbox(f.key, &v)) put_num(f, v ? 1.0 : 0.0);
+            if (ImGui::Checkbox(f.key, &v)) put_num(i, v ? 1.0 : 0.0);
             break;
         }
         case FieldKind::AssetModel: {

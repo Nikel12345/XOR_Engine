@@ -15,15 +15,17 @@
 enum class FieldKind : uint8_t { F32, U32, Bool, Str, AssetModel, Angle };
 
 // Сколько ПОДРЯД идущих полей рисуются одним виджетом; ставится на первое поле группы.
-enum class FieldGroup : uint8_t { None, Vec3, Color3, Mat4 };
+enum class FieldGroup : uint8_t { None, Vec3, Color3, Mat4, WorldMat4, LocalMat4 };
 
 constexpr size_t FieldGroupSize(FieldGroup g)
 {
     switch (g) {
     case FieldGroup::Vec3:
-    case FieldGroup::Color3: return 3;
-    case FieldGroup::Mat4:   return 16;
-    default:                 return 1;
+    case FieldGroup::Color3:    return 3;
+    case FieldGroup::Mat4:
+    case FieldGroup::WorldMat4:
+    case FieldGroup::LocalMat4: return 16;
+    default:                    return 1;
     }
 }
 

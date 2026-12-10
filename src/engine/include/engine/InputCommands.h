@@ -191,12 +191,6 @@ struct CreateEntityCmd {
 };
 template<> struct CommandPayload<CommandId::CreateEntity> { using type = CreateEntityCmd; };
 
-struct SetTransformCmd {
-    uint32_t entity;
-    float    matrix[16];   // мировой трансформ в column-major раскладке glm (то, что даёт ImGuizmo)
-};
-template<> struct CommandPayload<CommandId::SetTransform> { using type = SetTransformCmd; };
-
 struct UINodeNudgeCmd {
     UINodeIndex node;
     float       ddx, ddy, ddz;   // XY в пикселях раскладки (не NDC), Z — bias слоя

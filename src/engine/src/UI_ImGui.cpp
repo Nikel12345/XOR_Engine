@@ -8,8 +8,9 @@
 #include <filesystem>
 
 namespace ui {
-    Selection g_sel;
-    bool      g_show_internal = false;
+    Selection   g_sel;
+    bool        g_show_internal = false;
+    std::string g_gizmo_component;
 }
 
 void UI_ImGui::Init(SDL_Window* win, SDL_GPUDevice* dev)

@@ -39,26 +39,6 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 			ctx->ChangeMaterial(c.entity, c.material, c.mat_index, c.lod);
 		});
 
-
-	cmd::Register<CommandId::SetTransform>(im,
-		[](EngineContext* ctx, const SetTransformCmd& c)
-		{
-			ObjectManager* om = ctx->GetObjectManager();
-			SceneData* scene = om->GetActiveScene();
-			// Сущность могла быть удалена между push и исполнением — Has это отсекает.
-			if (scene && om->Has<Positions>(scene, c.entity))
-			{
-				SoAElement<Positions> el = om->GetComponent<Positions>(scene, c.entity);
-				Positions& P = el.container();
-				const size_t i = el.i();
-				const float* m = c.matrix;   // ImGuizmo даёт column-major: m[col*4 + row]
-				P.scale_x[i] = m[0];  P.rot_xy[i]  = m[1];  P.rot_xz[i]  = m[2];  P.last_row_x[i] = m[3];
-				P.rot_yx[i]  = m[4];  P.scale_y[i] = m[5];  P.rot_yz[i]  = m[6];  P.last_row_y[i] = m[7];
-				P.rot_zx[i]  = m[8];  P.rot_zy[i]  = m[9];  P.scale_z[i] = m[10]; P.last_row_z[i] = m[11];
-				P.x[i]       = m[12]; P.y[i]       = m[13]; P.z[i]       = m[14]; P.last_row_w[i] = m[15];
-			}
-		});
-
 	// Энтити здесь не трогаем: их пересоздаст ближайший Emit по dirty, который взводит NudgeNode.
 	cmd::Register<CommandId::NudgeUINode>(im,
 		[](EngineContext* ctx, const UINodeNudgeCmd& c)

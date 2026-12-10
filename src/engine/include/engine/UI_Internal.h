@@ -20,8 +20,9 @@ struct Selection {
     UINodeIndex ui_node;
 };
 
-extern Selection g_sel;
-extern bool      g_show_internal;
+extern Selection   g_sel;
+extern bool        g_show_internal;
+extern std::string g_gizmo_component;
 
 constexpr float kPanelBgAlpha = 0.0f;
 

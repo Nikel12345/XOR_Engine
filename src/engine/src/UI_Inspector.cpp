@@ -1380,8 +1380,13 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
     ObjectManager* om = ctx->GetObjectManager();
     SceneData* scene = om->GetActiveScene();
 
-    if ((g_sel.kind == SelKind::Entity && scene && om->Has<Positions>(scene, g_sel.entity))
-        || g_sel.kind == SelKind::UINode) {
+    bool entity_gizmo = false;
+    if (g_sel.kind == SelKind::Entity && scene) {
+        auto arch_it = scene->entity_to_archetype.find(g_sel.entity);
+        size_t gizmo_first = 0;
+        entity_gizmo = arch_it != scene->entity_to_archetype.end() && GizmoTarget(*arch_it->second, gizmo_first);
+    }
+    if (entity_gizmo || g_sel.kind == SelKind::UINode) {
         ImGui::TextUnformatted("Gizmo:");
 
         const ImGuiStyle& st = ImGui::GetStyle();
@@ -1571,37 +1576,57 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
     }
 
     if (g_sel.kind != SelKind::Entity) return;
-    Entity selected = g_sel.entity;
+    const Entity selected = g_sel.entity;
 
     ObjectManager* om = ctx->GetObjectManager();
     SceneData* scene = om->GetActiveScene();
     if (!scene) return;
-
-    if (!om->Has<Positions>(scene, selected)) return;
 
     Camera* cam = ctx->GetCameraManager()->GetActiveCamera();
     if (!cam) return;
     glm::mat4 view = cam->GetView();
     glm::mat4 proj = cam->GetProj();
 
-    SoAElement<Positions> el = om->GetComponent<Positions>(scene, selected);
-    Positions& P = el.container();
-    const size_t i = el.i();
+    // Строка и архетип — до записи матрицы, а удаление и рост сцены на sim их сдвигают
+    // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
+    auto arch_it = scene->entity_to_archetype.find(selected);
+    auto idx_it  = scene->entity_to_index.find(selected);
+    if (arch_it == scene->entity_to_archetype.end() || idx_it == scene->entity_to_index.end()) return;
+    Archetype& arch = *arch_it->second;
+    const size_t row = idx_it->second;
 
-    glm::mat4 model = ReadPositionsMatrix(P, i);
+    size_t first = 0;
+    const ComponentSpec* spec = GizmoTarget(arch, first);
+    if (!spec) return;
+
+    glm::mat4 frame(1.0f);
+    if (spec->fields[first].group == FieldGroup::LocalMat4 && om->Has<ParentComponent>(scene, selected)) {
+        const Entity parent = om->GetComponent<ParentComponent>(scene, selected).parent;
+        if (parent != selected && om->Has<Positions>(scene, parent)) {
+            SoAElement<Positions> parent_el = om->GetComponent<Positions>(scene, parent);
+            frame = ReadPositionsMatrix(parent_el.container(), parent_el.i());
+        }
+    }
+    if (glm::determinant(frame) == 0.0f) return;
+
+    glm::mat4 matrix;
+    float* matrix_values = glm::value_ptr(matrix);
+    for (size_t k = 0; k < 16; ++k) matrix_values[k] = safe_d_f(spec->fields[first + k].get_num(arch, row));
+    glm::mat4 model = frame * matrix;
 
     ImGuiIO& io = ImGui::GetIO();
     ImGuizmo::SetOrthographic(false);
     ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
     ImGuizmo::SetRect(0.0f, 0.0f, io.DisplaySize.x, io.DisplaySize.y);
 
-    if (ImGuizmo::Manipulate(glm::value_ptr(view),
-                             glm::value_ptr(proj),
-                             g_gizmo_op, g_gizmo_mode,
-                             glm::value_ptr(model)))
-    {
-        SetTransformCmd payload{ selected };
-        std::memcpy(payload.matrix, glm::value_ptr(model), sizeof(payload.matrix));
-        cmd::Push<CommandId::SetTransform>(ctx->GetInputManager(), payload);
-    }
+    if (!ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
+                              g_gizmo_op, g_gizmo_mode, glm::value_ptr(model)))
+        return;
+
+    const glm::mat4 edited = glm::inverse(frame) * model;
+    const float* edited_values = glm::value_ptr(edited);
+    double values[16];
+    for (size_t k = 0; k < 16; ++k) values[k] = edited_values[k];
+    if (WriteFields(EditTarget{ ctx, selected }, *spec, arch, row, first, values, 16) && spec->after_edit)
+        spec->after_edit(arch, row);
 }
