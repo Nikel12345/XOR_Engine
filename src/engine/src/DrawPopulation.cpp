@@ -47,15 +47,6 @@ RecipeId RecipeRegistry::Intern(ModelId model, const std::vector<MaterialSlot>& 
     return id;
 }
 
-bool DrawPopulation::TakeChanged(const ObjectManager* om)
-{
-    const bool marked = dirty.exchange(false);
-    const uint64_t entity_revision = om->EntityRevision();
-    const bool entities_changed = entity_revision != seen_entity_revision;
-    seen_entity_revision = entity_revision;
-    return marked || entities_changed;
-}
-
 static void CountVisibleRecipes(Renderable& rend, RecipeRegistry& recipes, std::vector<uint32_t>& recipe_counts)
 {
     for (size_t i = 0; i < rend.size(); ++i) {

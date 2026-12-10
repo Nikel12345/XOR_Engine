@@ -20,20 +20,14 @@
 
 uint32_t TransformDataModule::CalculateTransformSize(ObjectManager* om, SceneData* scene)
 {
-    const uint64_t rev = om->EntityRevision();
-    if (rev == size_revision_) {
-        return total_size;
-    }
-    size_revision_ = rev;
-    total_size = 0;
-
+    size_t total_size = 0;
     om->ForEachArchetype<Positions, Renderable>(scene,
         [&](ComponentArray<Positions, void>* posArr, ComponentArray<Renderable, void>*)
     {
-        total_size += safe_u32(posArr->size()) * sizeof(PositionProxy16);
+        total_size += posArr->size() * sizeof(PositionProxy16);
     });
 
-    return total_size;
+    return safe_u32(total_size);
 }
 
 static void GatherPositionStreams(const Positions& P, const float* src[16])

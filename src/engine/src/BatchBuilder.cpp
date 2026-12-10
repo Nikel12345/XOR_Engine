@@ -382,7 +382,7 @@ void BatchBuilder::UpdateRenderBatches(PipeManager* pm, PassManager* pass_manage
     if (!population) return;
 
     const bool resources_changed = dirty_batches.exchange(false);
-    const bool population_changed = population->TakeChanged(om);
+    const bool population_changed = population->TakeChanged();
     if (!resources_changed && !population_changed) return;
 
     bool live_recipes_changed = false;

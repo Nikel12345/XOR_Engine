@@ -45,7 +45,7 @@ struct GroupRange {
 class DrawPopulation {
 public:
     void MarkDirty() { dirty = true; }
-    bool TakeChanged(const ObjectManager* om);
+    bool TakeChanged() { return dirty.exchange(false); }
 
     bool Sweep(ObjectManager* om, SceneData* scene);
     void Scatter(ObjectManager* om, SceneData* scene, const InstanceGroupTable& groups);
@@ -65,5 +65,4 @@ private:
     std::vector<uint32_t> pib_rows;
 
     std::atomic<bool> dirty{ true };
-    uint64_t seen_entity_revision = ~0ull;
 };

@@ -75,6 +75,7 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 			if (!om->GetScene(c.scene)) return;
 			const auto created = om->LoadScene(c.scene, c.sheaf);
 			if (!created) Log::Warn("CreateEntity: {}", created.error());
+			ctx->GetDrawPopulation()->MarkDirty();
 		});
 }
 
@@ -252,7 +253,6 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 					for (size_t i = 0; i < arr->data.size(); ++i)
 						if (draws(arr->data.model[i])) ctx->FitRenderableParts(arr->data, i);
 				});
-				om->BumpEntityRevision();
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
 		});

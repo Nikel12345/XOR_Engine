@@ -411,7 +411,6 @@ void EngineContext::SetModelLods(const ModelName& name, std::vector<ModelLod> lo
 		for (size_t i = 0; i < arr->data.size(); ++i)
 			if (arr->data.model[i] == id) FitRenderableParts(arr->data, i);
 	});
-	object_manager->BumpEntityRevision();
 	batch_builder->SetDirtyBatches(true);
 }
 
@@ -427,7 +426,9 @@ void EngineContext::DeleteEntity(const SceneName& scene_name, Entity e)
 		for (Entity c : kids) DeleteEntity(scene_name, c);
 	}
 
+	const bool drawn = object_manager->Has<Renderable>(target_scene, e);
 	object_manager->DeleteEntity(target_scene, e);
+	if (drawn && target_scene == object_manager->GetActiveScene()) draw_population->MarkDirty();
 }
 
 void EngineContext::HideEntity(const SceneName& scene_name, Entity e, bool visible)

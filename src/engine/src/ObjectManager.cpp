@@ -100,7 +100,6 @@ void ObjectManager::SetActiveScene(const SceneName& scene_name)
     }
     // Гасим ВСЕ и зажигаем одну: инвариант «активная ровно одна» держится тут, а не у вызывающих.
     for (auto& [name, scene] : scenes_data) scene->is_active = (name == scene_name);
-    // Состав сущностей под обходами сменился целиком — гейтящиеся ревизией буферы перезальются.
     ++entity_revision;
 }
 

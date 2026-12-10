@@ -126,7 +126,11 @@ public:
 
 	template<typename... Components>
 	Entity CreateEntity(const std::string& scene_name, Components&&... comps) {
-		return object_manager->CreateEntity(scene_name, std::forward<Components>(comps)...);
+		const Entity e = object_manager->CreateEntity(scene_name, std::forward<Components>(comps)...);
+		if constexpr ((std::is_same_v<std::decay_t<Components>, RenderableProxy> || ...))
+			if (e != kNoEntity && object_manager->GetScene(scene_name, true) == object_manager->GetActiveScene())
+				draw_population->MarkDirty();
+		return e;
 	}
 	void DeleteEntity(const SceneName& scene_name, Entity e);
 	// Строка трансформа остаётся на месте, индексы соседей не сдвигаются.
