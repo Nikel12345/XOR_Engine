@@ -1481,26 +1481,35 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         ImGui::EndDisabled();
         ImGui::Separator();
         static constexpr int kLine[16] = { 0, 1, 2, 12,  4, 5, 6, 13,  8, 9, 10, 14,  3, 7, 11, 15 };
-        const float* local = glm::value_ptr(node->local);
+        // Своя копия, пока строки держат, — по той же причине, что у стиля (InspectUINodeStyle).
+        static UINodeIndex edited_local_node;
+        static glm::mat4   edited_local;
+        glm::mat4 local = edited_local_node == n ? edited_local : node->local;
+        float* local_values = glm::value_ptr(local);
         float lines[16];
-        for (int k = 0; k < 16; ++k) lines[k] = local[kLine[k]];
-        bool changed = false;
+        for (int k = 0; k < 16; ++k) lines[k] = local_values[kLine[k]];
+        bool changed = false, active = false;
         ImGui::PushID("ui_local");
         static const char* kLabel[4] = { "x y z w", "a b c d", "e f g h", "i j k l" };
-        for (int r = 0; r < 4; ++r)
+        for (int r = 0; r < 4; ++r) {
             changed |= ImGui::DragFloat4(kLabel[r], lines + r * 4, 0.01f, 0.0f, 0.0f, "%.3f");
+            active  |= ImGui::IsItemActive();
+        }
         ImGui::PopID();
         if (ImGui::SmallButton("Identity")) {
-            const glm::mat4 id(1.0f);
-            UINodeTransformCmd payload{ n };
-            std::memcpy(payload.matrix, glm::value_ptr(id), sizeof(payload.matrix));
-            cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
+            local   = glm::mat4(1.0f);
+            changed = true;
         }
         else if (changed) {
+            for (int k = 0; k < 16; ++k) local_values[kLine[k]] = lines[k];
+        }
+        if (changed) {
             UINodeTransformCmd payload{ n };
-            for (int k = 0; k < 16; ++k) payload.matrix[kLine[k]] = lines[k];
+            std::memcpy(payload.matrix, local_values, sizeof(payload.matrix));
             cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
         }
+        edited_local_node = (active || changed) ? n : UINodeIndex{};
+        edited_local      = local;
         ImGui::Separator();
         auto nudge_z = [&](float ddz) {
             cmd::Push<CommandId::NudgeUINode>(ctx->GetInputManager(), n, 0.0f, 0.0f, ddz);
@@ -1529,14 +1538,21 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
     // узле, а камера стоит там, откуда fov UI-прохода накрывает высоту окна. Единицы — пиксели
     // раскладки, Y вверх. Сдвиг уходит в offset узла, поворот и масштаб — в его local.
     if (g_sel.kind == SelKind::UINode) {
+        // Копия на время драга — docs/editor.md, «Гизмо правит матрицу компонента».
+        static UINodeIndex dragged_node;
+        static glm::mat4   dragged_local;
+        static glm::vec2   drag_center;
+        static glm::vec2   drag_shift;
+
         UI_Manager* ui_manager = ctx->GetUIManager();
         if (!ui_manager) return;
         const UINodeIndex n = g_sel.ui_node;
         const UINode* node = ui_manager->GetNode(n);
         if (!node || !node->shown) return;
-        const float cx = node->ndc_center_x, cy = node->ndc_center_y, z = node->ndc_z;
-        float local[16];
-        std::memcpy(local, glm::value_ptr(node->local), sizeof(local));
+        const bool dragging = dragged_node == n;
+        const glm::mat4 local  = dragging ? dragged_local : node->local;
+        const glm::vec2 center = dragging ? drag_center : glm::vec2(node->ndc_center_x, node->ndc_center_y);
+        const glm::vec2 shift  = dragging ? drag_shift : glm::vec2(0.0f);
 
         DefaultRenderPassNamespace::UICameraPassState ui_camera;
         const RenderPassStep* ui_pass = ctx->GetPassManager()->GetRenderPassStep(DefaultRenderPassNamespace::UI_PASS);
@@ -1548,30 +1564,38 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
         const float camera_distance = 0.5f * H / std::tan(0.5f * ui_camera.fov);
         const glm::mat4 view = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -camera_distance));
         const glm::mat4 proj = glm::perspective(ui_camera.fov, W / H, 1.0f, 4.0f * camera_distance);
-        glm::mat4 model = glm::make_mat4(local);
-        model[3] = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+        glm::mat4 model = local;
+        model[3] = glm::vec4(shift, 0.0f, 1.0f);
 
-        const float center_x = (cx * 0.5f + 0.5f) * W;
-        const float center_y = (0.5f - cy * 0.5f) * H;
+        const float center_x = (center.x * 0.5f + 0.5f) * W;
+        const float center_y = (0.5f - center.y * 0.5f) * H;
         ImGuizmo::SetOrthographic(false);
         ImGuizmo::SetDrawlist(ImGui::GetBackgroundDrawList());
         ImGuizmo::SetRect(center_x - 0.5f * W, center_y - 0.5f * H, W, H);
 
-        float delta[16];
-        if (!ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
-                                  UINodeGizmoOp(g_gizmo_op), g_gizmo_mode, glm::value_ptr(model), delta))
-            return;
-
-        if (g_gizmo_op == ImGuizmo::TRANSLATE) {
-            const float dtx = delta[12], dty = delta[13];
-            if (dtx != 0.0f || dty != 0.0f)
-                cmd::Push<CommandId::NudgeUINode>(ctx->GetInputManager(), n, dtx, -dty, 0.0f);   // offset растёт вниз
-            return;
+        ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj),
+                             UINodeGizmoOp(g_gizmo_op), g_gizmo_mode, glm::value_ptr(model));
+        glm::mat4 edited = model;
+        edited[3] = local[3];
+        const glm::vec2 moved = glm::vec2(model[3]) - shift;
+        // Поворот и масштаб ImGuizmo продолжает «держать», если кнопку отпустили над другим окном.
+        if (ImGuizmo::IsUsing() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            dragged_node  = n;
+            dragged_local = edited;
+            drag_center   = center;
+            drag_shift    = glm::vec2(model[3]);
         }
-        model[3] = glm::make_vec4(local + 12);
-        UINodeTransformCmd payload{ n };
-        std::memcpy(payload.matrix, glm::value_ptr(model), sizeof(payload.matrix));
-        cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
+        else dragged_node = UINodeIndex{};
+
+        // Результат Manipulate гаснет на приращении, равном прошлому, а матрицу ImGuizmo всё равно
+        // сдвигает, поэтому команда идёт по фактической разнице.
+        if (moved.x != 0.0f || moved.y != 0.0f)
+            cmd::Push<CommandId::NudgeUINode>(ctx->GetInputManager(), n, moved.x, -moved.y, 0.0f);   // offset растёт вниз
+        if (edited != local) {
+            UINodeTransformCmd payload{ n };
+            std::memcpy(payload.matrix, glm::value_ptr(edited), sizeof(payload.matrix));
+            cmd::Push<CommandId::SetUINodeTransform>(ctx->GetInputManager(), payload);
+        }
         return;
     }
 
