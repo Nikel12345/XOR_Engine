@@ -126,15 +126,6 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
     TextureAtlas* atlas = handle->atlas;
     if (!atlas) return;
 
-    if (atlas->texture_binding.texture && !(atlas->tci.usage & SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-            "USAGE VIOLATION: dummy texture '%s' lives in atlas '%s', whose GPU texture was ALREADY "
-            "CREATED without SDL_GPU_TEXTUREUSAGE_SAMPLER. It IS bound as a fragment sampler "
-            "(fallback for missing material slots) - the bind will abort. "
-            "Declare SAMPLER at atlas creation.",
-            name.c_str(), tm->AtlasNameOf(atlas).c_str());
-    }
-
     // Своего материала у dummy нет, поэтому SAMPLER его атласу объявляем здесь.
     atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
 }

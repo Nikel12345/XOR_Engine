@@ -229,9 +229,8 @@ Material* EngineContext::CreateMaterial(std::string name, std::initializer_list<
 				Log::Warn("Material '{}': missing texture for required slot {}", name, static_cast<int>(required_role));
 		}
 	}
-	const std::string material_name = name;   // name уходит по move — копию держим для диагностики
 	Material* m = material_manager->CreateMaterial(std::move(name), std::move(texture_ids), std::move(shader_ids), tags);
-	material_manager->CollectSamplerUsage(m, texture_manager, material_name);
+	material_manager->CollectSamplerUsage(m, texture_manager);
 	if (m) batch_builder->SetDirtyBatches(true);
 	return m;
 }
@@ -254,7 +253,7 @@ void EngineContext::SetMaterialTexture(const MaterialName& material, TextureSlot
 {
 	const Material* m = material_manager->GetMaterial(material);
 	if (!m || !material_manager->SetTexture(material_manager->MaterialIdOf(material), role, variant, texture_manager->InternTexture(texture))) return;
-	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	material_manager->CollectSamplerUsage(m, texture_manager);
 	batch_builder->SetDirtyBatches(true);
 }
 
@@ -262,7 +261,7 @@ void EngineContext::AddMaterialTextureVariant(const MaterialName& material, Text
 {
 	const Material* m = material_manager->GetMaterial(material);
 	if (!m || !material_manager->AddTextureVariant(material_manager->MaterialIdOf(material), role)) return;
-	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	material_manager->CollectSamplerUsage(m, texture_manager);
 	batch_builder->SetDirtyBatches(true);
 }
 
@@ -282,7 +281,7 @@ void EngineContext::AddMaterialShader(const MaterialName& material, const Shader
 		for (TextureSlotRole role : sp->required_slots)
 			role_textures.emplace_back(role, texture_manager->InternTexture(DefaultTextureForRole(role)));
 	if (!material_manager->AddShader(material_manager->MaterialIdOf(material), shader_manager->InternShaderProgram(shader), role_textures)) return;
-	material_manager->CollectSamplerUsage(m, texture_manager, material);
+	material_manager->CollectSamplerUsage(m, texture_manager);
 	batch_builder->SetDirtyBatches(true);
 }
 

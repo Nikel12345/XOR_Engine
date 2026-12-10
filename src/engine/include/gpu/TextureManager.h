@@ -1,5 +1,6 @@
 #pragma once
 #include <SDL3/SDL.h>
+#include <atomic>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -99,6 +100,7 @@ public:
 
 	void GenerateMipmaps(SDL_GPUCommandBuffer* cb);
 
+	void GrowAtlases(SDL_GPUCopyPass* copy_pass);
 	TransferBufferData* ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass, TransferManager* trm);
 
 	void RequestAtlasUploads(const TextureAtlas* atlas);
@@ -130,11 +132,7 @@ public:
 
 	void RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCreateInfo tci);
 
-	bool IsDirty() const {
-		return std::ranges::any_of(texture_upload_tasks,
-				[](const UploadTaskTexture& task) { return task.stage != UploadStage::Waiting; })
-			|| !mip_tasks.empty() || preview.HasPendingBlits();
-	}
+	bool IsDirty() const;
 
 	void BlitPendingPreviews(SDL_GPUCommandBuffer* cb) { preview.Blit(cb); }
 	SDL_GPUTexture* GetPreviewAtlasTexture() const { return preview.Texture(); }
@@ -197,6 +195,7 @@ private:
 
 	std::deque<PendingTextureDestroy> texture_trash;
 	std::deque<PendingTextureDestroy> grown_texture_trash;
+	std::atomic_flag body_swap_busy;
 
 
 	std::vector<TextureAtlas*> pending_atlas_bakes;

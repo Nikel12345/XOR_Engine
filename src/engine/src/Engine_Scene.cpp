@@ -684,7 +684,7 @@ static void LoadMaterials(const std::string& dir, MaterialManager* mtm, TextureM
 
 	const size_t n = mtm->LoadSceneMaterials(entries, tm, sm);
 	for (const SceneMaterialEntry& e : entries)
-		mtm->CollectSamplerUsage(mtm->GetMaterial(e.name), tm, e.name);
+		mtm->CollectSamplerUsage(mtm->GetMaterial(e.name), tm);
 	Log::Info("LoadScene: {}/{} materials from manifest", n, entries.size());
 }
 

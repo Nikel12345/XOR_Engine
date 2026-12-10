@@ -126,6 +126,12 @@ void TextureManager::BakePending()
 {
     if (pending_atlas_bakes.empty()) return;
 
+    const bool gets_body = std::ranges::any_of(pending_atlas_bakes, [](const TextureAtlas* atlas) {
+        return atlas && (atlas->tci.usage | (atlas->shares_with ? atlas->shares_with->tci.usage : 0)) != 0;
+    });
+    if (!gets_body) return;
+    while (body_swap_busy.test_and_set(std::memory_order_acquire)) std::this_thread::yield();
+
     for (TextureAtlas* atlas : pending_atlas_bakes)
         if (atlas && atlas->shares_with)
             atlas->shares_with->tci.usage |= atlas->tci.usage;
@@ -137,8 +143,10 @@ void TextureManager::BakePending()
         atlas->texture_binding.texture = CreateGPU_Texture(atlas->tci);
         if (!atlas->texture_binding.texture)
             Log::Warn("TextureManager::BakePending: atlas creation failed: {}", SDL_GetError());
-        else
-            SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str()); 
+        else {
+            atlas->body_usage = atlas->tci.usage;
+            SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str());
+        }
     }
     for (TextureAtlas* atlas : pending_atlas_bakes) {
         if (!atlas || !atlas->shares_with || atlas->texture_binding.texture) continue;
@@ -146,6 +154,7 @@ void TextureManager::BakePending()
         if (!atlas->texture_binding.texture)
             Log::Warn("TextureManager::BakePending: shared atlas has no source texture.");
     }
+    body_swap_busy.clear(std::memory_order_release);
 
     std::erase_if(pending_atlas_bakes, [](TextureAtlas* atlas) { return !atlas || atlas->texture_binding.texture; });
 }
@@ -265,14 +274,18 @@ void TextureManager::TrashGrownTextures(uint64_t fences_done)
 
 void TextureManager::CreateResizeInstruction(const std::string& key, TextureResizeFunc fn)
 {
-    resize_instructions_[key] = std::move(fn); 
+    while (body_swap_busy.test_and_set(std::memory_order_acquire)) std::this_thread::yield();
+    resize_instructions_[key] = std::move(fn);
+    body_swap_busy.clear(std::memory_order_release);
 }
 
 void TextureManager::ExecuteResizeInstructions(uint32_t w, uint32_t h)
 {
     if (w == 0 || h == 0) return;
+    if (body_swap_busy.test_and_set(std::memory_order_acquire)) return;
     for (auto& [name, fn] : resize_instructions_)
         if (fn) fn(*this, w, h);
+    body_swap_busy.clear(std::memory_order_release);
 }
 
 void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCreateInfo tci)
@@ -300,7 +313,18 @@ void TextureManager::RecreateAtlasTexture(TextureAtlas* atlas, SDL_GPUTextureCre
     SDL_GPUTexture* old_tex = atlas->texture_binding.texture;
     atlas->texture_binding.texture = CreateGPU_Texture(tci);
     SDL_SetGPUTextureName(dev, atlas->texture_binding.texture, AtlasNameOf(atlas).c_str());
-    atlas->tci = tci;
+    // Поштучно и без usage: sim доливает флаги в tci.usage без body_swap_busy, и присваивание всей
+    // структуры стёрло бы бит, объявленный, пока создавалась текстура. Тогда body_usage его не покажет
+    // недостающим, и бинд упадёт ассертом SDL.
+    atlas->tci.type = tci.type;
+    atlas->tci.format = tci.format;
+    atlas->tci.width = tci.width;
+    atlas->tci.height = tci.height;
+    atlas->tci.layer_count_or_depth = tci.layer_count_or_depth;
+    atlas->tci.num_levels = tci.num_levels;
+    atlas->tci.sample_count = tci.sample_count;
+    atlas->tci.props = tci.props;
+    atlas->body_usage = tci.usage;
     _GiveTextureToSharers(atlas);
     QueueDeleteTexture(old_tex);
 }
@@ -309,44 +333,61 @@ void TextureManager::_GiveTextureToSharers(const TextureAtlas* source)
 {
     for (int32_t i = 0; i < atlases_data.Count(); ++i) {
         TextureAtlas* sharer = atlases_data.At(i).object.get();
-        if (sharer && sharer->shares_with == source) {
-            sharer->texture_binding.texture = source->texture_binding.texture;
-            sharer->tci = source->tci;
-        }
+        if (!sharer || sharer->shares_with != source) continue;
+        sharer->texture_binding.texture = source->texture_binding.texture;
+        // Без usage — по той же причине, что в RecreateAtlasTexture: свои флаги разделяющего ещё не
+        // перенесены владельцу.
+        sharer->tci.type = source->tci.type;
+        sharer->tci.format = source->tci.format;
+        sharer->tci.width = source->tci.width;
+        sharer->tci.height = source->tci.height;
+        sharer->tci.layer_count_or_depth = source->tci.layer_count_or_depth;
+        sharer->tci.num_levels = source->tci.num_levels;
+        sharer->tci.sample_count = source->tci.sample_count;
+        sharer->tci.props = source->tci.props;
     }
 }
 
 void TextureManager::_EnsureAtlasCapacity(SDL_GPUCopyPass* copy_pass, TextureAtlas* atlas, Uint32 required_layers)
 {
     const Uint32 old_layers = atlas->tci.layer_count_or_depth;
-    if (old_layers >= required_layers) return;
-
     SDL_GPUTexture* old_texture = atlas->texture_binding.texture;
+    const bool lacks_usage = old_texture && (atlas->tci.usage & ~atlas->body_usage);
+    if (old_layers >= required_layers && !lacks_usage) return;
+
     if (!old_texture) {
         atlas->tci.layer_count_or_depth = required_layers;
         _GiveTextureToSharers(atlas);
         return;
     }
 
-    Log::Info("TM: Growing atlas '{}' from {} to {} layers", AtlasNameOf(atlas), old_layers, required_layers);
-
     SDL_GPUTextureCreateInfo grown = atlas->tci;
-    grown.layer_count_or_depth = required_layers;
+    grown.layer_count_or_depth = SDL_max(old_layers, required_layers);
+    Log::Info("TM: Recreating atlas '{}': layers {} -> {}, usage 0x{:x} -> 0x{:x}", AtlasNameOf(atlas),
+        old_layers, grown.layer_count_or_depth, atlas->body_usage, grown.usage);
+
     SDL_GPUTexture* new_texture = CreateGPU_Texture(grown);
     if (!new_texture) {
-        Log::Warn("TM: atlas '{}' failed to grow to {} layers: {}", AtlasNameOf(atlas), required_layers, SDL_GetError());
+        if (lacks_usage)
+            Log::Error("TM: atlas '{}' can't get usage 0x{:x} (has 0x{:x}): {}", AtlasNameOf(atlas),
+                grown.usage, atlas->body_usage, SDL_GetError());
+        Log::Warn("TM: atlas '{}' failed to grow to {} layers: {}", AtlasNameOf(atlas), grown.layer_count_or_depth, SDL_GetError());
         return;
     }
     atlas->tci = grown;
+    atlas->body_usage = grown.usage;
     SDL_SetGPUTextureName(dev, new_texture, AtlasNameOf(atlas).c_str());
 
     if (atlas->resize_behaviour == AtlasResizeBehaviour::RESIZE_AND_COPY) {
-        for (Uint32 layer = 0; layer < old_layers; ++layer)
+        // У 3D-атласа layer_count_or_depth — глубина: слой копии один, глубина — в размере копии.
+        const bool volume = atlas->tci.type == SDL_GPU_TEXTURETYPE_3D;
+        for (Uint32 layer = 0; layer < (volume ? 1 : old_layers); ++layer)
             for (Uint32 mip = 0; mip < atlas->tci.num_levels; ++mip) {
                 SDL_GPUTextureLocation src{ old_texture, mip, layer, 0, 0, 0 };
                 SDL_GPUTextureLocation dst{ new_texture, mip, layer, 0, 0, 0 };
                 SDL_CopyGPUTextureToTexture(copy_pass, &src, &dst,
-                    SDL_max(atlas->tci.width >> mip, 1u), SDL_max(atlas->tci.height >> mip, 1u), 1, false);
+                    SDL_max(atlas->tci.width >> mip, 1u), SDL_max(atlas->tci.height >> mip, 1u),
+                    volume ? SDL_max(old_layers >> mip, 1u) : 1, false);
             }
     }
 
@@ -582,15 +623,48 @@ void TextureManager::_BuildUploadTasks() {
     }
 }
 
+bool TextureManager::IsDirty() const
+{
+    if (std::ranges::any_of(texture_upload_tasks,
+            [](const UploadTaskTexture& task) { return task.stage != UploadStage::Waiting; })
+        || !mip_tasks.empty() || preview.HasPendingBlits())
+        return true;
+    for (int32_t i = 0; i < atlases_data.Count(); ++i) {
+        const TextureAtlas* atlas = atlases_data.At(i).object.get();
+        const TextureAtlas* owner = atlas && atlas->shares_with ? atlas->shares_with : atlas;
+        if (owner && owner->texture_binding.texture && (atlas->tci.usage & ~owner->body_usage)) return true;
+    }
+    return false;
+}
+
+void TextureManager::GrowAtlases(SDL_GPUCopyPass* copy_pass)
+{
+    std::unordered_map<TextureAtlas*, Uint32> grows;
+    for (const UploadTaskTexture& task : texture_upload_tasks) {
+        if (task.stage != UploadStage::Placed) continue;
+        const Uint32 layers = safe_u32(atlas_packers[task.atlas]->layers.size());
+        if (layers > task.atlas->tci.layer_count_or_depth) grows[task.atlas] = layers;
+    }
+    for (int32_t i = 0; i < atlases_data.Count(); ++i) {
+        TextureAtlas* atlas = atlases_data.At(i).object.get();
+        TextureAtlas* owner = atlas && atlas->shares_with ? atlas->shares_with : atlas;
+        if (owner && owner->texture_binding.texture && (atlas->tci.usage & ~owner->body_usage))
+            grows.try_emplace(owner, owner->tci.layer_count_or_depth);
+    }
+    if (grows.empty()) return;
+
+    while (body_swap_busy.test_and_set(std::memory_order_acquire)) std::this_thread::yield();
+    for (int32_t i = 0; i < atlases_data.Count(); ++i)
+        if (const TextureAtlas* atlas = atlases_data.At(i).object.get(); atlas && atlas->shares_with)
+            atlas->shares_with->tci.usage |= atlas->tci.usage;
+    for (const auto& [atlas, layers] : grows)
+        _EnsureAtlasCapacity(copy_pass, atlas, layers);
+    body_swap_busy.clear(std::memory_order_release);
+}
+
 TransferBufferData* TextureManager::ExecuteUploadTasks(SDL_GPUCopyPass* copy_pass, TransferManager* trm) {
     if (texture_upload_tasks.empty())
         return nullptr;
-
-    std::unordered_set<TextureAtlas*> placed_atlases;
-    for (const auto& task : texture_upload_tasks)
-        if (task.stage == UploadStage::Placed) placed_atlases.insert(task.atlas);
-    for (TextureAtlas* atlas : placed_atlases)
-        _EnsureAtlasCapacity(copy_pass, atlas, safe_u32(atlas_packers[atlas]->layers.size()));
 
     auto uploadable = [](const UploadTaskTexture& task) {
         return task.stage == UploadStage::Placed

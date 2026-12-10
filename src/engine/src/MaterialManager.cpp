@@ -75,30 +75,13 @@ size_t MaterialManager::LoadSceneMaterials(const std::vector<SceneMaterialEntry>
 	return n;
 }
 
-void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm, const std::string& material_name)
+void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm)
 {
 	if (!m || !tm) return;
 	for (const auto& [role, tex_ids] : m->textures)
 	for (TextureId tex_id : tex_ids) {
 		const TextureHandle* h = tm->GetTextureHandle(tex_id);
-		if (!h) continue;
-		TextureAtlas* atlas = h->atlas;
-		if (!atlas) continue;
-
-		// Забейканный атлас без SAMPLER уже не исправить, и бинд убьёт процесс ассертом SDL, не
-		// назвав ресурса. Проверка стоит ДО доливки флага ниже — иначе ей нечего было бы ловить.
-		if (atlas->texture_binding.texture && !(atlas->tci.usage & SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
-			SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-				"USAGE VIOLATION: atlas '%s' is sampled by material '%s' (slot %d, texture '%s') "
-				"but its GPU texture was ALREADY CREATED without SDL_GPU_TEXTUREUSAGE_SAMPLER - "
-				"usage can no longer change, the bind WILL abort. "
-				"Declare SAMPLER at atlas creation (use a material-atlas preset).",
-				tm->AtlasNameOf(atlas).c_str(),
-				material_name.empty() ? "<unnamed>" : material_name.c_str(),
-				static_cast<int>(role), tm->TextureNameOf(tex_id).c_str());
-		}
-
-		atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+		if (h && h->atlas) h->atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
 	}
 }
 

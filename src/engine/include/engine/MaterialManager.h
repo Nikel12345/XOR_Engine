@@ -33,9 +33,7 @@ public:
 
 	size_t ClearSceneMaterials();
 
-	// Звать везде, где материалу назначается текстура: атлас обязан получить SAMPLER до бейка,
-	// иначе бинд упадёт много позже (см. WARNINGS.md про поздний usage-флаг).
-	void CollectSamplerUsage(const Material* m, TextureManager* tm, const std::string& material_name);
+	void CollectSamplerUsage(const Material* m, TextureManager* tm);
 
 	const Material* GetMaterial(const std::string& name, bool no_log = false) const;
 	const Material* GetMaterial(MaterialId id) const  { return materials.Get(id); }
