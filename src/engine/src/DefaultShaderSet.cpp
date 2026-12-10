@@ -547,14 +547,16 @@ void DefaultShaderProgramSet::SetCullingPrograms(EngineContext* ctx, CullingData
             binder.Dispatch(culling_module->TotalCounters(binder.frame));
         });
 
-    AddPassCulling(ctx, culling_module, RP::SHADOW_PASS,      DEFAULT_LIGHT_CAMERA_BUFFER, false);
-    AddPassCulling(ctx, culling_module, RP::MAIN_PASS,        DEFAULT_CAMERA_BUFFER,       true);
-    AddPassCulling(ctx, culling_module, RP::TRANSPARENT_PASS, DEFAULT_CAMERA_BUFFER,       false);
-    AddPassCulling(ctx, culling_module, RP::DEBUG_PASS,       DEFAULT_CAMERA_BUFFER,       false);
+    const AtlasName player_target = "scene_hdr";
+    AddPassCulling(ctx, culling_module, RP::SHADOW_PASS,      DEFAULT_LIGHT_CAMERA_BUFFER, DEFAULT_CAMERA_BUFFER, player_target, false);
+    AddPassCulling(ctx, culling_module, RP::MAIN_PASS,        DEFAULT_CAMERA_BUFFER,       DEFAULT_CAMERA_BUFFER, player_target, true);
+    AddPassCulling(ctx, culling_module, RP::TRANSPARENT_PASS, DEFAULT_CAMERA_BUFFER,       DEFAULT_CAMERA_BUFFER, player_target, false);
+    AddPassCulling(ctx, culling_module, RP::DEBUG_PASS,       DEFAULT_CAMERA_BUFFER,       DEFAULT_CAMERA_BUFFER, player_target, false);
 }
 
 void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModule* culling_module,
-                                             const RenderPassName& pass_name, BufferDataName camera_buffer, bool player_view)
+                                             const RenderPassName& pass_name, BufferDataName camera_buffer,
+                                             BufferDataName lod_camera_buffer, const AtlasName& lod_target, bool player_view)
 {
     namespace RP = DefaultRenderPassNamespace;
     using namespace DefaultBuffersNames;
@@ -563,16 +565,17 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
 
     RenderPassStep* render_pass = ctx->GetPassManager()->GetRenderPassStep(pass_name);
     if (!render_pass) return;
-    TextureAtlas* lod_target = ctx->GetTextureAtlas(std::string("scene_hdr"));
+    TextureAtlas* lod_atlas = ctx->GetTextureAtlas(lod_target);
+    if (!lod_atlas) Log::Error("AddPassCulling: pass '{}': LOD target atlas '{}' not found", pass_name, lod_target);
 
     const std::string scatter_program = "csp_cull_scatter_" + pass_name;
     ctx->CreateComputeShaderProgram(scatter_program, "culling_scatter_cs",
         { DEFAULT_OUT_PIB_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         { DEFAULT_POSITION_INDEX_BUFFER, DEFAULT_CULL_RECORD_TO_GROUP_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER,
-          DEFAULT_CULL_MODEL_BUFFER, DEFAULT_TRANSFORM_BUFFER, camera_buffer, DEFAULT_CAMERA_BUFFER },
+          DEFAULT_CULL_MODEL_BUFFER, DEFAULT_TRANSFORM_BUFFER, camera_buffer, lod_camera_buffer },
         {}, {}, {}, RP::CULLING_PASS, tags);
     shader_manager->CreateComputePushInstruction<RP::CullingPassState>(scatter_program, "cull_scatter",
-        [culling_module, render_pass, lod_target, player_view](const PushConstantBinder& binder, RP::CullingPassState culling_state) {
+        [culling_module, render_pass, lod_atlas, player_view](const PushConstantBinder& binder, RP::CullingPassState culling_state) {
             const CullPassLayout& pass_layout = culling_module->Pass(binder.frame, render_pass->ordinal);
             CullScatterPush push{};
             push.range_start = pass_layout.first_pib;
@@ -582,7 +585,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
             push.out_capacity = pass_layout.out_capacity;
             push.cnt_base = pass_layout.cnt_base;
             push.group_level_count = pass_layout.group_level_count;
-            push.target_height = lod_target ? lod_target->tci.height : 0u;
+            push.target_height = lod_atlas->tci.height;
             push.min_screen_radius_px = player_view ? culling_state.min_screen_radius_px : 0.0f;
             binder.Push(push);
         });

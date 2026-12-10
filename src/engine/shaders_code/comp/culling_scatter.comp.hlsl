@@ -1,4 +1,4 @@
-// Отсев одного прохода: поток на запись PIB. Запись выбирает уровень (по камере игрока, один раз)
+// Отсев одного прохода: поток на запись PIB. Запись выбирает уровень (по камере LOD, один раз)
 // и для каждого блока прохода (камеры) при видимости кладёт свою строку в кусок out_pib своего
 // группового уровня. Команды после этого переписывает culling_fixup.
 //
@@ -29,7 +29,7 @@ StructuredBuffer<GroupLayout> GroupLayouts  : register(t2, space0);
 StructuredBuffer<CullModel>   Models        : register(t3, space0);
 StructuredBuffer<float4x4>    Transforms    : register(t4, space0);
 StructuredBuffer<CameraData>  Cameras       : register(t5, space0);   // камеры блоков прохода
-StructuredBuffer<CameraData>  LodCamera     : register(t6, space0);   // [0] — камера игрока
+StructuredBuffer<CameraData>  LodCamera     : register(t6, space0);
 
 RWStructuredBuffer<int>  OutPib   : register(u0, space1);
 RWStructuredBuffer<uint> Counters : register(u1, space1);
@@ -43,7 +43,7 @@ cbuffer ScatterParams : register(b0, space2) {
     uint  out_capacity;
     uint  cnt_base;
     uint  group_level_count;
-    uint  target_height;         // высота таргета камеры игрока: пиксели уровня
+    uint  target_height;
     float min_screen_radius_px;  // 0 = отсев мелочи выключен
 };
 
@@ -95,7 +95,6 @@ void main(uint3 tid : SV_DispatchThreadID)
         radius = sphere.w * max(sc.x, max(sc.y, sc.z));
     }
 
-    // Уровень один на все блоки: тень отбрасывает тот же уровень, что виден игроку.
     uint L = 0;
     if (has_geom && g.lod_count > 1) {
         float4x4 lod_vp = mul(LodCamera[0].proj, LodCamera[0].view);

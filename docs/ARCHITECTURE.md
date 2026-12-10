@@ -122,7 +122,7 @@ XOR Engine — набор статических библиотек. Прило�
 | диспатч compute-программы | `ShaderManager::CreateDispatchInstruction` | размер диспатча программы с этим именем |
 | ресайз таргета | `TextureManager` → `ExecuteResizeInstructions` | как пересоздать атлас под новое разрешение |
 | число блоков прохода | `PassManager::CreateRegionCountInstruction` | сколько дроу проход даст за кадр |
-| отсев прохода | `DefaultShaderProgramSet::AddPassCulling` | камерный буфер прохода и признак прохода камеры игрока |
+| отсев прохода | `DefaultShaderProgramSet::AddPassCulling` | камерный буфер прохода, камеру LOD с таргетом и признак прохода камеры игрока |
 | проходы | `PassManager::CreateRenderPass` / `CreateComputePass` / `CreateComputePrepass` / `CreateBlitPass` | тело прохода и якорь — шаг, за которым он встаёт |
 | команды ввода | `InputManager::RegisterCommand` / `PushCommand` | единственный законный способ мутировать ECS не из sim-потока |
 

@@ -23,7 +23,8 @@ namespace DefaultShaderProgramSet
 
     void SetCullingPrograms(EngineContext* ctx, CullingDataModule* culling_module);
     void AddPassCulling(EngineContext* ctx, CullingDataModule* culling_module,
-                        const RenderPassName& pass_name, BufferDataName camera_buffer, bool player_view);
+                        const RenderPassName& pass_name, BufferDataName camera_buffer,
+                        BufferDataName lod_camera_buffer, const AtlasName& lod_target, bool player_view);
     void SetShadowBlurPrograms(EngineContext* ctx, LightDataModule* ldm);
     void SetBloomPrograms(EngineContext* ctx);
     void SetAOPrograms(EngineContext* ctx);
