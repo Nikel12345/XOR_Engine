@@ -3,7 +3,8 @@
 #include "SlotController.h"
 #include "EngineProfiler.h"
 
-static constexpr bool UPS_priority = false;
+// Без рендера слоты не освобождаются, и sim без пропуска кадров встал бы навсегда.
+static constexpr bool UPS_priority = false || DISABLE_RENDER;
 static constexpr bool FPS_NoLimit = false;
 static constexpr bool UPS_NoLimit = false;
 

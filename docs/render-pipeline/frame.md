@@ -353,12 +353,15 @@ sim.
 
 | флаг | где | что делает |
 |---|---|---|
-| `DISABLE_RENDER` | `config.h` | не поднимать Render и Fence — замер подготовки без нагрузки рендера на память и PCIe |
-| `DISABLE_UPLOAD` | `config.h` | не поднимать Upload; prepare гоняет заливку без сабмита, слот прокручивается вручную |
-| `UPS_priority` | `ThreadController.cpp` | skip или lockstep (см. выше) |
+| `DISABLE_RENDER` | `ThreadController.h` | не поднимать Render и Fence — замер подготовки без нагрузки рендера на память и PCIe |
+| `DISABLE_UPLOAD` | `ThreadController.h` | не поднимать Upload; prepare гоняет заливку без сабмита, слот прокручивается вручную |
+| `UPS_priority` | `ThreadController.cpp` | skip или lockstep (см. выше); при `DISABLE_RENDER` — всегда skip |
 | `FPS_NoLimit` / `UPS_NoLimit` | `ThreadController.cpp` | снять ограничение в 60 — иначе поток досыпает до целевого периода |
 
-Sim при диагностике не встаёт: незанятые слоты переиспользуются, и замер идёт непрерывно.
+Sim при диагностике не встаёт. Без рендера слоты не освобождаются, поэтому `DISABLE_RENDER` сам
+включает пропуск кадров: sim перезаписывает готовые, но не показанные кадры, и замер идёт
+непрерывно. При `DISABLE_UPLOAD` слот до готовности прокручивает prepare, и дальше конвейер идёт
+как обычно.
 
 ---
 
