@@ -31,9 +31,11 @@ void main(uint3 tid : SV_DispatchThreadID)
 
     float2 uv = (float2(tid.xy) + 0.5) / float2(w, h);
 
-    float3 scene = u_scene[tid.xy].rgb;
-    float3 bloom = u_bloom.SampleLevel(u_sampler, uv, 0).rgb;
-    float3 hdr   = scene + bloom * intensity;
+    float3 hdr = u_scene[tid.xy].rgb;
+    // При нулевой силе пирамиду не считают, и в bloom_0 лежит мусор прошлых кадров или
+    // неинициализированная память: NaN x 0 = NaN.
+    if (intensity > 0.0)
+        hdr += u_bloom.SampleLevel(u_sampler, uv, 0).rgb * intensity;
 
     // Hue-preserving clip: если хоть один канал > 1, делим ВЕСЬ цвет на максимальный канал —
     // пропорции (= цвет) сохраняются, в белый цвет НЕ уходит (в белый — только если сама эмиссия

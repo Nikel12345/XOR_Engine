@@ -446,8 +446,8 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
     });
     {
         TextureAtlas* dst = ctx->GetTextureAtlas(L(0));
-        sm->CreateDispatchInstruction<DummyDispatchData>("bloom_down_0",[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->tci.width, dst->tci.height, 1 };
+        sm->CreateDispatchInstruction<BloomPassState>("bloom_down_0",[dst](DispatchSizeBinder& b, BloomPassState st) {
+            if (st.glow_intensity > 0.0f) b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -464,8 +464,8 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             { L(i - 1) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
         TextureAtlas* dst = ctx->GetTextureAtlas(L(i));
-        sm->CreateDispatchInstruction<DummyDispatchData>(down_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->tci.width, dst->tci.height, 1 };
+        sm->CreateDispatchInstruction<BloomPassState>(down_name,[dst](DispatchSizeBinder& b, BloomPassState st) {
+            if (st.glow_intensity > 0.0f) b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -479,8 +479,8 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             { L((uint32_t)i + 1) },
             BLOOM_PASS, ResourceTag::CodeOwned | ResourceTag::Default);
         TextureAtlas* dst = ctx->GetTextureAtlas(L((uint32_t)i));
-        sm->CreateDispatchInstruction<DummyDispatchData>(up_name,[dst](DispatchSizeBinder& b, DummyDispatchData) {
-            b.element_count = { dst->tci.width, dst->tci.height, 1 };
+        sm->CreateDispatchInstruction<BloomPassState>(up_name,[dst](DispatchSizeBinder& b, BloomPassState st) {
+            if (st.glow_intensity > 0.0f) b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }
 
@@ -498,7 +498,7 @@ void DefaultShaderProgramSet::SetBloomPrograms(EngineContext* ctx)
             d.intensity = st.glow_intensity;
             b.Push(d);
         });
-        sm->CreateDispatchInstruction<DummyDispatchData>("bloom_composite",[dst](DispatchSizeBinder& b, DummyDispatchData) {
+        sm->CreateDispatchInstruction<BloomPassState>("bloom_composite",[dst](DispatchSizeBinder& b, BloomPassState) {
             b.element_count = { dst->tci.width, dst->tci.height, 1 };
         });
     }

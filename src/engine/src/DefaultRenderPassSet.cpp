@@ -493,10 +493,9 @@ void DefaultRenderPassNamespace::SetDefaultBloomPass(EngineContext* ctx)
         BLOOM_PASS,
         [bm](SDL_GPUCommandBuffer* cb, PassManager* pm, ComputePassStep& cp, uint8_t pass_frame)
     {
-        DummyDispatchData dd{};
         // Состояние берётся из самого шага, а не собирается локально: тело ничего не
         // пересчитывает покадрово, а редактор правит те же байты (см. ComputePassStep::state).
-        pm->ComputePassStandardBody(cb, &cp, bm, cp.state.data(), &dd, pass_frame);
+        pm->ComputePassStandardBody(cb, &cp, bm, cp.state.data(), cp.state.data(), pass_frame);
     },
         PassAnchor::After(DEBUG_PASS)
     );
@@ -528,6 +527,7 @@ void DefaultRenderPassNamespace::SetDefaultAOPass(EngineContext* ctx)
         AO_PASS,
         [bm](SDL_GPUCommandBuffer* cb, PassManager* pm, ComputePassStep& cp, uint8_t pass_frame)
     {
+        if (const AOPassState* state = cp.State<AOPassState>(); state && state->intensity <= 0.0f) return;
         DummyDispatchData dd{};
         pm->ComputePassStandardBody(cb, &cp, bm, cp.state.data(), &dd, pass_frame);
     },
@@ -563,8 +563,10 @@ void DefaultRenderPassNamespace::SetDefaultFroxelFogPass(EngineContext* ctx, Lig
         FROXEL_FOG_PASS,
         [bm, ldm](SDL_GPUCommandBuffer* cb, PassManager* pm, ComputePassStep& cp, uint8_t pass_frame)
     {
-        if (FroxelFogPassState* state = cp.State<FroxelFogPassState>())
+        if (FroxelFogPassState* state = cp.State<FroxelFogPassState>()) {
+            if (state->fog_intensity <= 0.0f || state->fog_density <= 0.0f) return;
             state->light_count = ldm->AskNumLights(pass_frame);
+        }
         DummyDispatchData dd{};
         pm->ComputePassStandardBody(cb, &cp, bm, cp.state.data(), &dd, pass_frame);
     },
