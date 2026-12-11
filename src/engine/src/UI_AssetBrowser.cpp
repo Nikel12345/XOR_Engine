@@ -83,7 +83,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                 }
             }
             else if (const TextureHandle* h = tm->GetTextureHandle(albedo); !h || !h->atlas)
-                pv = texture_preview(tm->TextureIdOf("NoTextureDummy"));
+                pv = texture_preview(ctx->GetBatchBuilder()->DummyTexture());
             return pv;
         };
 

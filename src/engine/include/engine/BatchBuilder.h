@@ -112,6 +112,7 @@ public:
 	const RenderSnap::ComputeLayout* AskComputeLayout(uint8_t slot) const { return slot_compute_layouts[slot].get(); }
 
 	void SetDummyTexture(const std::string& name, TextureManager* tm);
+	TextureId DummyTexture() const { return dummy_texture; }
 	void SetFallbackShader(ShaderProgramId id) { fallback_sp = id; };
 
 private:
