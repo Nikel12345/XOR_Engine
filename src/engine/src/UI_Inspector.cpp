@@ -293,11 +293,10 @@ namespace {
 
         // row и find по таблицам сцены — на весь кадр, а удаление и рост сцены на sim их сдвигают
         // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
-        auto arch_it = scene->entity_to_archetype.find(e);
-        auto idx_it  = scene->entity_to_index.find(e);
-        if (arch_it == scene->entity_to_archetype.end() || idx_it == scene->entity_to_index.end()) return;
-        Archetype& arch = *arch_it->second;
-        const size_t row = idx_it->second;
+        auto location_it = scene->entity_location.find(e);
+        if (location_it == scene->entity_location.end()) return;
+        Archetype& arch = *location_it->second.archetype;
+        const size_t row = location_it->second.row;
 
         auto kids_it = scene->children.find(e);
         if (kids_it != scene->children.end() && !kids_it->second.empty()) {
@@ -1382,9 +1381,9 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
 
     bool entity_gizmo = false;
     if (g_sel.kind == SelKind::Entity && scene) {
-        auto arch_it = scene->entity_to_archetype.find(g_sel.entity);
+        auto location_it = scene->entity_location.find(g_sel.entity);
         size_t gizmo_first = 0;
-        entity_gizmo = arch_it != scene->entity_to_archetype.end() && GizmoTarget(*arch_it->second, gizmo_first);
+        entity_gizmo = location_it != scene->entity_location.end() && GizmoTarget(*location_it->second.archetype, gizmo_first);
     }
     if (entity_gizmo || g_sel.kind == SelKind::UINode) {
         ImGui::TextUnformatted("Gizmo:");
@@ -1613,11 +1612,10 @@ void UI_ImGui::DrawGizmo(EngineContext* ctx)
 
     // Строка и архетип — до записи матрицы, а удаление и рост сцены на sim их сдвигают
     // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
-    auto arch_it = scene->entity_to_archetype.find(selected);
-    auto idx_it  = scene->entity_to_index.find(selected);
-    if (arch_it == scene->entity_to_archetype.end() || idx_it == scene->entity_to_index.end()) return;
-    Archetype& arch = *arch_it->second;
-    const size_t row = idx_it->second;
+    auto location_it = scene->entity_location.find(selected);
+    if (location_it == scene->entity_location.end()) return;
+    Archetype& arch = *location_it->second.archetype;
+    const size_t row = location_it->second.row;
 
     size_t first = 0;
     const ComponentSpec* spec = GizmoTarget(arch, first);

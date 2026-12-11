@@ -62,10 +62,10 @@ namespace {
         }
         const Entity ne = om->CreateEntityFromSpecs(stg, specs);
         if (old_e != kNoEntity) {
-            Archetype* oa = stg->entity_to_archetype[old_e];
-            const size_t orow = stg->entity_to_index[old_e];
-            Archetype* na = stg->entity_to_archetype[ne];
-            const size_t nrow = stg->entity_to_index[ne];
+            Archetype* oa = stg->entity_location[old_e].archetype;
+            const size_t orow = stg->entity_location[old_e].row;
+            Archetype* na = stg->entity_location[ne].archetype;
+            const size_t nrow = stg->entity_location[ne].row;
             for (const ComponentSpec* s : specs) {
                 if (!oa->components.count(s->sig_type)) continue;
                 for (const FieldSpec& f : s->fields) {
@@ -108,13 +108,9 @@ namespace {
         if (set_changed) RebuildStaging(om, stg);
 
         if (g_ce_entity != kNoEntity) {
-            auto ait = stg->entity_to_archetype.find(g_ce_entity);
-            auto iit = stg->entity_to_index.find(g_ce_entity);
-            if (ait != stg->entity_to_archetype.end() && iit != stg->entity_to_index.end()) {
-                Archetype& arch = *ait->second;
-                const size_t row = iit->second;
+            if (auto location_it = stg->entity_location.find(g_ce_entity); location_it != stg->entity_location.end()) {
                 ImGui::Separator();
-                DrawEntityComponents(EditTarget{ ctx }, arch, row);
+                DrawEntityComponents(EditTarget{ ctx }, *location_it->second.archetype, location_it->second.row);
             }
         }
 

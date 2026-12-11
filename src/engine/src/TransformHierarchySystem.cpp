@@ -98,16 +98,14 @@ void TransformHierarchySystem::Tick(ObjectManager* om, SceneData* scene)
         {
             // Ссылка на себя — метка «без родителя» из загрузки сцены; звеном она дала бы P = P x L каждый тик.
             if (parent_component.parent == child) return;
-            auto arch_it = scene->entity_to_archetype.find(parent_component.parent);
-            if (arch_it == scene->entity_to_archetype.end() || !arch_it->second) return;
-            auto* parent_positions = arch_it->second->get_array<Positions>();
+            auto location_it = scene->entity_location.find(parent_component.parent);
+            if (location_it == scene->entity_location.end()) return;
+            auto* parent_positions = location_it->second.archetype->get_array<Positions>();
             if (!parent_positions) return;
-            auto idx_it = scene->entity_to_index.find(parent_component.parent);
-            if (idx_it == scene->entity_to_index.end()) return;
 
             links.push_back(LocalXformLink{
                 pos_el.soa, local_el.soa, &parent_positions->data,
-                pos_el.index, local_el.index, idx_it->second, 0 });
+                pos_el.index, local_el.index, location_it->second.row, 0 });
             link_children.push_back(child);
             parent_of.emplace(child, parent_component.parent);
         });

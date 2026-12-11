@@ -10,9 +10,13 @@
 using SceneGenerator  = std::function<void()>;
 using SceneDestructor = std::function<void()>;
 
+struct EntityLocation {
+    Archetype* archetype = nullptr;
+    size_t     row = 0;
+};
+
 struct SceneData {
-    std::unordered_map<Entity, Archetype*> entity_to_archetype;
-    std::unordered_map<Entity, size_t> entity_to_index;
+    std::unordered_map<Entity, EntityLocation> entity_location;
     std::map<std::set<std::type_index>, Archetype> archetypes;
     // Обратный индекс иерархии: parent -> прямые дети. Ведут CreateEntity (по ParentComponent) и
     // DeleteEntity; без него каскадное удаление сканировало бы сцену в поисках совпавшего parent.
@@ -29,8 +33,7 @@ private:
     // (TransformHierarchySystem::links) указатели в снесённые архетипы.
     void clear() {
         archetypes.clear();
-        entity_to_archetype.clear();
-        entity_to_index.clear();
+        entity_location.clear();
         children.clear();
         next_entity_id = 0;
     }

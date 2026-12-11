@@ -36,11 +36,12 @@ void ObjectManager::DeleteEntity(const SceneName& name, Entity e) {
 void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
     if (!scene) { Log::Warn("DeleteEntity: null scene"); return; }
 
-    auto arch_it = scene->entity_to_archetype.find(e);
-    if (arch_it == scene->entity_to_archetype.end()) {
+    auto location_it = scene->entity_location.find(e);
+    if (location_it == scene->entity_location.end()) {
         Log::Warn("DeleteEntity: entity {} not present", e);
         return;
     }
+    const EntityLocation location = location_it->second;
 
     // КАСКАДА на детей здесь НЕТ — он в EngineContext::DeleteEntity. Тут — бухгалтерия одного e.
     if (Has<ParentComponent>(scene, e)) {
@@ -55,10 +56,8 @@ void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
     // отсюда и правило, что удаляют через EngineContext::DeleteEntity.
     scene->children.erase(e);
 
-    Archetype* arch = arch_it->second;
-    auto idx_it = scene->entity_to_index.find(e);
-    SDL_assert(idx_it != scene->entity_to_index.end());
-    const size_t i = idx_it->second;
+    Archetype* arch = location.archetype;
+    const size_t i = location.row;
     const size_t last = arch->entities.size() - 1;
 
     arch->swap_remove(i);
@@ -66,12 +65,11 @@ void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
     if (i != last) {
         Entity moved = arch->entities[last];
         arch->entities[i] = moved;
-        scene->entity_to_index[moved] = i;
+        scene->entity_location[moved].row = i;
     }
     arch->entities.pop_back();
 
-    scene->entity_to_index.erase(e);
-    scene->entity_to_archetype.erase(e);
+    scene->entity_location.erase(e);
 
     if (scene->is_active) ++entity_revision;
 }
@@ -270,16 +268,14 @@ public:
         arch_ = &scene_->archetypes[sig];
         arch_->reserve(arch_->entities.size() + t.rows);
         ReserveRows(created, created.size() + t.rows);
-        scene_->entity_to_archetype.reserve(scene_->entity_to_archetype.size() + t.rows);
-        scene_->entity_to_index.reserve(scene_->entity_to_index.size() + t.rows);
+        scene_->entity_location.reserve(scene_->entity_location.size() + t.rows);
 
         // Сущности создаём ДО строк компонентов: BeginLoad дописывает строки в хвост и считает
         // базу от entities.size() — порядок add обязан совпасть с arch.entities.
         for (size_t i = 0; i < t.rows; ++i) {
             const Entity e = scene_->next_entity_id++;
             arch_->entities.push_back(e);
-            scene_->entity_to_archetype[e] = arch_;
-            scene_->entity_to_index[e] = arch_->entities.size() - 1;
+            scene_->entity_location[e] = EntityLocation{ arch_, arch_->entities.size() - 1 };
             by_row[base + i] = e;
             created.push_back(e);
         }
@@ -388,8 +384,7 @@ Entity ObjectManager::CreateEntityFromSpecs(SceneData* scene, const std::vector<
     Entity e = scene->next_entity_id++;
     // Сущность — ДО Load'ов, тот же инвариант, что в LoadScene.
     arch.entities.push_back(e);
-    scene->entity_to_archetype[e] = &arch;
-    scene->entity_to_index[e] = arch.entities.size() - 1;
+    scene->entity_location[e] = EntityLocation{ &arch, arch.entities.size() - 1 };
 
     for (const ComponentSpec* s : specs) s->LoadDefaults(arch, 1);
 

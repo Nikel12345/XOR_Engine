@@ -58,8 +58,7 @@ Entity ObjectManager::CreateEntity(const std::string& scene_name, Components&&..
             ));
 
     add_components(arch, std::forward<Components>(comps)...);
-    scene->entity_to_archetype[e] = &arch;
-    scene->entity_to_index[e] = arch.entities.size() - 1;
+    scene->entity_location[e] = EntityLocation{ &arch, arch.entities.size() - 1 };
 
     if (has_parent)
         scene->children[parent_id].push_back(e);
@@ -183,17 +182,13 @@ foreach_arg_t<T> ObjectManager::GetComponent(SceneData* scene, Entity e)
     // Тихо вернуть «ничего», как Has, здесь нельзя — возвращается ССЫЛКА. Поэтому нулевая сцена
     // ловится assert'ом: отсеять её обязан вызывающий, штатно — тем же Has.
     SDL_assert(scene && "GetComponent on null scene - gate it with Has() first");
-    auto arch_it = scene->entity_to_archetype.find(e);
-    SDL_assert(arch_it != scene->entity_to_archetype.end());
+    auto location_it = scene->entity_location.find(e);
+    SDL_assert(location_it != scene->entity_location.end());
 
-    Archetype* arch = arch_it->second;
-    auto* arr = arch->get_array<T>();
+    auto* arr = location_it->second.archetype->get_array<T>();
     SDL_assert(arr && "Component not found in archetype");
 
-    auto idx_it = scene->entity_to_index.find(e);
-    SDL_assert(idx_it != scene->entity_to_index.end());
-
-    size_t idx = idx_it->second;
+    size_t idx = location_it->second.row;
     SDL_assert(idx < arr->size());
 
     if constexpr (is_soa<T>::value) {
@@ -210,10 +205,9 @@ bool ObjectManager::Has(SceneData* scene, Entity e) const {
     // компоненту стоит за Has, поэтому проверка здесь снимает её разом на всех этих путях. Тихо,
     // а не assert: «сцены нет» — легальное состояние движка (пустой кадр), а не ошибка вызывающего.
     if (!scene) return false;
-    auto arch_it = scene->entity_to_archetype.find(e);
-    if (arch_it == scene->entity_to_archetype.end())
+    auto location_it = scene->entity_location.find(e);
+    if (location_it == scene->entity_location.end())
         return false;
 
-    Archetype* arch = arch_it->second;
-    return arch->get_array<Component>() != nullptr;
+    return location_it->second.archetype->get_array<Component>() != nullptr;
 }
