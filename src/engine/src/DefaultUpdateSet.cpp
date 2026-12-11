@@ -195,13 +195,14 @@ void DefaultUpdateSet::SetUITextUpdaters(EngineContext& ctx, UI_DataModule* uidm
 
     auto* bm = ctx.GetBufferManager();
     auto* om = ctx.GetObjectManager();
+    auto* bb = ctx.GetBatchBuilder();
 
     // BuildStaging здесь считает размеры ВСЕХ трёх буферов текста разом (UI_DataModule.cpp), а
     // Calc* ниже — геттеры его полей. Поэтому вынести ранг отсюда нельзя: индекс и текст читают
     // то, что построила его size-фаза.
     bm->CreateUpdateInstruction(UI_TEXT_RANK_BUFFER,
-        [uidm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { uidm->StoreRank(bm, &task); },
-        [uidm, om]() -> uint32_t { uidm->BuildStaging(om); return uidm->CalcRankSize(); });
+        [uidm, bb](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { uidm->StoreRank(bm, &task, bb->BatchesRevision(), bm->logic_index.load()); },
+        [uidm, om, bb, bm]() -> uint32_t { uidm->BuildStaging(om); return uidm->CalcRankSize(bb->BatchesRevision(), bm->logic_index.load()); });
 
     bm->CreateUpdateInstruction(UI_TEXT_INDEX_BUFFER,
         [uidm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { uidm->StoreIndex(bm, &task); },
@@ -224,10 +225,11 @@ void DefaultUpdateSet::SetUIClipUpdaters(EngineContext& ctx, UI_ClipDataModule* 
 
     auto* bm = ctx.GetBufferManager();
     auto* om = ctx.GetObjectManager();
+    auto* bb = ctx.GetBatchBuilder();
 
     bm->CreateUpdateInstruction(UI_CLIP_RANK_BUFFER,
-        [ucdm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { ucdm->StoreRank(bm, &task); },
-        [ucdm, om]() -> uint32_t { ucdm->BuildStaging(om); return ucdm->CalcRankSize(); });
+        [ucdm, bb](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { ucdm->StoreRank(bm, &task, bb->BatchesRevision(), bm->logic_index.load()); },
+        [ucdm, om, bb, bm]() -> uint32_t { ucdm->BuildStaging(om); return ucdm->CalcRankSize(bb->BatchesRevision(), bm->logic_index.load()); });
 
     bm->CreateUpdateInstruction(UI_CLIP_INDEX_BUFFER,
         [ucdm](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { ucdm->StoreIndex(bm, &task); },

@@ -8,7 +8,10 @@
 #include "TransformRows.h"
 #include <bit>
 
-UI_DataModule::UI_DataModule() {}
+UI_DataModule::UI_DataModule()
+{
+	for (uint64_t& r : last_rank_revision) r = ~0ull;
+}
 
 void UI_DataModule::BuildStaging(ObjectManager* om)
 {
@@ -47,12 +50,18 @@ void UI_DataModule::BuildStaging(ObjectManager* om)
 	text_size_  = safe_u32(text_.size()  * sizeof(uint32_t));
 }
 
-uint32_t UI_DataModule::CalcRankSize()  const { return rank_size_; }
+uint32_t UI_DataModule::CalcRankSize(uint64_t revision, uint8_t slot) const
+{
+	return revision == last_rank_revision[slot] ? 0 : rank_size_;
+}
+
 uint32_t UI_DataModule::CalcIndexSize() const { return index_size_; }
 uint32_t UI_DataModule::CalcTextSize()  const { return text_size_; }
 
-void UI_DataModule::StoreRank(BufferManager* bm, UploadTask* task)
+void UI_DataModule::StoreRank(BufferManager* bm, UploadTask* task, uint64_t revision, uint8_t slot)
 {
+	if (revision == last_rank_revision[slot]) return;
+	last_rank_revision[slot] = revision;
 	StoreSparseRank(bm, task, rows_, hit_rows_);
 }
 

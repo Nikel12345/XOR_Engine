@@ -7,7 +7,10 @@
 #include "SparseRankChannel.h"
 #include "TransformRows.h"
 
-UI_ClipDataModule::UI_ClipDataModule() {}
+UI_ClipDataModule::UI_ClipDataModule()
+{
+	for (uint64_t& r : last_rank_revision) r = ~0ull;
+}
 
 void UI_ClipDataModule::BuildStaging(ObjectManager* om)
 {
@@ -49,12 +52,18 @@ void UI_ClipDataModule::BuildStaging(ObjectManager* om)
 	rect_size  = safe_u32(rects.size()   * sizeof(float));
 }
 
-uint32_t UI_ClipDataModule::CalcRankSize()  const { return rank_size; }
+uint32_t UI_ClipDataModule::CalcRankSize(uint64_t revision, uint8_t slot) const
+{
+	return revision == last_rank_revision[slot] ? 0 : rank_size;
+}
+
 uint32_t UI_ClipDataModule::CalcIndexSize() const { return index_size; }
 uint32_t UI_ClipDataModule::CalcRectSize()  const { return rect_size; }
 
-void UI_ClipDataModule::StoreRank(BufferManager* bm, UploadTask* task)
+void UI_ClipDataModule::StoreRank(BufferManager* bm, UploadTask* task, uint64_t revision, uint8_t slot)
 {
+	if (revision == last_rank_revision[slot]) return;
+	last_rank_revision[slot] = revision;
 	StoreSparseRank(bm, task, rows, hit_rows);
 }
 
