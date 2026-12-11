@@ -3,6 +3,7 @@
 #include "EnginePaths.h"
 #include "EngineContext.h"
 #include "TextureManager.h"
+#include "FontManager.h"
 #include "TextureSamplerPresets.h"
 #include "BufferManager.h"
 #include "CameraStruct.h"
@@ -76,6 +77,8 @@ void DefaultResourceSet::CreateDefaultTextureResources(TextureManager* tm)
 void DefaultResourceSet::SetDefaultResources(EngineContext* ctx)
 {
 	TextureManager* tm = ctx->GetTextureManager();
+
+	ctx->GetFontManager()->SetFontAtlas(tm->AtlasIdOf(DefaultAtlasNames::TEXT_ATLAS));
 
 	ctx->CreateTextureAtlas("FallbackAtlas", TexturePresets::AlbedoAtlas(64, 1, 1), "SimpleSampler", ResourceTag::Default | ResourceTag::System);
 	ctx->CreateTextureFromFile("NoTextureDummy", "FallbackAtlas", EnginePath("textures/dummy.png").c_str(),

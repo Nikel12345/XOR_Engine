@@ -68,9 +68,11 @@ public:
 	FontManager();
 	~FontManager();
 
-	// Растеризует шрифт в НОВЫЙ глиф-атлас. tm — чужой менеджер, приходит параметром (владение у
-	// EngineContext, FM его не хранит). Набор кодпоинтов сейчас фикс: ASCII + кириллица (что есть в
-	// шрифте — TTF_FontHasGlyph). Возвращает FontData* (владелец — FontManager) или nullptr.
+	void SetFontAtlas(AtlasId atlas);
+
+	// tm — чужой менеджер, приходит параметром (владение у EngineContext, FM его не хранит). Набор
+	// кодпоинтов сейчас фикс: ASCII + кириллица (что есть в шрифте — TTF_FontHasGlyph). Возвращает
+	// FontData* (владелец — FontManager) или nullptr.
 	FontData* CreateFont(TextureManager* tm, const std::string& name, const char* path, float px, bool sdf = false);
 
 	FontData* GetFont(const std::string& name) const { return fonts_.Get(fonts_.Find(name)); }
@@ -88,4 +90,5 @@ public:
 private:
 	FontRegistry fonts_;
 	bool ttf_ready_ = false;
+	AtlasId font_atlas;
 };

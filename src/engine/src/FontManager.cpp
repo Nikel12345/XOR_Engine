@@ -19,12 +19,29 @@ FontManager::~FontManager()
 	if (ttf_ready_) TTF_Quit();
 }
 
+void FontManager::SetFontAtlas(AtlasId atlas)
+{
+	for (int32_t i = 0; i < fonts_.Count(); ++i)
+		if (fonts_.At(i).object) {
+			Log::Warn("FontManager::SetFontAtlas: fonts are already rasterized into the current atlas - atlas NOT changed");
+			return;
+		}
+	font_atlas = atlas;
+}
+
 FontData* FontManager::CreateFont(TextureManager* tm,
                                   const std::string& name, const char* path, float px, bool sdf)
 {
 	if (!ttf_ready_) { Log::Warn("FontManager::CreateFont: TTF not initialized"); return nullptr; }
 	if (name.empty()) { Log::Warn("FontManager::CreateFont: empty name - font NOT created"); return nullptr; }
 	if (FontData* existing = GetFont(name)) { Log::Warn("FontManager::CreateFont: '{}' already exists", name); return existing; }
+
+	TextureAtlas* atlas = tm->GetTextureAtlas(font_atlas);
+	if (!atlas) { Log::Warn("FontManager::CreateFont: font atlas is not set - '{}' NOT created", name); return nullptr; }
+	if (atlas->tci.format != SDL_GPU_TEXTUREFORMAT_R8_UNORM) {
+		Log::Warn("FontManager::CreateFont: atlas '{}' is not R8_UNORM - '{}' NOT created", tm->AtlasNameOf(atlas), name);
+		return nullptr;
+	}
 
 	TTF_Font* ttf = TTF_OpenFont(path, px);
 	if (!ttf) { Log::Warn("FontManager::CreateFont: TTF_OpenFont('{}') failed: {}", path, SDL_GetError()); return nullptr; }
@@ -35,17 +52,9 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	fd.px   = px;
 	fd.sdf  = sdf;
 	fd.line_height = TTF_GetFontHeight(ttf);
+	fd.atlas = atlas;
 	for (int32_t i = 0; i < fonts_.Count(); ++i)
 		if (const FontData* created = fonts_.At(i).object.get()) fd.first_code += safe_u32(created->glyphs.size());
-
-	// Единый текстовый атлас (создан заранее в конструкторе TM) — свой НЕ заводим. Глифы всех
-	// шрифтов пакуются в него, packer даёт уникальные координаты.
-	fd.atlas = tm->GetTextureAtlas(DefaultAtlasNames::TEXT_ATLAS, true);
-	if (!fd.atlas) {
-		Log::Warn("FontManager::CreateFont: text atlas '{}' not found", DefaultAtlasNames::TEXT_ATLAS);
-		TTF_CloseFont(ttf);
-		return nullptr;
-	}
 
 	// Растеризация диапазона кодпоинтов в глиф-атлас через штатный путь текстур: каждый глиф —
 	// CreateTexture, UVL ему даст коммит заливки (в кадре).
@@ -102,7 +111,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 	fonts_.Put(id, std::make_unique<FontData>(std::move(fd)));
 	FontData* font = fonts_.Get(id);
 	Log::Info("FontManager: font '{}' rasterized - {} glyphs into '{}'",
-	        name, font->glyphs.size(), DefaultAtlasNames::TEXT_ATLAS);
+	        name, font->glyphs.size(), tm->AtlasNameOf(atlas));
 	return font;
 }
 
