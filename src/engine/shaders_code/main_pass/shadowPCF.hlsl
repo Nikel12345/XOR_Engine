@@ -1,14 +1,6 @@
 #ifndef SHADOW_PCF_HLSL
 #define SHADOW_PCF_HLSL
 
-int getCubeFace(float3 dir)
-{
-    float3 a = abs(dir);
-    if (a.x >= a.y && a.x >= a.z) return dir.x > 0.0 ? 0 : 1;
-    if (a.y >= a.x && a.y >= a.z) return dir.y > 0.0 ? 2 : 3;
-    return dir.z > 0.0 ? 4 : 5;
-}
-
 static const int PCF_RADIUS = 1;   // 1 => 3x3 выборки
 
 

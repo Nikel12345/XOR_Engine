@@ -29,7 +29,6 @@ float3 sampleEnv(float3 dir, float roughness)
 // Регистры заданы прологом (зависят от числа сэмплеров пасса: текстурный → t3/t4,
 // текстурелесс → t1/t2). База включается ПОСЛЕ пролога — макросы уже определены.
 StructuredBuffer<Light>       LightBlock    : LIGHT_BLOCK_REGISTER;
-struct ShadowCamera { float4x4 view; float4x4 proj; };
 StructuredBuffer<ShadowCamera> ShadowCameras : SHADOW_CAMERAS_REGISTER;
 
 // Camera объявлена в ПРОЛОГЕ (material_api), чтобы getSurface мог посчитать view-вектор для POM
@@ -50,12 +49,6 @@ static const float SHADOW_BIAS_MAX = 0.012;   // скользящий угол
 static const float CSM_NORMAL_OFFSET = 2.0;   // сдвиг приёмника вдоль нормали, в текселях
 static const float CSM_DEPTH_MIN     = 0.75;  // глубинный bias (в текселях), прямой угол
 static const float CSM_DEPTH_MAX     = 3.0;   // на скользящем угле
-
-float4 worldToLightClip(float3 worldPos, int slot)
-{
-    ShadowCamera cam = ShadowCameras[slot];
-    return mul(cam.proj, mul(cam.view, float4(worldPos, 1.0)));
-}
 
 // refDist для distance shadow map: нормированное расстояние источник→фрагмент с bias.
 float shadowRefDist(float dist, float maxRange, float NdotL)
@@ -117,21 +110,8 @@ PSOutput main(PSInput input, bool isFrontFace : SV_IsFrontFace)
 
             if (intensity > 0.0 && cameraOffset >= 0)
             {
-                int    cascadeCount = max((int)light.position_radius.w, 1);
-                int    slot       = -1;
-                float4 chosenClip = float4(0.0, 0.0, 0.0, 1.0);
-                for (int c = 0; c < cascadeCount; ++c)
-                {
-                    int    s    = cameraOffset + c;
-                    float4 clip = worldToLightClip(input.v_worldPos, s);
-                    float3 ndc  = clip.xyz / clip.w;
-                    if (all(abs(ndc.xy) <= 1.0) && ndc.z >= 0.0 && ndc.z <= 1.0)
-                    {
-                        slot = s;
-                        chosenClip = clip;
-                        break;
-                    }
-                }
+                float4 cascadeClip;
+                int    slot = shadowSlot(ShadowCameras, light, input.v_worldPos, cascadeClip);
 
                 if (slot >= 0)
                 {
@@ -145,7 +125,7 @@ PSOutput main(PSInput input, bool isFrontFace : SV_IsFrontFace)
                     float worldTexel = 2.0 * he_c / shadow_w;
 
                     float3 sampPos  = input.v_worldPos + n * (worldTexel * CSM_NORMAL_OFFSET);
-                    float4 sampClip = worldToLightClip(sampPos, slot);
+                    float4 sampClip = worldToShadowClip(ShadowCameras, sampPos, slot);
                     float  ndcZ     = sampClip.z / sampClip.w;
 
                     float biasNdc = (worldTexel * lerp(CSM_DEPTH_MIN, CSM_DEPTH_MAX, slope)) / far_c;
@@ -196,29 +176,18 @@ PSOutput main(PSInput input, bool isFrontFace : SV_IsFrontFace)
         float shadow    = 1.0;
 
         if (type == 0)        // SPOT
-        {
             intensity = computeSpotLight(n, light, L, dist, maxRange);
-            if (intensity > 0.0 && cameraOffset >= 0)
-                shadow = computeShadowPCF(
-                    u_shadowDepthArray, u_shadowSampler,
-                    worldToLightClip(input.v_worldPos, cameraOffset),
-                    cameraOffset,
-                    shadowRefDist(dist, maxRange, NdotL));
-        }
         else if (type == 1)   // SPHERE / POINT
-        {
             intensity = computePointLight(n, light, L, dist, maxRange);
-            if (intensity > 0.0 && cameraOffset >= 0)
-            {
-                int slot = cameraOffset + getCubeFace(-toLight);
-                shadow = computeShadowPCF(
-                    u_shadowDepthArray, u_shadowSampler,
-                    worldToLightClip(input.v_worldPos, slot),
-                    slot,
-                    shadowRefDist(dist, maxRange, NdotL));
-            }
-        }
         else continue;
+
+        if (intensity > 0.0 && cameraOffset >= 0)
+        {
+            float4 clip;
+            int    slot = shadowSlot(ShadowCameras, light, input.v_worldPos, clip);
+            shadow = computeShadowPCF(u_shadowDepthArray, u_shadowSampler, clip, slot,
+                                      shadowRefDist(dist, maxRange, NdotL));
+        }
 
         intensity *= shadow;
         if (intensity <= 0.0) continue;

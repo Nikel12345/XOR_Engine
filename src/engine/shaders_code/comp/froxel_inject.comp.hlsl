@@ -11,7 +11,6 @@ SamplerComparisonState u_shadowSampler    : register(s0, space0);
 struct CameraData { float4x4 view; float4x4 proj; };
 StructuredBuffer<CameraData>   Camera        : register(t1, space0);
 StructuredBuffer<Light>        LightBlock    : register(t2, space0);
-struct ShadowCamera { float4x4 view; float4x4 proj; };
 StructuredBuffer<ShadowCamera> ShadowCameras : register(t3, space0);
 
 [[vk::image_format("rgba16f")]]
@@ -25,12 +24,6 @@ float PhaseFunction(float cosTheta, float g)
     return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * cosTheta, 1.5));
 }
 
-float4 WorldToShadowClip(float3 worldPos, int slot)
-{
-    ShadowCamera cam = ShadowCameras[slot];
-    return mul(cam.proj, mul(cam.view, float4(worldPos, 1.0)));
-}
-
 float ShadowCompare(float4 lightClipPos, int slot, float refDist)
 {
     if (lightClipPos.w <= 0.0) return 1.0;
@@ -40,29 +33,17 @@ float ShadowCompare(float4 lightClipPos, int slot, float refDist)
     return u_shadowDepthArray.SampleCmpLevelZero(u_shadowSampler, float3(uv, float(slot)), refDist);
 }
 
-// Как в Luz: 1 — точка в тени, 0 — освещена. Выбор слоя теневого массива — как в main_pass.
+// Как в Luz: 1 — точка в тени, 0 — освещена.
 float SampleShadowMap(Light light, float3 fragPos)
 {
-    int type = light.light_info.x;
-    int cameraOffset = light.light_info.y;
-    if (cameraOffset < 0) return 0.0;
+    float4 clip;
+    int slot = shadowSlot(ShadowCameras, light, fragPos, clip);
+    if (slot < 0) return 0.0;
 
-    if (type == 2) {
-        int cascadeCount = max((int)light.position_radius.w, 1);
-        for (int c = 0; c < cascadeCount; ++c) {
-            int slot = cameraOffset + c;
-            float4 clip = WorldToShadowClip(fragPos, slot);
-            float3 ndc = clip.xyz / clip.w;
-            if (all(abs(ndc.xy) <= 1.0) && ndc.z >= 0.0 && ndc.z <= 1.0)
-                return 1.0 - ShadowCompare(clip, slot, ndc.z);
-        }
-        return 0.0;
-    }
-
-    float3 lightToFrag = fragPos - light.position_radius.xyz;
-    float refDist = length(lightToFrag) / asfloat(light.light_info.z);
-    int slot = (type == 1) ? cameraOffset + getCubeFace(lightToFrag) : cameraOffset;
-    return 1.0 - ShadowCompare(WorldToShadowClip(fragPos, slot), slot, refDist);
+    float refDist = light.light_info.x == 2
+        ? clip.z / clip.w
+        : length(fragPos - light.position_radius.xyz) / asfloat(light.light_info.z);
+    return 1.0 - ShadowCompare(clip, slot, refDist);
 }
 
 // depthOffset — сдвиг точки вдоль глубины в долях ячейки, [-0.5, 0.5]; 0 — центр.
