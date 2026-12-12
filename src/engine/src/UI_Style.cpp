@@ -188,17 +188,28 @@ UIDeclarationResult ApplyUIDeclaration(std::string_view property, std::string_vi
     return valid ? UIDeclarationResult::Applied : UIDeclarationResult::InvalidValue;
 }
 
-static constexpr std::string_view kPropertyNames[] = {
-    "display", "flex-direction", "justify-content", "align-items", "width", "height",
-    "min-width", "max-width", "min-height", "max-height", "flex-grow", "flex-shrink", "gap",
-    "padding-top", "padding-right", "padding-bottom", "padding-left",
-    "margin-top", "margin-right", "margin-bottom", "margin-left",
-    "overflow-x", "overflow-y",
-    "material",
+static constexpr UIKeyword<UIProperty> kPropertyNames[] = {
+    { "display", UIProperty::Display }, { "flex-direction", UIProperty::FlexDirection },
+    { "justify-content", UIProperty::JustifyContent }, { "align-items", UIProperty::AlignItems },
+    { "width", UIProperty::Width }, { "height", UIProperty::Height },
+    { "min-width", UIProperty::MinWidth }, { "max-width", UIProperty::MaxWidth },
+    { "min-height", UIProperty::MinHeight }, { "max-height", UIProperty::MaxHeight },
+    { "flex-grow", UIProperty::FlexGrow }, { "flex-shrink", UIProperty::FlexShrink }, { "gap", UIProperty::Gap },
+    { "padding-top", UIProperty::PaddingTop }, { "padding-right", UIProperty::PaddingRight },
+    { "padding-bottom", UIProperty::PaddingBottom }, { "padding-left", UIProperty::PaddingLeft },
+    { "margin-top", UIProperty::MarginTop }, { "margin-right", UIProperty::MarginRight },
+    { "margin-bottom", UIProperty::MarginBottom }, { "margin-left", UIProperty::MarginLeft },
+    { "overflow-x", UIProperty::OverflowX }, { "overflow-y", UIProperty::OverflowY },
+    { "material", UIProperty::Material },
 };
 static_assert(std::size(kPropertyNames) == std::to_underlying(UIProperty::Count));
+static_assert([] {
+    for (size_t i = 0; i < std::size(kPropertyNames); ++i)
+        if (std::to_underlying(kPropertyNames[i].value) != i) return false;
+    return true;
+}(), "kPropertyNames: entry i must name UIProperty i");
 
-std::string_view UIPropertyName(UIProperty property) { return kPropertyNames[std::to_underlying(property)]; }
+std::string_view UIPropertyName(UIProperty property) { return kPropertyNames[std::to_underlying(property)].name; }
 
 bool UIPropertyCovers(std::string_view declared, UIProperty property)
 {
