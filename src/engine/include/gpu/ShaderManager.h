@@ -40,8 +40,8 @@ public:
 	// Повтор с тем же именем заменяет шейдер в ячейке, если новый подходит всем программам на ней.
 	VertexShaderData* CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
 	                                     const std::vector<VertexFieldName>& fields, PassManager* pm,
-	                                     const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
-	FragmentShaderData* CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	                                     ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
+	FragmentShaderData* CreateFragmentShader(const std::string& name, const char* path, PassManager* pm, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 
 	// pushes — имена пушей по порядку uniform-блоков с b0: маркеров «//@push» в .spv нет.
 	// Шейдер всегда CodeOwned: сцена хранит только путь, и на загрузке .spv ушёл бы в компилятор HLSL.
@@ -59,7 +59,7 @@ public:
 		const std::string& fs_name, std::vector<BufferDataName> fragment_shader_buffer_names,
 		const std::vector<TextureSlotRole>& texture_slots, BufferManager* bm, PassManager* pm, ResourceTag tags = ResourceTag::None);
 
-	ComputeShaderData* CreateComputeShader(const std::string& name, const char* path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	ComputeShaderData* CreateComputeShader(const std::string& name, const char* path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 
 	ComputeShaderProgram* CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,
 		std::vector<BufferDataName> rw_storage_buffers,

@@ -34,9 +34,9 @@ public:
 	BufferManager* GetBufferManager() const { return buffer_manager; }
 	PassManager*   GetPassManager()   const { return pass_manager; }
 
-	void CreateFragmentShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	void CreateFragmentShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
-		const std::vector<VertexFieldName>& fields, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+		const std::vector<VertexFieldName>& fields, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
 		const std::vector<VertexFieldName>& fields, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
 	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
@@ -46,7 +46,7 @@ public:
 		const std::string& fs_name, std::initializer_list<BufferDataName> fragment_shader_buffers,
 		std::initializer_list<TextureSlotRole> texture_slots, ResourceTag tags = ResourceTag::None);
 
-	void CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines = {}, ResourceTag tags = ResourceTag::None);
+	void CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 	ComputeShaderProgram* CreateComputeShaderProgram(const std::string& name,
 		const std::string& cs_name,
 		std::initializer_list<BufferDataName> rw_storage_buffers,

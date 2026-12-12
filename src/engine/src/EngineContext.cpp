@@ -617,12 +617,12 @@ void EngineContext::RequestUploads()
 
 // tags ставятся здесь, после создания: промах Get*Shader законен — компиляция могла не пройти.
 void EngineContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateFragmentShader(name, path, defines, tags);
+	gpu_ctx->CreateFragmentShader(name, path, tags, defines);
 }
 
 void EngineContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
 	std::initializer_list<VertexFieldName> fields, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateVertexShader(name, hlsl_path, model_manager->GetPool(pool_name), fields, defines, tags);
+	gpu_ctx->CreateVertexShader(name, hlsl_path, model_manager->GetPool(pool_name), fields, tags, defines);
 }
 
 void EngineContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
@@ -648,7 +648,7 @@ ShaderProgram* EngineContext::CreateShaderProgram(const std::string& name, const
 }
 
 void EngineContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateComputeShader(name, hlsl_path, defines, tags);
+	gpu_ctx->CreateComputeShader(name, hlsl_path, tags, defines);
 }
 
 ComputeShaderProgram* EngineContext::CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,
@@ -715,7 +715,7 @@ void EngineContext::UpsertVertexShader(const std::string& name, const std::strin
 	const VertexShaderData* prev = shader_manager->GetVertexShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
 	if (!shader_manager->CreateVertexShader(prev ? old_name : name, path.c_str(), model_manager->GetPool(pool_name),
-		fields, GetPassManager(), defines, keep)) {
+		fields, GetPassManager(), keep, defines)) {
 		Log::Warn("UpsertVertexShader '{}': not applied.", name);
 		return;
 	}
@@ -734,7 +734,7 @@ void EngineContext::UpsertFragmentShader(const std::string& name, const std::str
 	}
 	const FragmentShaderData* prev = shader_manager->GetFragmentShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-	if (!shader_manager->CreateFragmentShader(prev ? old_name : name, path.c_str(), GetPassManager(), defines, keep)) {
+	if (!shader_manager->CreateFragmentShader(prev ? old_name : name, path.c_str(), GetPassManager(), keep, defines)) {
 		Log::Warn("UpsertFragmentShader '{}': not applied.", name);
 		return;
 	}
@@ -753,7 +753,7 @@ void EngineContext::UpsertComputeShader(const std::string& name, const std::stri
 	}
 	const ComputeShaderData* prev = shader_manager->GetComputeShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-	if (!shader_manager->CreateComputeShader(prev ? old_name : name, path.c_str(), defines, keep)) {
+	if (!shader_manager->CreateComputeShader(prev ? old_name : name, path.c_str(), keep, defines)) {
 		Log::Warn("UpsertComputeShader '{}': not applied.", name);
 		return;
 	}

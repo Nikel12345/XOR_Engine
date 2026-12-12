@@ -569,21 +569,21 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 		std::vector<VertexFieldName> fields;
 		// Не-строка остаётся пустым именем, а не пропускается: пропуск сдвинул бы location следующих полей.
 		ForEachIn(e, "pull", [&](yyjson_val* s) { const char* field = yyjson_get_str(s); fields.emplace_back(field ? field : ""); });
-		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, pm, ReadDefines(e));
+		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, pm, ResourceTag::None, ReadDefines(e));
 	});
 
 	ForEachIn(root, "fragment_shaders", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
 		if (name.empty() || path.empty()) return;
 		if (CodeOwnedLive(sm->GetFragmentShader(sm->FragmentShaders().Find(name)), "fragment shader", name)) return;
-		sm->CreateFragmentShader(name, path.c_str(), pm, ReadDefines(e));
+		sm->CreateFragmentShader(name, path.c_str(), pm, ResourceTag::None, ReadDefines(e));
 	});
 
 	ForEachIn(root, "compute_shaders", [&](yyjson_val* e) {
 		const std::string name = JsonStr(e, "name"), path = JsonStr(e, "path");
 		if (name.empty() || path.empty()) return;
 		if (CodeOwnedLive(sm->GetComputeShader(sm->ComputeShaders().Find(name)), "compute shader", name)) return;
-		sm->CreateComputeShader(name, path.c_str(), ReadDefines(e));
+		sm->CreateComputeShader(name, path.c_str(), ResourceTag::None, ReadDefines(e));
 	});
 }
 

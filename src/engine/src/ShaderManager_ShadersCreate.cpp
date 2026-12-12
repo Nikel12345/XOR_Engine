@@ -348,17 +348,17 @@ std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::st
 
 VertexShaderData* ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
     const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm,
-    const ShaderDefines& defines, ResourceTag tags)
+    ResourceTag tags, const ShaderDefines& defines)
 {
     return RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, pm, tags);
 }
 
-FragmentShaderData* ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, const ShaderDefines& defines, ResourceTag tags)
+FragmentShaderData* ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, ResourceTag tags, const ShaderDefines& defines)
 {
     return RegisterFragmentShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT, defines), pm, tags);
 }
 
-ComputeShaderData* ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, const ShaderDefines& defines, ResourceTag tags)
+ComputeShaderData* ShaderManager::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines)
 {
     return RegisterComputeShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_COMPUTE, defines), tags);
 }
