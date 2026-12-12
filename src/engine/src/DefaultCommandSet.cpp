@@ -122,6 +122,7 @@ void DefaultCommandSet::SetMaterialCommands(InputManager& im)
 				return;
 			}
 			if (!ctx->CreateMaterial(c.name, {}, {})) return;
+			if (!ctx->GetShaderManager()->GetShaderProgram("Lit", true)) return;
 			ctx->AddMaterialShader(c.name, "Lit");
 			ctx->SetMaterialParams(c.name, "Lit", OpaqueMaterialParams{});
 		});
