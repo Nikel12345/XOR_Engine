@@ -473,7 +473,7 @@ void ShaderManager::ReportOrphanCodeBindings()
 {
     std::set<std::string> orphans;
     for (const auto& [name, fn] : dispatch_instructions_)
-        if (!GetComputeShaderProgram(name)) orphans.insert(name);
+        if (!GetComputeShaderProgram(name, true)) orphans.insert(name);
 
     if (!orphans.empty()) {
         std::string list;
@@ -546,9 +546,11 @@ bool ShaderManager::DeleteComputeShader(ComputeShaderId id, NameSlot slot)
     return Release(compute_shaders, id, slot);
 }
 
-const ComputeShaderProgram* ShaderManager::GetComputeShaderProgram(const std::string& name) const
+const ComputeShaderProgram* ShaderManager::GetComputeShaderProgram(const std::string& name, bool no_log) const
 {
-    return compute_shader_programs.Get(compute_shader_programs.Find(name));
+    const ComputeShaderProgram* csp = compute_shader_programs.Get(compute_shader_programs.Find(name));
+    if (!csp && !no_log) Log::Warn("Compute program '{}' not found.", name);
+    return csp;
 }
 
 ShaderManager::~ShaderManager()

@@ -126,7 +126,7 @@ public:
 	bool RenameShaderProgram(ShaderProgramId id, const std::string& new_name) { return Rename(shader_programs, id, new_name); }
 	bool MoveShaderProgram(ShaderProgramId from, ShaderProgramId to);
 
-	const ComputeShaderProgram* GetComputeShaderProgram(const std::string& name) const;
+	const ComputeShaderProgram* GetComputeShaderProgram(const std::string& name, bool no_log = false) const;
 	const ComputeShaderProgram* GetComputeShaderProgram(ComputeProgramId id) const { return compute_shader_programs.Get(id); }
 	ComputeProgramId   ComputeProgramIdOf(const std::string& name) const { return compute_shader_programs.Find(name); }
 	const std::string& ComputeProgramNameOf(ComputeProgramId id) const   { return compute_shader_programs.NameOf(id); }
