@@ -36,14 +36,20 @@ void ObjectManager::DeleteEntity(const SceneName& name, Entity e) {
 void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
     if (!scene) { Log::Warn("DeleteEntity: null scene"); return; }
 
-    auto location_it = scene->entity_location.find(e);
-    if (location_it == scene->entity_location.end()) {
+    if (!scene->entity_location.contains(e)) {
         Log::Warn("DeleteEntity: entity {} not present", e);
         return;
     }
-    const EntityLocation location = location_it->second;
 
-    // КАСКАДА на детей здесь НЕТ — он в EngineContext::DeleteEntity. Тут — бухгалтерия одного e.
+    // Список копируем — рекурсия мутирует children. Место e берётся после детей: их удаление
+    // переставляет строки архетипа, в том числе строку e.
+    if (auto it = scene->children.find(e); it != scene->children.end()) {
+        const std::vector<Entity> kids = std::move(it->second);
+        scene->children.erase(it);
+        for (Entity child : kids) DeleteEntity(scene, child);
+    }
+    const EntityLocation location = scene->entity_location.at(e);
+
     if (Has<ParentComponent>(scene, e)) {
         Entity parent = GetComponent<ParentComponent>(scene, e).parent;
         if (auto pit = scene->children.find(parent); pit != scene->children.end()) {
@@ -52,9 +58,6 @@ void ObjectManager::DeleteEntity(SceneData* scene, Entity e) {
             if (v.empty()) scene->children.erase(pit);
         }
     }
-    // Штатно запись уже пуста — детей снял каскад. При ПРЯМОМ вызове на родителе они осиротеют:
-    // отсюда и правило, что удаляют через EngineContext::DeleteEntity.
-    scene->children.erase(e);
 
     Archetype* arch = location.archetype;
     const size_t i = location.row;

@@ -170,7 +170,7 @@ storage-буферы стадии SDL держит в одном дескрип�
 
 Население пересчитывается по одному флагу, `DrawPopulation::MarkDirty`. Его ставит `EngineContext`,
 и там же решается, что рисуемо: `CreateEntity`, если среди компонентов есть `RenderableProxy`, и
-`DeleteEntity` сущности с `Renderable` — в активной сцене; `HideEntity`, `ChangeModel` и
+`DeleteEntity`, если `Renderable` есть у удаляемой сущности или у кого-то из её потомков (их удаляет каскад `ObjectManager`), — в активной сцене; `HideEntity`, `ChangeModel` и
 `ChangeMaterial` — правки рисуемого без структурного изменения ECS. Команда редактора `CreateEntity`
 дописывает сущности из sheaf прямо в ECS и взводит флаг сама, без разбора. Сущности без `Renderable`
 население не трогают, сколько бы их ни создавалось за тик. Загрузка, очистка и смена сцены взводят

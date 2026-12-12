@@ -490,16 +490,16 @@ void EngineContext::DeleteEntity(const SceneName& scene_name, Entity e)
 	SceneData* target_scene = object_manager->GetScene(scene_name);
 	if (!target_scene) return;
 
-	// Список копируем — рекурсия мутирует children.
-	if (auto it = target_scene->children.find(e); it != target_scene->children.end()) {
-		std::vector<Entity> kids = std::move(it->second);
-		target_scene->children.erase(it);
-		for (Entity c : kids) DeleteEntity(scene_name, c);
+	if (target_scene == object_manager->GetActiveScene()) {
+		auto drawn = [&](auto& self, Entity x) -> bool {
+			if (object_manager->Has<Renderable>(target_scene, x)) return true;
+			auto it = target_scene->children.find(x);
+			return it != target_scene->children.end()
+				&& std::ranges::any_of(it->second, [&](Entity child) { return self(self, child); });
+		};
+		if (drawn(drawn, e)) draw_population->MarkDirty();
 	}
-
-	const bool drawn = object_manager->Has<Renderable>(target_scene, e);
 	object_manager->DeleteEntity(target_scene, e);
-	if (drawn && target_scene == object_manager->GetActiveScene()) draw_population->MarkDirty();
 }
 
 void EngineContext::HideEntity(const SceneName& scene_name, Entity e, bool visible)
