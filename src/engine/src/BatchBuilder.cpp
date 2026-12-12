@@ -180,8 +180,13 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
         uint32_t count = 1;
 
         if (has_cell) {
-            if (lay.uvl.size() + names->size() - 1 <= MAX_UVL_BLOCKS)
-            for (size_t v = 1; v < names->size(); ++v) {
+            const size_t later_slots = sp.required_slots.size() - s - 1;
+            const size_t free_blocks = MAX_UVL_BLOCKS - lay.uvl.size() - later_slots;
+            const size_t placed = std::min(names->size() - 1, free_blocks);
+            if (placed < names->size() - 1)
+                Log::Warn("Material '{}': role {} (shader program '{}') has {} variants, {} fit into MAX_UVL_BLOCKS = {} - the rest draw the default.",
+                    material_name, TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp), names->size(), placed + 1, MAX_UVL_BLOCKS);
+            for (size_t v = 1; v <= placed; ++v) {
                 const TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
                 const TextureAtlas* slot_atlas = def ? def->atlas : nullptr;
                 if (!h || !h->atlas || h->atlas != slot_atlas) {

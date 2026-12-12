@@ -358,6 +358,20 @@ namespace {
 
         // Ссылки в материал и программу живут весь блок, а sim перестраивает их посреди кадра
         // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
+        // Вариант роли ложится в таблицу UVL каждой программы материала, которая читает эту роль.
+        auto full_program_for = [&](TextureSlotRole role) -> std::string {
+            for (const SpBinding& other : mat->shader_programs) {
+                const ShaderProgram* program = sm->GetShaderProgram(other.sp);
+                if (!program || std::ranges::find(program->required_slots, role) == program->required_slots.end()) continue;
+                uint32_t blocks = 0;
+                for (TextureSlotRole r : program->required_slots) {
+                    auto rit = mat->textures.find(r);
+                    blocks += (rit == mat->textures.end() || rit->second.empty()) ? 1u : safe_u32(rit->second.size());
+                }
+                if (blocks >= MAX_UVL_BLOCKS) return sm->ShaderProgramNameOf(other.sp);
+            }
+            return {};
+        };
         for (size_t si = 0; si < mat->shader_programs.size(); ++si) {
             const SpBinding& binding = mat->shader_programs[si];
             const std::string spName = sm->ShaderProgramNameOf(binding.sp);
@@ -377,13 +391,6 @@ namespace {
                     for (uint32_t c = 0; c < cells.count; ++c) if (cells.role[c] == r) return true;
                     return false;
                 };
-                uint32_t total_blocks = 0;
-                for (TextureSlotRole r : sp->required_slots) {
-                    auto rit = mat->textures.find(r);
-                    total_blocks += (rit == mat->textures.end() || rit->second.empty())
-                        ? 1u : safe_u32(rit->second.size());
-                }
-                const bool uvl_full = total_blocks >= MAX_UVL_BLOCKS;
 
                 for (TextureSlotRole role : sp->required_slots) {
                     auto it = mat->textures.find(role);
@@ -414,16 +421,17 @@ namespace {
                     if (ImGui::ArrowButton("next", ImGuiDir_Right)) ++v;
                     ImGui::EndDisabled();
 
+                    const std::string full_program = full_program_for(role);
                     ImGui::SameLine();
-                    ImGui::BeginDisabled(uvl_full);
+                    ImGui::BeginDisabled(!full_program.empty());
                     if (ImGui::SmallButton("+")) {
                         cmd::Push<CommandId::AddMaterialTextureVariant>(im, matName, static_cast<uint32_t>(role), 0u);
                         v = n;
                     }
                     ImGui::EndDisabled();
-                    if (uvl_full && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        ImGui::SetTooltip("UVL table is full (MAX_UVL_BLOCKS = %u blocks per material + shader)",
-                            MAX_UVL_BLOCKS);
+                    if (!full_program.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        ImGui::SetTooltip("UVL table of shader program '%s' is full (MAX_UVL_BLOCKS = %u)",
+                            full_program.c_str(), MAX_UVL_BLOCKS);
 
                     ImGui::SameLine();
                     ImGui::BeginDisabled(v == 0);
