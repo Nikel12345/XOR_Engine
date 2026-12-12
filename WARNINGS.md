@@ -184,7 +184,7 @@ scatter'а и копится между кадрами.
 
 **Механика.** `BatchBuilder::BuildComputeBatches` обходит реестр
 `ShaderManager::compute_shader_programs` по индексам ячеек и дописывает диспатчи в список прохода
-в слепке `RenderSnap::ComputeLayout`; `PassManager::ComputePassStandardBody` исполняет список
+в слепке `ComputeLayout`; `PassManager::ComputePassStandardBody` исполняет список
 прямым обходом, **без сортировки**. Значит порядок ячеек и есть порядок исполнения внутри прохода,
 а `csp_cull_clear` обязан быть первым диспатчем `CULLING_PASS`.
 

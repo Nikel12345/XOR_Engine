@@ -9,8 +9,6 @@
 #include "BatchData.h"
 #include "DrawPopulation.h"
 
-namespace RenderSnap { struct ComputeLayout; }
-
 class ObjectManager;
 class PipeManager;
 class PassManager;
@@ -47,7 +45,7 @@ public:
 	const BatchLayout* AskLayout(uint8_t slot) const { return slot_layouts[slot].get(); }
 
 	void StampComputeSnapshot(uint8_t slot);
-	const RenderSnap::ComputeLayout* AskComputeLayout(uint8_t slot) const { return slot_compute_layouts[slot].get(); }
+	const ComputeLayout* AskComputeLayout(uint8_t slot) const { return slot_compute_layouts[slot].get(); }
 
 	void SetDummyTexture(const std::string& name, TextureManager* tm);
 	TextureId DummyTexture() const { return dummy_texture; }
@@ -68,8 +66,8 @@ private:
 	std::shared_ptr<const BatchLayout> current_layout;
 	std::shared_ptr<const BatchLayout> slot_layouts[BUFFERING_LEVEL];
 
-	std::shared_ptr<const RenderSnap::ComputeLayout> current_compute_layout;
-	std::shared_ptr<const RenderSnap::ComputeLayout> slot_compute_layouts[BUFFERING_LEVEL];
+	std::shared_ptr<const ComputeLayout> current_compute_layout;
+	std::shared_ptr<const ComputeLayout> slot_compute_layouts[BUFFERING_LEVEL];
 
 	uint64_t batches_revision = 0;
 	uint64_t rebuild_epoch = 0;

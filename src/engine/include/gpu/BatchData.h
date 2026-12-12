@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -38,7 +39,7 @@ struct TextureBatch {
     // Тот же блоб, что у материала, а не копия: правку слайдером в инспекторе видно сразу.
     // Ссылка ВЛАДЕЮЩАЯ, поэтому материал вправе умереть раньше слепка (см. SpBinding::params).
     std::shared_ptr<std::vector<uint8_t>> params;
-    std::shared_ptr<const PushInstructions> push_instructions;
+    PushInstructions push_instructions;
     uint32_t indirect_command_index = 0;
     uint32_t draw_count = 0;
     bool enabled = true;
@@ -71,4 +72,22 @@ struct PassBatches {
 struct BatchLayout {
     std::vector<PassBatches> passes;
     BufferData* indirectBuffer = nullptr;
+};
+
+struct ComputeDispatch {
+    std::shared_ptr<SDL_GPUComputePipeline> pipeline;
+    PushInstructions push_instructions;
+    std::function<void(DispatchSizeBinder&, const void*)> dispatch_func;
+    std::vector<BufferData*> ro_storage_buffers;
+    std::vector<BufferData*> rw_storage_buffers;
+    std::vector<TextureAtlas*> ro_storage_textures;
+    std::vector<ComputeRWStorageTextureRef> rw_storage_textures;
+    std::vector<TextureAtlas*> texture_binding;
+    uint32_t threadcount_x = 1;
+    uint32_t threadcount_y = 1;
+    uint32_t threadcount_z = 1;
+};
+
+struct ComputeLayout {
+    std::vector<std::vector<ComputeDispatch>> passes;
 };

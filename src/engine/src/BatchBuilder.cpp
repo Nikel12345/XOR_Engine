@@ -2,7 +2,6 @@
 #include "BatchBuilder.h"
 #include "BaseComponents.h"
 #include "RenderCommandData.h"
-#include "RenderSnapshot.h"
 #include "PipeManager.h"
 #include "PassManager.h"
 #include "ShaderManager.h"
@@ -416,7 +415,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
                         texture_batch.variant_layout.material_index = section;
 
                         texture_batch.enabled = pushes.has_value();
-                        texture_batch.push_instructions = std::make_shared<const PushInstructions>(std::move(pushes).value_or(PushInstructions{}));
+                        texture_batch.push_instructions = std::move(pushes).value_or(PushInstructions{});
                     }
 
                     uint32_t& group = group_table.group_of[size_t(r) * pass_count + ordinal];
@@ -495,7 +494,7 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
     BufferManager* bm, TextureManager* tm) {
     if (!dirty_compute_batches.exchange(false)) return;
 
-    auto layout = std::make_shared<RenderSnap::ComputeLayout>();
+    auto layout = std::make_shared<ComputeLayout>();
     layout->passes.resize(pass_manager->GetOrderedComputePrepasses().size() + pass_manager->GetOrderedComputePasses().size());
 
     for (int32_t ci = 0; ci < sm->ComputePrograms().Count(); ++ci) {
@@ -511,7 +510,7 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         }
 
         std::string missing;
-        RenderSnap::ComputeDispatch dispatch{};
+        ComputeDispatch dispatch{};
         dispatch.dispatch_func = sm->GetDispatchInstruction(cell.name);
         dispatch.threadcount_x = shader->threadcount_x;
         dispatch.threadcount_y = shader->threadcount_y;

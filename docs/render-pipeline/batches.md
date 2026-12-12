@@ -237,7 +237,7 @@ storage-буферы стадии SDL держит в одном дескрип�
 предыдущего (см. [`frame.md`](frame.md), «Фазы `PrepareFunc`»).
 
 У compute-проходов дерева нет. `BuildComputeBatches` раскладывает compute-программы по спискам их
-проходов в отдельный слепок, `RenderSnap::ComputeLayout`, и собирает его заново целиком, когда
+проходов в отдельный слепок, `ComputeLayout` (тоже в `BatchData.h`), и собирает его заново целиком, когда
 взведён `SetDirtyComputeBatches`. Как слепок раздаётся слотам — в [`frame.md`](frame.md), как
 резолвятся ресурсы программы и почему важен её порядок — в
 [`../gpu/shaders/programs.md`](../gpu/shaders/programs.md).

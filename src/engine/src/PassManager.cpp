@@ -2,7 +2,6 @@
 #include "PassManager.h"
 #include "BufferManager.h"
 #include "TextureManager.h"
-#include "RenderSnapshot.h"
 #include "BatchData.h"
 
 PassManager::PassManager() {}
@@ -309,10 +308,10 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 void PassManager::ComputePassStandardBody(SDL_GPUCommandBuffer* cb, ComputePassStep* compute_step,
 	BufferManager* bm, const void* push_data_raw, const void* dispatch_data_raw, uint8_t pass_frame)
 {
-	const RenderSnap::ComputeLayout* layout = compute_layouts[pass_frame];
+	const ComputeLayout* layout = compute_layouts[pass_frame];
 	if (!layout || compute_step->ordinal >= layout->passes.size()) return;
 
-	for (const RenderSnap::ComputeDispatch& dispatch : layout->passes[compute_step->ordinal]) {
+	for (const ComputeDispatch& dispatch : layout->passes[compute_step->ordinal]) {
 		glm::uvec3 elements{ 1, 1, 1 };
 		if (dispatch.dispatch_func) {
 			DispatchSizeBinder dispatch_binder{};
@@ -460,7 +459,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 			tm->BindGPUFragmentSamplers(rp, global_sampler_count, res_batch.slot_atlases);
 			for (const auto& [_, texture_batch] : res_batch.texture_batches) {
 				const PushInput push_in{ push_data_raw, &texture_batch };
-				for (const PushInstruction& pi : *texture_batch.push_instructions)
+				for (const PushInstruction& pi : texture_batch.push_instructions)
 					pi.fn(PushConstantBinder{ cb, pi.stage, pi.uniform_slot, render_frame }, push_in);
 
 				SDL_DrawGPUIndexedPrimitivesIndirect(rp,
