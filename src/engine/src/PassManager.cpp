@@ -269,7 +269,7 @@ void PassManager::RenderPassStandardBody(SDL_GPUCommandBuffer* cb, RenderPassSte
 	if (render_pass_step->ordinal < stamped.per_pass.size()) {
 		const PassRegion& region = stamped.per_pass[render_pass_step->ordinal];
 		if (region_index >= region.command_blocks_count) {
-			Log::Warn("RenderPassStandardBody: pass '{}' draws block {}, but its region count instruction asked for {} - the draw reads a neighbour region",
+			Log::Error("RenderPassStandardBody: pass '{}' draws block {}, but its region count instruction gave {}",
 				render_pass_step->debug_name, region_index, region.command_blocks_count);
 		}
 		first_command = region.cmd_base + region_index * region.commands;
