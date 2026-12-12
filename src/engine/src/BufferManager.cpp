@@ -1,7 +1,7 @@
 ﻿#include "PCH.h"
 #include "BufferManager.h"
 
-BufferManager::BufferManager(SDL_GPUDevice* device, TransferManager* transfer_manager) : dev(device), trm(transfer_manager) {
+BufferManager::BufferManager(SDL_GPUDevice* device) : dev(device) {
 }
 
 BufferData* BufferManager::CreateBufferData(const BufferDataName& name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour, ResourceTag tags)

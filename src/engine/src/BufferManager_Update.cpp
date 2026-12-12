@@ -66,14 +66,14 @@ void BufferManager::CreatePostReadbackUpdateInstruction(const BufferDataName& na
     CreatePostReadbackUpdateInstruction(*bd, fn, size_fn);
 }
 
-TransferBufferData* BufferManager::ExecutePrePassUpdateInstruction(SDL_GPUCopyPass* cp)
+TransferBufferData* BufferManager::ExecutePrePassUpdateInstruction(SDL_GPUCopyPass* cp, TransferManager* trm)
 {
-    return _ExecuteUpdateInstructions(cp, prepass_update_instructions, prepass_upload_tasks);
+    return _ExecuteUpdateInstructions(cp, trm, prepass_update_instructions, prepass_upload_tasks);
 }
 
-TransferBufferData* BufferManager::ExecuteUpdateInstructions(SDL_GPUCopyPass* cp)
+TransferBufferData* BufferManager::ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, TransferManager* trm)
 {
-    return _ExecuteUpdateInstructions(cp, update_instructions, upload_tasks);
+    return _ExecuteUpdateInstructions(cp, trm, update_instructions, upload_tasks);
 }
 
 void BufferManager::ExecutePrePassUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx)
@@ -95,7 +95,7 @@ void BufferManager::_CreateUpdateInstruction(BufferData* buffer_data, std::vecto
     target_vector.push_back(std::move(instr));
 }
 
-TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, std::vector<UpdateInstruction>& target_instr_vector, std::vector<UploadTask>& target_task_vector)
+TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, TransferManager* trm, std::vector<UpdateInstruction>& target_instr_vector, std::vector<UploadTask>& target_task_vector)
 {
     target_task_vector.clear();
     target_task_vector.reserve(target_instr_vector.size());
@@ -125,7 +125,7 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
     TransferBufferData* tbd;
     {
         auto t = Prof::Clock::now();
-        tbd = _BuildUploadTasks(cp, target_task_vector);
+        tbd = _BuildUploadTasks(cp, trm, target_task_vector);
         Prof::Sim().Add("  [build_tasks + ensure_capacity]", Prof::MsSince(t));
     }
 
@@ -147,7 +147,7 @@ TransferBufferData* BufferManager::_ExecuteUpdateInstructions(SDL_GPUCopyPass* c
     }
     return tbd;
 }
-TransferBufferData* BufferManager::_BuildUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadTask>& target_vector)
+TransferBufferData* BufferManager::_BuildUploadTasks(SDL_GPUCopyPass* cp, TransferManager* trm, std::vector<UploadTask>& target_vector)
 {
     uint8_t li = logic_index.load();
     std::unordered_map<BufferData*, std::vector<std::pair<uint32_t, uint32_t>>> buffers_pieces;
@@ -239,7 +239,7 @@ void BufferManager::UploadToTransferBuffer(UploadTask* task, Uint32 size, const 
     SDL_memcpy(dst, data, size);
 }
 
-TransferBufferData* BufferManager::ExecuteReadBackInstructionsSize()
+TransferBufferData* BufferManager::ExecuteReadBackInstructionsSize(TransferManager* trm)
 {
     download_tasks.clear();
     download_tasks.reserve(readback_instructions.size());
@@ -252,10 +252,10 @@ TransferBufferData* BufferManager::ExecuteReadBackInstructionsSize()
         download_tasks.push_back(task);
     }
 
-    return _BuildDownloadTasks();
+    return _BuildDownloadTasks(trm);
 }
 
-TransferBufferData* BufferManager::_BuildDownloadTasks() {
+TransferBufferData* BufferManager::_BuildDownloadTasks(TransferManager* trm) {
     std::unordered_map<BufferData*, uint32_t> buffers_used_data_size;
     uint32_t tb_size = 0;
 
@@ -284,9 +284,9 @@ void BufferManager::ExecuteReadBackInstructionsReader()
     download_tasks.clear();
 }
 
-TransferBufferData* BufferManager::ExecutePostReadbackInstructions(SDL_GPUCopyPass* cp)
+TransferBufferData* BufferManager::ExecutePostReadbackInstructions(SDL_GPUCopyPass* cp, TransferManager* trm)
 {
-    return _ExecuteUpdateInstructions(cp, post_readback_update_instructions, post_readback_upload_tasks);
+    return _ExecuteUpdateInstructions(cp, trm, post_readback_update_instructions, post_readback_upload_tasks);
 }
 
 void BufferManager::ExecutePostreadBackUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx)

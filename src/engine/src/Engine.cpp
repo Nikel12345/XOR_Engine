@@ -290,7 +290,7 @@ Engine::Engine(const EngineConfig& cfg)
 	size_state.window_size.store(EngineSizeState::Pack(cfg.width, cfg.height), std::memory_order_relaxed);
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
-	buffer_manager = new BufferManager(dev, transfer_manager);
+	buffer_manager = new BufferManager(dev);
 	texture_manager = new TextureManager(dev);
 	DefaultResourceSet::CreateDefaultBuffers(buffer_manager);
 	DefaultResourceSet::CreateDefaultTextureResources(texture_manager);

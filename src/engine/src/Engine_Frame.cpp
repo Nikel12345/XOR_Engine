@@ -167,7 +167,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 		TransferBufferData* tbd;
 		{
 			PROF_SCOPE(Sim, "  exec_update_instructions (total)");
-			tbd = buffer_manager->ExecuteUpdateInstructions(cp.Raw());
+			tbd = buffer_manager->ExecuteUpdateInstructions(cp.Raw(), transfer_manager);
 		}
 		if (model_manager->CommitUploadTasks()) batch_builder->SetDirtyBatches(true);
 		cp.End();
@@ -184,7 +184,7 @@ void Engine::PrepareFuncPrepassUndepended(uint8_t slot)
 	TransferBufferData* undepended_tbd;
 	{
 		PROF_SCOPE(Sim, "  exec_update_instructions (total)");
-		pending_upload_tbs[slot] = buffer_manager->ExecuteUpdateInstructions(upload_cp.Raw());
+		pending_upload_tbs[slot] = buffer_manager->ExecuteUpdateInstructions(upload_cp.Raw(), transfer_manager);
 	}
 	if (model_manager->CommitUploadTasks()) batch_builder->SetDirtyBatches(true);
 	{
@@ -246,7 +246,7 @@ void Engine::PrepareFuncPrepassDepended(uint8_t slot)
 	SDL_GPUCommandBuffer* cb0 = SDL_AcquireGPUCommandBuffer(dev);
 	SDL_GPUCopyPass* cp0 = SDL_BeginGPUCopyPass(cb0);
 
-	TransferBufferData* prepass_tbd = buffer_manager->ExecutePrePassUpdateInstruction(cp0);
+	TransferBufferData* prepass_tbd = buffer_manager->ExecutePrePassUpdateInstruction(cp0, transfer_manager);
 	buffer_manager->ExecutePrePassUploadTasks(cp0, slot);
 
 	SDL_EndGPUCopyPass(cp0);
@@ -269,7 +269,7 @@ void Engine::PrepareFuncPrepassDepended(uint8_t slot)
 	SDL_GPUCommandBuffer* cb2 = SDL_AcquireGPUCommandBuffer(dev);
 	SDL_GPUCopyPass* cp2 = SDL_BeginGPUCopyPass(cb2);
 
-	TransferBufferData* readback_tbd = buffer_manager->ExecuteReadBackInstructionsSize();
+	TransferBufferData* readback_tbd = buffer_manager->ExecuteReadBackInstructionsSize(transfer_manager);
 	buffer_manager->ExecuteDownloadTasks(cp2, slot);
 
 	SDL_EndGPUCopyPass(cp2);
@@ -284,7 +284,7 @@ void Engine::PrepareFuncPrepassDepended(uint8_t slot)
 
 	SDL_GPUCommandBuffer* cb3 = SDL_AcquireGPUCommandBuffer(dev);
 	SDL_GPUCopyPass* cp3 = SDL_BeginGPUCopyPass(cb3);
-	TransferBufferData* postreadback_tbd = buffer_manager->ExecutePostReadbackInstructions(cp3);
+	TransferBufferData* postreadback_tbd = buffer_manager->ExecutePostReadbackInstructions(cp3, transfer_manager);
 	buffer_manager->ExecutePostreadBackUploadTasks(cp3, slot);
 	SDL_EndGPUCopyPass(cp3);
 

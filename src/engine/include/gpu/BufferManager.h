@@ -56,7 +56,7 @@ using BufferDataRegistry = ResourceRegistry<BufferDataCell, BufferId>;
 class BufferManager
 {
 public:
-	BufferManager(SDL_GPUDevice* device, TransferManager* transfer_manager);
+	BufferManager(SDL_GPUDevice* device);
 	BufferData* CreateBufferData(const BufferDataName& name, Uint32 size, BufferDataType type, ResizeBehaviour resize_behaviour = ResizeBehaviour::RESIZE_ONLY, ResourceTag tags = ResourceTag::None);
 
 	void BakePending();
@@ -76,17 +76,17 @@ public:
 	void CreatePostReadbackUpdateInstruction(BufferData& buffer_data, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
 	void CreatePostReadbackUpdateInstruction(const BufferDataName& name, UpdateInstructionUpdaterFunc fn, UpdateInstructionSizeFunc size_fn);
 
-	TransferBufferData* ExecutePrePassUpdateInstruction(SDL_GPUCopyPass* cp);
+	TransferBufferData* ExecutePrePassUpdateInstruction(SDL_GPUCopyPass* cp, TransferManager* trm);
 	void ExecutePrePassUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx);
 
-	TransferBufferData* ExecuteUpdateInstructions(SDL_GPUCopyPass* cp);
+	TransferBufferData* ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, TransferManager* trm);
 	void ExecuteUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx);
 
-	TransferBufferData* ExecuteReadBackInstructionsSize();
+	TransferBufferData* ExecuteReadBackInstructionsSize(TransferManager* trm);
 	void ExecuteDownloadTasks(SDL_GPUCopyPass* cp, uint8_t idx);
 	void ExecuteReadBackInstructionsReader();
 
-	TransferBufferData* ExecutePostReadbackInstructions(SDL_GPUCopyPass* cp);
+	TransferBufferData* ExecutePostReadbackInstructions(SDL_GPUCopyPass* cp, TransferManager* trm);
 	void ExecutePostreadBackUploadTasks(SDL_GPUCopyPass* cp, uint8_t idx);
 
 	bool BindGPUIndexBuffer(SDL_GPURenderPass* rp, const BufferData* buffer_data, Uint32 offset);
@@ -130,15 +130,14 @@ public:
 
 private:
 	void _CreateUpdateInstruction(BufferData* buffer_data, std::vector<UpdateInstruction>& target_vector, UpdateInstructionUpdaterFunc fn = nullptr, UpdateInstructionSizeFunc size_fn = nullptr, UpdateInstructionOffsetFunc offset_fn = nullptr);
-	TransferBufferData* _ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, std::vector<UpdateInstruction>& target_instr_vector, std::vector<UploadTask>& target_task_vector);
-	TransferBufferData* _BuildUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadTask>& target_vector);
-	TransferBufferData* _BuildDownloadTasks();
+	TransferBufferData* _ExecuteUpdateInstructions(SDL_GPUCopyPass* cp, TransferManager* trm, std::vector<UpdateInstruction>& target_instr_vector, std::vector<UploadTask>& target_task_vector);
+	TransferBufferData* _BuildUploadTasks(SDL_GPUCopyPass* cp, TransferManager* trm, std::vector<UploadTask>& target_vector);
+	TransferBufferData* _BuildDownloadTasks(TransferManager* trm);
 	void _ExecuteUploadTasks(SDL_GPUCopyPass* cp, std::vector<UploadTask>& target_vector, uint8_t idx);
 
 	SDL_GPUBuffer* CreateBuffer(Uint32 size, SDL_GPUBufferUsageFlags usage);
 
 	SDL_GPUDevice* dev = nullptr;
-	TransferManager* trm = nullptr;
 	std::vector<BufferData*> pending_bakes;
 	BufferDataRegistry buffers_data;
 
