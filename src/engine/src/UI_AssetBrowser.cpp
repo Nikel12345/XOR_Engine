@@ -88,7 +88,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                     if (tinted) break;
                 }
             }
-            else if (const TextureHandle* h = tm->GetTextureHandle(albedo); !h || !h->atlas)
+            else if (const TextureHandle* h = tm->GetTextureHandle(albedo); !h || !tm->GetTextureAtlas(h->atlas_id))
                 pv = texture_preview(ctx->GetBatchBuilder()->DummyTexture());
             return pv;
         };

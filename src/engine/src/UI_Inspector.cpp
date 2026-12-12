@@ -680,7 +680,7 @@ namespace {
                     atlasSel = ctx->GetTextureManager()->AtlasNameOf(h->atlas_id);
                     std::snprintf(pathBuf, sizeof pathBuf, "%s", h->source_path.c_str());
                     convSel = h->conv;
-                    cubeSel = IsCubeAtlas(h->atlas);
+                    cubeSel = IsCubeAtlas(ctx->GetTextureManager()->GetTextureAtlas(h->atlas_id));
                 }
             }
             else pathBuf[0] = '\0';

@@ -268,8 +268,9 @@ static void SaveTextures(const std::string& dir, TextureManager* tm)
 		const std::shared_ptr<TextureHandle>& h = cell.object;
 		if (!h || HasTag(h->tags, ResourceTag::CodeOwned) || h->source_path.empty()) continue;
 		yyjson_mut_val* t = yyjson_mut_arr_add_obj(d.doc, arr);
-		const bool cube = h->atlas && (h->atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE
-		                            || h->atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
+		const TextureAtlas* atlas = tm->GetTextureAtlas(h->atlas_id);
+		const bool cube = atlas && (atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE
+		                         || atlas->tci.type == SDL_GPU_TEXTURETYPE_CUBE_ARRAY);
 		yyjson_mut_obj_add_strcpy(d.doc, t, "name",  name.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, t, "atlas", tm->AtlasNameOf(h->atlas_id).c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, t, "path",  h->source_path.c_str());

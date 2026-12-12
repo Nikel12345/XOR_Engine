@@ -162,19 +162,17 @@ void TextureManager::BakePending()
 TextureHandle* TextureManager::CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span, ResourceTag tags)
 {
 	const AtlasId atlas_id = atlases_data.Find(atlas_name);
-	TextureAtlas* atlas = atlases_data.Get(atlas_id);
-    if (!atlas) {
+    if (!atlases_data.Get(atlas_id)) {
         Log::Warn("Texture atlas '{}' not found for texture '{}'", atlas_name, name);
         upload_buffer.Release(pixels);
         return nullptr;
 	}
-	TextureHandle* handle = CreateTexture(name, atlas, w, h, pixels, layer_span, tags);
-	if (handle) handle->atlas_id = atlas_id;
-	return handle;
+	return CreateTexture(name, atlas_id, w, h, pixels, layer_span, tags);
 }
 
-TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span, ResourceTag tags)
+TextureHandle* TextureManager::CreateTexture(const std::string& name, AtlasId atlas_id, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span, ResourceTag tags)
 {
+	TextureAtlas* atlas = atlases_data.Get(atlas_id);
 	if (!atlas) {
         Log::Warn("Invalid atlas provided for texture '{}'", name);
         upload_buffer.Release(pixels);
@@ -201,7 +199,7 @@ TextureHandle* TextureManager::CreateTexture(const std::string& name, TextureAtl
     }
 
     auto owned_handle = std::make_shared<TextureHandle>();
-    owned_handle->atlas = atlas;
+    owned_handle->atlas_id = atlas_id;
 
     TextureHandle* handle = owned_handle.get();
     handle->width = w;
@@ -420,7 +418,7 @@ void TextureManager::CreateUploadTask(TextureId id, TextureHandle* handle, uint3
 
 bool TextureManager::_PlaceTask(UploadTaskTexture& task) {
     using namespace rectpack2D;
-    TextureAtlas* atlas = task.target_handle->atlas;
+    TextureAtlas* atlas = atlases_data.Get(task.target_handle->atlas_id);
     task.atlas = atlas;
     auto& packer_uptr = atlas_packers[atlas];
     if (!packer_uptr) packer_uptr = std::make_unique<AtlasPacker>();
@@ -599,7 +597,7 @@ void TextureManager::_ReleasePendingRegions() {
 void TextureManager::RequestAtlasUploads(const TextureAtlas* atlas)
 {
     for (UploadTaskTexture& task : texture_upload_tasks)
-        if (task.stage == UploadStage::Waiting && task.target_handle->atlas == atlas)
+        if (task.stage == UploadStage::Waiting && atlases_data.Get(task.target_handle->atlas_id) == atlas)
             task.stage = UploadStage::Requested;
 }
 
@@ -827,7 +825,7 @@ bool TextureManager::DeleteTextureHandle(TextureId id, NameSlot slot)
     }
     TextureData* placement = &handle->texture_data;
 
-    if (TextureAtlas* atlas = handle->atlas) {
+    if (TextureAtlas* atlas = atlases_data.Get(handle->atlas_id)) {
         // Немедленно и именно здесь: atlas->textures держит указатель внутрь хэндла, который
         // умрёт ниже.
         auto& placements = atlas->textures;

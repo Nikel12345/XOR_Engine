@@ -82,7 +82,7 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 				SDL_DestroySurface(bgra);
 				// имена глиф-текстур с "__" (движковая инфраструктура; в textures.json не пишутся)
 				g.handle = tm->CreateTexture("glyph_" + name + "_" + std::to_string(cp),
-				                             fd.atlas, static_cast<uint32_t>(s->w), static_cast<uint32_t>(s->h),
+				                             font_atlas, static_cast<uint32_t>(s->w), static_cast<uint32_t>(s->h),
 				                             r8);
 				if (g.handle) g.handle->tags = ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System;
 			}

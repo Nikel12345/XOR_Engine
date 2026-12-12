@@ -72,7 +72,7 @@ public:
 	TextureAtlas* CreateTextureAtlas(const std::string& name, SDL_GPUTextureCreateInfo tci, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	TextureAtlas* CreateTextureAtlas(const std::string& name, TextureAtlas* existing_atlas, SDL_GPUSampler* sampler, ResourceTag tags = ResourceTag::None);
 	TextureHandle* CreateTexture(const std::string& name, const std::string& atlas_name, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
-	TextureHandle* CreateTexture(const std::string& name, TextureAtlas* atlas, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
+	TextureHandle* CreateTexture(const std::string& name, AtlasId atlas, uint32_t w, uint32_t h, UploadRegion pixels, uint32_t layer_span = 1, ResourceTag tags = ResourceTag::None);
 
 	UploadRegion ReserveUpload(uint32_t size) { return upload_buffer.Reserve(size); }
 	// Указатель живёт до следующего ReserveUpload: рост буфера переаллоцирует его.

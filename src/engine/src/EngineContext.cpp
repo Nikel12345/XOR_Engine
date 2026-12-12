@@ -128,8 +128,8 @@ TextureHandle* EngineContext::CreateTextureFromFile(const TextureName& name, con
 			bytes[i] = std::byte{ static_cast<unsigned char>(255 - std::to_integer<int>(bytes[i])) };
 	}
 
-	TextureHandle* h = texture_manager->CreateTexture(name, atlas, width, height, pixels, 1, tags);
-	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; h->conv = conv; batch_builder->SetDirtyBatches(true); }
+	TextureHandle* h = texture_manager->CreateTexture(name, texture_manager->AtlasIdOf(atlas_name), width, height, pixels, 1, tags);
+	if (h) { h->source_path = path; h->conv = conv; batch_builder->SetDirtyBatches(true); }
 	return h;
 }
 
@@ -160,8 +160,8 @@ TextureHandle* EngineContext::CreateCubeMapTexture(const TextureName& name, cons
 		return nullptr;
 	}
 
-	TextureHandle* h = texture_manager->CreateTexture(name, atlas, face_size, face_size, pixels, 6, tags);
-	if (h) { h->atlas_id = texture_manager->AtlasIdOf(atlas_name); h->source_path = path; batch_builder->SetDirtyBatches(true); }
+	TextureHandle* h = texture_manager->CreateTexture(name, texture_manager->AtlasIdOf(atlas_name), face_size, face_size, pixels, 6, tags);
+	if (h) { h->source_path = path; batch_builder->SetDirtyBatches(true); }
 	return h;
 }
 

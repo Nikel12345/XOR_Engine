@@ -99,7 +99,7 @@ GpuResourceBatchKey HashGpuResourceBatchKey(const std::vector<BufferId>& vertex_
     };
     mix_buffers(vertex_storage_buffers);
     mix_buffers(fragment_storage_buffers);
-    for (const TextureHandle* h : block_handles) mix(reinterpret_cast<GpuResourceBatchKey>(h ? h->atlas : nullptr));
+    for (const TextureHandle* h : block_handles) mix(std::hash<AtlasId>{}(h ? h->atlas_id : AtlasId{}));
     return MixKey(key);
 }
 
@@ -128,7 +128,7 @@ void BatchBuilder::SetDummyTexture(const std::string& name, TextureManager* tm)
     dummy_texture = tm->InternTexture(name);
     const TextureHandle* handle = tm->GetTextureHandle(dummy_texture);
     if (!handle) return;
-    TextureAtlas* atlas = handle->atlas;
+    TextureAtlas* atlas = tm->GetTextureAtlas(handle->atlas_id);
     if (!atlas) return;
 
     // Своего материала у dummy нет, поэтому SAMPLER его атласу объявляем здесь.
@@ -140,7 +140,8 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
 {
     const ShaderProgram& sp = *sm->GetShaderProgram(binding.sp);
     const TextureHandle* dummy = tm ? tm->GetTextureHandle(dummy_texture) : nullptr;
-    if (dummy && !dummy->atlas) dummy = nullptr;
+    auto atlas_of = [tm](const TextureHandle* h) { return h ? tm->GetTextureAtlas(h->atlas_id) : nullptr; };
+    if (!atlas_of(dummy)) dummy = nullptr;
 
     const VariativeRoles cells = CollectVariativeRoles(material);
     std::vector<const TextureHandle*> block_handles;
@@ -169,19 +170,19 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
 
         const TextureHandle* def = (names && !names->empty() && tm)
             ? tm->GetTextureHandle((*names)[0]) : nullptr;
-        if (!def || !def->atlas) {
+        if (!atlas_of(def)) {
             if (tm && names && !names->empty() && (*names)[0])
                 Log::Warn("Material '{}': texture '{}' (role {}, shader program '{}') not found - dummy texture is used.",
                     material_name, tm->TextureNameOf((*names)[0]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp));
             def = dummy;
         }
         else if (def->texture_data.uv_scale_x == 0 && !has_cell && dummy
-                 && dummy->atlas->tci.type == def->atlas->tci.type)
+                 && atlas_of(dummy)->tci.type == atlas_of(def)->tci.type)
             def = dummy;
 
         lay.uvl.push_back(def ? MakeUVL(def->texture_data) : UVL_Block{});
         block_handles.push_back(def);
-        lay.slot_atlases.push_back(def ? def->atlas : nullptr);
+        lay.slot_atlases.push_back(atlas_of(def));
 
         uint32_t count = 1;
 
@@ -194,15 +195,16 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
                     material_name, TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp), names->size(), placed + 1, MAX_UVL_BLOCKS);
             for (size_t v = 1; v <= placed; ++v) {
                 const TextureHandle* h = tm ? tm->GetTextureHandle((*names)[v]) : nullptr;
-                const TextureAtlas* slot_atlas = def ? def->atlas : nullptr;
-                if (!h || !h->atlas || h->atlas != slot_atlas) {
-                    if (tm && (*names)[v] && (!h || !h->atlas))
+                const TextureAtlas* slot_atlas = atlas_of(def);
+                const TextureAtlas* variant_atlas = atlas_of(h);
+                if (!variant_atlas || variant_atlas != slot_atlas) {
+                    if (tm && (*names)[v] && !variant_atlas)
                         Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') not found - the default is drawn in its place.",
                             material_name, tm->TextureNameOf((*names)[v]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp));
-                    else if (tm && h && h->atlas)
+                    else if (tm && variant_atlas)
                         Log::Warn("Material '{}': texture variant '{}' (role {}, shader program '{}') lives in atlas '{}', the slot binds '{}' - the default is drawn in its place.",
                             material_name, tm->TextureNameOf((*names)[v]), TextureSlotRoleName(role, "?"), sm->ShaderProgramNameOf(binding.sp),
-                            tm->AtlasNameOf(h->atlas), tm->AtlasNameOf(slot_atlas));
+                            tm->AtlasNameOf(h->atlas_id), tm->AtlasNameOf(slot_atlas));
                     h = def;
                 }
                 else if (h->texture_data.uv_scale_x == 0) h = def;

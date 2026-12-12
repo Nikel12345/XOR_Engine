@@ -39,7 +39,6 @@ struct TextureAtlas{
 };
 
 struct TextureHandle {
-	TextureAtlas* atlas = nullptr;
 	TextureData texture_data{};
 	uint32_t width = 0;
 	uint32_t height = 0;

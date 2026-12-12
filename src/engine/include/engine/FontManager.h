@@ -15,7 +15,7 @@ struct TextureAtlas;
 struct UploadTask;
 
 // Один растеризованный глиф в глиф-атласе. Всё об атлас-ячейке — в handle (единый источник):
-// атлас = handle->atlas, UVL = handle->texture_data (валиден ПОСЛЕ коммита заливки), пиксельный
+// атлас = handle->atlas_id, UVL = handle->texture_data (валиден ПОСЛЕ коммита заливки), пиксельный
 // размер = handle->width/height. Дублировать их тут не нужно.
 struct GlyphInfo {
 	uint32_t       codepoint = 0;

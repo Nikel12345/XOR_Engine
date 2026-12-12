@@ -81,7 +81,7 @@ void MaterialManager::CollectSamplerUsage(const Material* m, TextureManager* tm)
 	for (const auto& [role, tex_ids] : m->textures)
 	for (TextureId tex_id : tex_ids) {
 		const TextureHandle* h = tm->GetTextureHandle(tex_id);
-		if (h && h->atlas) h->atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+		if (TextureAtlas* atlas = h ? tm->GetTextureAtlas(h->atlas_id) : nullptr) atlas->tci.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
 	}
 }
 
