@@ -12,6 +12,7 @@ class ModelManager;
 struct BufferData;
 struct UploadTask;
 struct PassBatches;
+struct GroupRange;
 
 inline constexpr uint32_t kGroupLevelBits = std::bit_width(MAX_MODEL_LODS - 1u);
 
@@ -50,7 +51,8 @@ public:
     void SetRowBuffers(const BufferData* pib, const BufferData* out_pib);
 
     // Sim-поток, фаза размеров: дерево и регионы слота уже устоялись. Идемпотентно в пределах кадра.
-    void Stamp(PassManager* pm, ModelManager* mm, const std::vector<PassBatches>& passes, uint64_t revision, uint8_t slot);
+    void Stamp(PassManager* pm, ModelManager* mm, const std::vector<PassBatches>& passes, const std::vector<GroupRange>& ranges,
+               uint64_t revision, uint8_t slot);
 
     const CullPassLayout& Pass(uint8_t slot, uint32_t ordinal) const;
     uint32_t TotalOut(uint8_t slot) const { return total_out[slot]; }
@@ -61,7 +63,7 @@ public:
     void     StoreTable(BufferManager* bm, UploadTask* task, Table table, uint64_t revision, uint8_t slot);
 
 private:
-    void Rebuild(const std::vector<PassBatches>& passes, uint64_t revision);
+    void Rebuild(const std::vector<PassBatches>& passes, const std::vector<GroupRange>& ranges, uint64_t revision);
     void FillModels(ModelManager* mm);
     uint32_t ModelIndex(ModelId model);
     uint32_t Bytes(Table table) const;

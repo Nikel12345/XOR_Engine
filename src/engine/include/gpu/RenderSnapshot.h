@@ -23,42 +23,6 @@ namespace RenderSnap {
         uint32_t num_lights = 0;
     };
 
-    struct TextureBatchSnap {
-        std::vector<UVL_Block> texture_uvl;
-        VariantLayout variant_layout;
-        // Тот же блоб, что у материала, а не копия: правку слайдером в инспекторе видно сразу.
-        // Ссылка ВЛАДЕЮЩАЯ, поэтому материал вправе умереть раньше слепка (см. SpBinding::params).
-        std::shared_ptr<std::vector<uint8_t>> params;
-        std::shared_ptr<const PushInstructions> push_instructions;
-        uint32_t indirect_command_index = 0;
-        uint32_t draw_count = 0;
-    };
-
-    struct GpuResourceBatchSnap {
-        std::vector<BufferData*> vertexStorageBuffers;
-        std::vector<BufferData*> fragmentStorageBuffers;
-        std::vector<TextureAtlas*> slot_atlases;
-        std::vector<TextureBatchSnap> texture_batches;
-    };
-
-    struct ShaderBatchSnap {
-        std::shared_ptr<SDL_GPUGraphicsPipeline> pipeline;
-        std::vector<BufferData*> vertexBuffers;
-        BufferData* indexBuffer = nullptr;
-        std::vector<GpuResourceBatchSnap> resource_batches;
-    };
-
-    struct PassBatchSnap {
-        std::vector<ShaderBatchSnap> shader_batches;
-        std::vector<TextureAtlas*> global_atlases;
-        uint32_t num_commands = 0;
-    };
-
-    struct BatchLayout {
-        std::vector<PassBatchSnap> passes;
-        BufferData* indirectBuffer = nullptr;
-    };
-
     struct ComputeDispatch {
         std::shared_ptr<SDL_GPUComputePipeline> pipeline;
         PushInstructions push_instructions;

@@ -12,8 +12,8 @@
 #include "ResourceId.h"
 
 
-// Слепок группы draw'а — только по указателю в PushInput (полный тип у потребителя).
-namespace RenderSnap { struct TextureBatchSnap; }
+// Текстурный узел дерева батчей — только по указателю в PushInput (полный тип у потребителя).
+struct TextureBatch;
 
 struct ShaderDefine {
     std::string name;
@@ -24,8 +24,8 @@ using ShaderDefines = std::vector<ShaderDefine>;
 enum class PushStage : uint8_t { Vertex, Fragment, Compute };
 
 struct PushInput {
-    const void*                         pass_state    = nullptr;
-    const RenderSnap::TextureBatchSnap* texture_batch = nullptr;
+    const void*         pass_state    = nullptr;
+    const TextureBatch* texture_batch = nullptr;
 };
 
 struct PushConstantBinder {

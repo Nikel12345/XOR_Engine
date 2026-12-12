@@ -152,6 +152,7 @@ set(ENGINEGPU_HDR
     include/gpu/GeometryPool.h
     include/gpu/RenderCommandData.h
     include/gpu/RenderSnapshot.h
+    include/gpu/BatchData.h
     include/gpu/GpuContext.h
     include/gpu/SparseRankChannel.h
     include/gpu/RangeAllocator.h

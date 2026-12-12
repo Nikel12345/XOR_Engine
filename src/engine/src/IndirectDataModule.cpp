@@ -4,6 +4,7 @@
 #include "PassManager.h"
 #include "RenderSnapshot.h"
 #include "BatchBuilder.h"
+#include "DrawPopulation.h"
 #include "ModelData.h"
 
 IndirectDataModule::IndirectDataModule()
@@ -32,8 +33,8 @@ uint32_t IndirectDataModule::CalculateIndirectSize(const PassRegions& regions, u
 	return total_size;
 }
 
-void IndirectDataModule::StoreIndirect(BufferManager* bm, const std::vector<PassBatches>& passes, UploadTask* task,
-                                       const PassRegions& regions, uint64_t revision, uint8_t slot)
+void IndirectDataModule::StoreIndirect(BufferManager* bm, const std::vector<PassBatches>& passes, const std::vector<GroupRange>& ranges,
+                                       UploadTask* task, const PassRegions& regions, uint64_t revision, uint8_t slot)
 {
 	if (revision == last_revision[slot] && SameRegions(regions, last_regions[slot])) return;
 	last_revision[slot] = revision;
@@ -51,12 +52,13 @@ void IndirectDataModule::StoreIndirect(BufferManager* bm, const std::vector<Pass
 				for (const auto& [_, res_batch] : shader_batch.resource_batches) {
 					for (const auto& [_, texture_batch] : res_batch.texture_batches) {
 						for (const auto& [_, command_batch] : texture_batch.command_batches) {
+							const GroupRange& group = ranges[command_batch.group];
 							SDL_GPUIndexedIndirectDrawCommand data;
 							data.num_indices = command_batch.submesh.index_count;
-							data.num_instances = command_batch.instanceCount;
+							data.num_instances = command_batch.level == 0 ? group.size : 0u;
 							data.first_index = command_batch.submesh.index_offset;
 							data.vertex_offset = command_batch.submesh.vertex_offset;
-							data.first_instance = command_batch.firstInstance;
+							data.first_instance = group.first;
 
 							bm->UploadToTransferBuffer(task, sizeof(data), &data);
 						}

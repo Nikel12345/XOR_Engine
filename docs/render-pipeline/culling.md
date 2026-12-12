@@ -240,8 +240,8 @@ px = radius * proj[1][1] * (height/2) / w
   без пересборки дерева оставляет группе прежние уровни и команды, поэтому `UpsertModel` и
   `EngineContext::SetModelLods` взводят пересборку.
 - **`CullGroupLayout` и `CullModel` совпадают со своими HLSL-копиями байт в байт.**
-- **Обходы групп и команд в `CullingDataModule` совпадают с `DrawPopulation::Scatter`,
-  `BatchBuilder::ApplyPopulation`, `BatchBuilder::BuildLayoutSnapshot` и `StoreIndirect`.**
+- **Обходы групп и команд в `CullingDataModule` совпадают с `DrawPopulation::Scatter`, нумерацией в
+  конце `BatchBuilder::BuildRenderBatches` и `StoreIndirect`.**
 - **Экранный размер считается только для сфер перед камерой.**
 - **Тень дефолтного набора рисует уровень, выбранный по камере игрока**, поэтому совпадает с объектом.
 - Цена пер-проходной раскладки — диспатч на проход: мелкие проходы дают микро-диспатчи, пустые

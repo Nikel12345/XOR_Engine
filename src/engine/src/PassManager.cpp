@@ -3,6 +3,7 @@
 #include "BufferManager.h"
 #include "TextureManager.h"
 #include "RenderSnapshot.h"
+#include "BatchData.h"
 
 PassManager::PassManager() {}
 
@@ -378,7 +379,7 @@ void PassManager::CreateRegionCountInstruction(const RenderPassName& name, std::
 	region_count_instructions[id] = std::move(fn);
 }
 
-void PassManager::StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layout)
+void PassManager::StampRegions(uint8_t slot, const BatchLayout* layout)
 {
 	PassRegions& stamped = regions[slot];
 	stamped.per_pass.clear();
@@ -424,7 +425,7 @@ PassManager::~PassManager()
 inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPURenderPass* rp, const RenderPassStep& render_pass_step, BufferManager* bm, TextureManager* tm, uint32_t additional_offset, const void* push_data_raw)
 {
 	if (!render_layout || render_pass_step.ordinal >= render_layout->passes.size()) return;
-	const RenderSnap::PassBatchSnap& pass_list = render_layout->passes[render_pass_step.ordinal];
+	const PassBatches& pass_list = render_layout->passes[render_pass_step.ordinal];
 
 	SDL_GPUBuffer* indirect_buf = bm->_GetGPUBufferForFrame(render_layout->indirectBuffer, render_frame);
 	if (!indirect_buf) {
@@ -435,7 +436,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 	const uint32_t global_sampler_count = safe_u32(pass_list.global_atlases.size());
 
 	int draw_calls = 0;
-	for (const RenderSnap::ShaderBatchSnap& shader_batch : pass_list.shader_batches)
+	for (const auto& [_, shader_batch] : pass_list.shader_batches)
 	{
 		SDL_BindGPUGraphicsPipeline(rp, shader_batch.pipeline.get());
 		tm->BindGPUFragmentSamplers(rp, 0, pass_list.global_atlases);
@@ -449,7 +450,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 			continue;
 		}
 
-		for (const RenderSnap::GpuResourceBatchSnap& res_batch : shader_batch.resource_batches) {
+		for (const auto& [_, res_batch] : shader_batch.resource_batches) {
 			if (!res_batch.vertexStorageBuffers.empty()) {
 				bm->BindGPUVertexStorageBuffers(rp, 0, res_batch.vertexStorageBuffers, render_frame);
 			}
@@ -457,7 +458,7 @@ inline void PassManager::ExecuteRenderBatches(SDL_GPUCommandBuffer* cb, SDL_GPUR
 				bm->BindGPUFragmentStorageBuffers(rp, 0, res_batch.fragmentStorageBuffers, render_frame);
 			}
 			tm->BindGPUFragmentSamplers(rp, global_sampler_count, res_batch.slot_atlases);
-			for (const RenderSnap::TextureBatchSnap& texture_batch : res_batch.texture_batches) {
+			for (const auto& [_, texture_batch] : res_batch.texture_batches) {
 				const PushInput push_in{ push_data_raw, &texture_batch };
 				for (const PushInstruction& pi : *texture_batch.push_instructions)
 					pi.fn(PushConstantBinder{ cb, pi.stage, pi.uniform_slot, render_frame }, push_in);

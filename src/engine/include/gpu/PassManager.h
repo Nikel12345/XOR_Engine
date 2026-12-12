@@ -15,7 +15,8 @@
 #include "config.h"
 
 struct Material;
-namespace RenderSnap { struct BatchLayout; struct ComputeLayout; }
+struct BatchLayout;
+namespace RenderSnap { struct ComputeLayout; }
 
 struct PassRegion {
     uint32_t command_blocks_count = 0;
@@ -71,12 +72,12 @@ public:
 	void ComputePassStandardBody(SDL_GPUCommandBuffer* cb, ComputePassStep* compute_pass, BufferManager* bm, const void* push_data_raw, const void* dispatch_data_raw, uint8_t pass_frame);
 	void BlitPassStandardBody(SDL_GPUCommandBuffer* cb, BlitPassStep& blit_pass);
 
-	void SetRenderFrame(uint8_t frame, const RenderSnap::BatchLayout* layout) { render_frame = frame; render_layout = layout; }
+	void SetRenderFrame(uint8_t frame, const BatchLayout* layout) { render_frame = frame; render_layout = layout; }
 	uint8_t RenderFrame() const { return render_frame; }
 
 	void CreateRegionCountInstruction(const RenderPassName& name, std::function<uint32_t(uint8_t)> fn);
 
-	void StampRegions(uint8_t slot, const RenderSnap::BatchLayout* layout);
+	void StampRegions(uint8_t slot, const BatchLayout* layout);
 	const PassRegions& AskRegions(uint8_t slot) const { return regions[slot]; }
 	void StampComputeLayout(uint8_t slot, const RenderSnap::ComputeLayout* layout) { compute_layouts[slot] = layout; }
 	RenderPassStep* GetRenderPassStep(const RenderPassName& name, bool no_log = false);
@@ -120,7 +121,7 @@ private:
 	TextureAtlas swapchain_atlas{};
 
 	uint8_t render_frame = 0;
-	const RenderSnap::BatchLayout* render_layout = nullptr;
+	const BatchLayout* render_layout = nullptr;
 
 	std::unordered_map<RenderPassId, std::function<uint32_t(uint8_t)>> region_count_instructions;
 	PassRegions regions[BUFFERING_LEVEL];

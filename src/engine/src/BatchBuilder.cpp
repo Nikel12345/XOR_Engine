@@ -217,163 +217,6 @@ MatSpLayout BatchBuilder::BuildMatSpLayout(PipeManager* pm, PassManager* pass_ma
     return lay;
 }
 
-TextureBatch& BatchBuilder::ResolveTextureBatch(const MatSpLayout& layout, uint32_t section, ShaderManager* sm, BufferManager* bm, TextureManager* tm, uint64_t& path_key)
-{
-    const ShaderBatchKey shader_key = HashShaderBatchKey(layout.pipeline.get());
-    auto [shader_it, shader_created] = pass_batches[layout.pass->ordinal].shader_batches.try_emplace(shader_key);
-    ShaderBatch& shader_batch = shader_it->second;
-    if (shader_created) {
-        const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
-        std::string missing;
-        shader_batch.pipeline = layout.pipeline;
-        for (BufferId id : vertex_shader->vertex_buffer_ids) {
-            shader_batch.vertexBuffers.push_back(bm->GetBufferData(id));
-            if (!shader_batch.vertexBuffers.back()) missing += " vertex buffer '" + bm->BufferNameOf(id) + "'";
-        }
-        shader_batch.indexBuffer = bm->GetBufferData(vertex_shader->index_buffer_id);
-        if (!shader_batch.indexBuffer) missing += " index buffer '" + bm->BufferNameOf(vertex_shader->index_buffer_id) + "'";
-
-        shader_batch.enabled = missing.empty();
-        if (!shader_batch.enabled)
-            Log::Warn("Vertex shader '{}': shader batch is off, not found:{}", sm->VertexShaders().NameOf(layout.sp->vs_id), missing);
-    }
-
-    auto [resource_it, resource_created] = shader_batch.resource_batches.try_emplace(layout.gpu_resource_key);
-    GpuResourceBatch& resource_batch = resource_it->second;
-    if (resource_created) {
-        std::string missing;
-        for (BufferId id : layout.sp->vertex_shader_buffer_ids) {
-            BufferData* data = bm->GetBufferData(id);
-            resource_batch.vertexStorageBuffers.push_back(data);
-            if (!data) missing += " vertex storage buffer '" + bm->BufferNameOf(id) + "'";
-            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of vertex storage buffer '" + bm->BufferNameOf(id) + "'";
-        }
-        for (BufferId id : layout.sp->fragment_shader_buffer_ids) {
-            BufferData* data = bm->GetBufferData(id);
-            resource_batch.fragmentStorageBuffers.push_back(data);
-            if (!data) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
-            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of fragment storage buffer '" + bm->BufferNameOf(id) + "'";
-        }
-        resource_batch.slot_atlases = layout.slot_atlases;
-        for (size_t s = 0; s < layout.slot_atlases.size(); ++s) {
-            const TextureAtlas* atlas = layout.slot_atlases[s];
-            if (!atlas) { missing += std::format(" texture of slot {}", s); continue; }
-            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
-            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
-        }
-
-        resource_batch.enabled = missing.empty();
-        if (!resource_batch.enabled)
-            Log::Warn("Shader program '{}': resource batch is off, not found:{}", sm->ShaderProgramNameOf(layout.sp_id), missing);
-    }
-
-    const TextureBatchKey texture_key = HashTextureBatchKey(layout.res_key, section);
-    auto [texture_it, texture_created] = resource_batch.texture_batches.try_emplace(texture_key);
-    TextureBatch& texture_batch = texture_it->second;
-    if (texture_created) {
-        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sm->ShaderProgramNameOf(layout.sp_id), layout.pass->state_struct);
-        texture_batch.params = layout.params;
-        texture_batch.texture_uvl = layout.uvl;
-        std::copy(std::begin(layout.slot), std::end(layout.slot), std::begin(texture_batch.variant_layout.slot));
-        texture_batch.variant_layout.material_index = section;
-
-        texture_batch.enabled = pushes.has_value();
-        texture_batch.push_instructions = std::make_shared<const PushInstructions>(std::move(pushes).value_or(PushInstructions{}));
-    }
-
-    path_key = MixKey(MixKey(MixKey(shader_key) ^ layout.gpu_resource_key) ^ texture_key);
-    return texture_batch;
-}
-
-void BatchBuilder::ResolveRecipe(ShaderManager* sm, BufferManager* bm, TextureManager* tm, ModelManager* mdm,
-    const std::unordered_map<MaterialId, std::vector<MatSpLayout>>& material_layouts, const Recipe& recipe)
-{
-    resolved_scratch.clear();
-    group_scratch.clear();
-    const ModelId root = recipe.model;
-    const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_LOD);
-
-    for (uint32_t lod = 0; lod < lod_count; ++lod) {
-        const ModelId model_id = mdm->LevelModel(root, lod);
-        const ModelData* model = mdm->GetModel(model_id, true);
-        if (!model) {
-            if (model_id)
-                Log::Warn("Model '{}' not found - not drawn.", mdm->ModelNameOf(model_id));
-            continue;
-        }
-        // Размещение позже этой сборки пересборку не взводит: модель появится с ближайшей.
-        if (!model->placed) continue;
-
-        uint32_t without_material = 0;
-        for (uint32_t si = 0; si < model->submeshes.size(); ++si) {
-            const SubMeshData& submesh = model->submeshes[si];
-            if (submesh.indexCount == 0) continue;
-            if (submesh.material_index >= recipe.parts.size()) { ++without_material; continue; }
-
-            for (const MatSpLayout& layout : material_layouts.at(recipe.parts[submesh.material_index][lod])) {
-                const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
-                if (vertex_shader->pool_name != model->pool_name) {
-                    const std::pair mismatch{ model_id, layout.sp_id };
-                    if (std::ranges::find(seen_pool_mismatches, mismatch) == seen_pool_mismatches.end()) {
-                        seen_pool_mismatches.push_back(mismatch);
-                        Log::Warn("Model '{}' is in pool '{}', shader program '{}' reads pool '{}' - not drawn by this program.",
-                            mdm->ModelNameOf(model_id), model->pool_name, sm->ShaderProgramNameOf(layout.sp_id), vertex_shader->pool_name);
-                    }
-                    continue;
-                }
-
-                const uint32_t section = layout.variative ? StateSection(submesh.material_index, lod) : 0u;
-                uint64_t path_key = 0;
-                TextureBatch& texture_batch = ResolveTextureBatch(layout, section, sm, bm, tm, path_key);
-                const uint64_t command_key = MixKey(MixKey(HashCommandBatchKey(model_id, si) + lod) ^ path_key);
-                resolved_scratch.push_back({ layout.pass->ordinal, &texture_batch, &submesh, command_key, safe_u32_u8(lod) });
-            }
-        }
-        if (without_material > 0)
-            Log::Warn("Model '{}': {} submeshes use a material slot past the {} set in Renderable - not drawn.",
-                mdm->ModelNameOf(model_id), without_material, recipe.parts.size());
-    }
-
-    const uint64_t root_key = MixKey(std::hash<ModelId>{}(root));
-
-    for (size_t first = 0; first < resolved_scratch.size(); ++first) {
-        const uint32_t pass = resolved_scratch[first].pass;
-        bool seen = false;
-        for (size_t i = 0; i < first && !seen; ++i) seen = resolved_scratch[i].pass == pass;
-        if (seen) continue;
-
-        uint64_t group_key = root_key;
-        for (size_t i = first; i < resolved_scratch.size(); ++i)
-            if (resolved_scratch[i].pass == pass) group_key = MixKey(group_key ^ resolved_scratch[i].key);
-        group_scratch.push_back({ pass, group_key, static_cast<uint8_t>(lod_count), root });
-    }
-}
-
-void BatchBuilder::InsertResolvedRecipe(uint32_t recipe_index)
-{
-    for (const ResolvedGroup& g : group_scratch) {
-        std::vector<InstanceGroup>& pass_groups = pass_batches[g.pass].instance_groups;
-        auto [index_it, created] = group_index_by_key[g.pass].try_emplace(g.key, safe_u32(pass_groups.size()));
-        const uint32_t group_index = index_it->second;
-        if (created) {
-            InstanceGroup& group = pass_groups.emplace_back();
-            group.lod_count = g.lod_count;
-            group.root_model = g.root_model;
-            for (const ResolvedCmd& c : resolved_scratch) {
-                if (c.pass != g.pass) continue;
-                auto [lit, leaf_created] = c.texture->command_batches.try_emplace(MixKey(g.key ^ c.key));
-                if (leaf_created) {
-                    CommandBatch& leaf = lit->second;
-                    leaf.instance_group_index = group_index;
-                    leaf.level = c.level;
-                    leaf.submesh = { c.submesh->indexCount, c.submesh->indexOffset, c.submesh->vertexOffset };
-                }
-            }
-        }
-        group_table.group_of[size_t(recipe_index) * group_table.pass_count + g.pass] = group_index;
-    }
-}
-
 void BatchBuilder::UpdateRenderBatches(PipeManager* pm, PassManager* pass_manager, ObjectManager* om,
     TextureManager* tm, ShaderManager* sm, BufferManager* bm,
     ModelManager* mdm, MaterialManager* mtm, DrawPopulation* population, SceneData* scene)
@@ -398,14 +241,6 @@ void BatchBuilder::UpdateRenderBatches(PipeManager* pm, PassManager* pass_manage
         PROF_SCOPE(Sim, "  population_scatter");
         population->Scatter(om, scene, group_table);
     }
-    {
-        PROF_SCOPE(Sim, "  apply_population");
-        ApplyPopulation(population->Ranges());
-    }
-    {
-        PROF_SCOPE(Sim, "  build_layout_snapshot");
-        BuildLayoutSnapshot(pass_manager, bm);
-    }
 
     if (resources_changed) ++rebuild_epoch;
     ++batches_revision;
@@ -415,9 +250,12 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
     ShaderManager* sm, BufferManager* bm, ModelManager* mdm, MaterialManager* mtm, const DrawPopulation& population)
 {
     const std::vector<RenderPassStep*>& passes = pass_manager->GetOrderedRenderPasses();
-    pass_batches.assign(passes.size(), {});
-    for (size_t p = 0; p < passes.size(); ++p) {
-        PassBatches& pass = pass_batches[p];
+    const uint32_t pass_count = safe_u32(passes.size());
+    auto tree = std::make_shared<BatchLayout>();
+    tree->indirectBuffer = bm->GetBufferData(DefaultBuffersNames::DEFAULT_INDIRECT_BUFFER);
+    tree->passes.resize(pass_count);
+    for (uint32_t p = 0; p < pass_count; ++p) {
+        PassBatches& pass = tree->passes[p];
         pass.global_atlases = passes[p]->global_texture_bindings;
         std::string missing;
         for (size_t g = 0; g < pass.global_atlases.size(); ++g) {
@@ -433,10 +271,8 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
 
     const RecipeRegistry& recipes = population.Recipes();
     const std::vector<uint32_t>& recipe_counts = population.RecipeCounts();
-    group_table.pass_count = safe_u32(passes.size());
-    group_table.group_of.assign(size_t(recipes.Count()) * group_table.pass_count, kNoGroup);
-    group_index_by_key.assign(passes.size(), {});
-    seen_pool_mismatches.clear();
+    group_table.pass_count = pass_count;
+    group_table.group_of.assign(size_t(recipes.Count()) * pass_count, kNoGroup);
 
     std::unordered_map<MaterialId, std::vector<MatSpLayout>> material_layouts;
     for (uint32_t r = 0; r < recipes.Count(); ++r) {
@@ -471,103 +307,178 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
         }
     }
 
+    std::vector<std::unordered_map<InstanceGroupKey, uint32_t>> group_index_by_key(pass_count);
+    std::vector<InstanceGroupKey> group_keys;
+    std::vector<std::pair<ModelId, ShaderProgramId>> seen_pool_mismatches;
     for (uint32_t r = 0; r < recipes.Count(); ++r) {
         if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;
-        ResolveRecipe(sm, bm, tm, mdm, material_layouts, recipes.At(RecipeId{ safe_u32t_i(r) }));
-        InsertResolvedRecipe(r);
+        const Recipe& recipe = recipes.At(RecipeId{ safe_u32t_i(r) });
+        const ModelId root = recipe.model;
+        const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_LOD);
+
+        // Ключ группы считается по рецепту до спуска. В него обязано входить всё, по чему спуск ниже
+        // выбирает команды: иначе рецепты с разными командами попадут в одну группу, и каждый
+        // нарисуется ещё и командами другого.
+        group_keys.assign(pass_count, MixKey(std::hash<ModelId>{}(root)));
+        for (size_t part = 0; part < recipe.parts.size(); ++part)
+            for (uint32_t lod = 0; lod < lod_count; ++lod)
+                for (const MatSpLayout& layout : material_layouts.at(recipe.parts[part][lod])) {
+                    InstanceGroupKey& key = group_keys[layout.pass->ordinal];
+                    key = MixKey(key ^ MixKey(layout.res_key ^ (uint64_t{ part } << 8 | lod)));
+                }
+
+        for (uint32_t lod = 0; lod < lod_count; ++lod) {
+            const ModelId model_id = mdm->LevelModel(root, lod);
+            const ModelData* model = mdm->GetModel(model_id, true);
+            if (!model) {
+                if (model_id)
+                    Log::Warn("Model '{}' not found - not drawn.", mdm->ModelNameOf(model_id));
+                continue;
+            }
+            // Размещение позже этой сборки пересборку не взводит: модель появится с ближайшей.
+            if (!model->placed) continue;
+
+            uint32_t without_material = 0;
+            for (uint32_t si = 0; si < model->submeshes.size(); ++si) {
+                const SubMeshData& submesh = model->submeshes[si];
+                if (submesh.indexCount == 0) continue;
+                if (submesh.material_index >= recipe.parts.size()) { ++without_material; continue; }
+
+                for (const MatSpLayout& layout : material_layouts.at(recipe.parts[submesh.material_index][lod])) {
+                    const VertexShaderData* vertex_shader = sm->GetVertexShader(layout.sp->vs_id);
+                    if (vertex_shader->pool_name != model->pool_name) {
+                        const std::pair mismatch{ model_id, layout.sp_id };
+                        if (std::ranges::find(seen_pool_mismatches, mismatch) == seen_pool_mismatches.end()) {
+                            seen_pool_mismatches.push_back(mismatch);
+                            Log::Warn("Model '{}' is in pool '{}', shader program '{}' reads pool '{}' - not drawn by this program.",
+                                mdm->ModelNameOf(model_id), model->pool_name, sm->ShaderProgramNameOf(layout.sp_id), vertex_shader->pool_name);
+                        }
+                        continue;
+                    }
+
+                    const uint32_t ordinal = layout.pass->ordinal;
+                    PassBatches& pass = tree->passes[ordinal];
+
+                    auto [shader_it, shader_created] = pass.shader_batches.try_emplace(HashShaderBatchKey(layout.pipeline.get()));
+                    ShaderBatch& shader_batch = shader_it->second;
+                    if (shader_created) {
+                        std::string missing;
+                        shader_batch.pipeline = layout.pipeline;
+                        for (BufferId id : vertex_shader->vertex_buffer_ids) {
+                            shader_batch.vertexBuffers.push_back(bm->GetBufferData(id));
+                            if (!shader_batch.vertexBuffers.back()) missing += " vertex buffer '" + bm->BufferNameOf(id) + "'";
+                        }
+                        shader_batch.indexBuffer = bm->GetBufferData(vertex_shader->index_buffer_id);
+                        if (!shader_batch.indexBuffer) missing += " index buffer '" + bm->BufferNameOf(vertex_shader->index_buffer_id) + "'";
+
+                        shader_batch.enabled = missing.empty();
+                        if (!shader_batch.enabled)
+                            Log::Warn("Vertex shader '{}': shader batch is off, not found:{}", sm->VertexShaders().NameOf(layout.sp->vs_id), missing);
+                    }
+
+                    auto [resource_it, resource_created] = shader_batch.resource_batches.try_emplace(layout.gpu_resource_key);
+                    GpuResourceBatch& resource_batch = resource_it->second;
+                    if (resource_created) {
+                        std::string missing;
+                        for (BufferId id : layout.sp->vertex_shader_buffer_ids) {
+                            BufferData* data = bm->GetBufferData(id);
+                            resource_batch.vertexStorageBuffers.push_back(data);
+                            if (!data) missing += " vertex storage buffer '" + bm->BufferNameOf(id) + "'";
+                            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of vertex storage buffer '" + bm->BufferNameOf(id) + "'";
+                        }
+                        for (BufferId id : layout.sp->fragment_shader_buffer_ids) {
+                            BufferData* data = bm->GetBufferData(id);
+                            resource_batch.fragmentStorageBuffers.push_back(data);
+                            if (!data) missing += " fragment storage buffer '" + bm->BufferNameOf(id) + "'";
+                            else if (!HasGpuBuffers(*data)) missing += " GPU buffer of fragment storage buffer '" + bm->BufferNameOf(id) + "'";
+                        }
+                        resource_batch.slot_atlases = layout.slot_atlases;
+                        for (size_t s = 0; s < layout.slot_atlases.size(); ++s) {
+                            const TextureAtlas* atlas = layout.slot_atlases[s];
+                            if (!atlas) { missing += std::format(" texture of slot {}", s); continue; }
+                            if (!atlas->texture_binding.texture) missing += std::format(" GPU texture of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
+                            if (!atlas->texture_binding.sampler) missing += std::format(" sampler of atlas '{}' (slot {})", tm->AtlasNameOf(atlas), s);
+                        }
+
+                        resource_batch.enabled = missing.empty();
+                        if (!resource_batch.enabled)
+                            Log::Warn("Shader program '{}': resource batch is off, not found:{}", sm->ShaderProgramNameOf(layout.sp_id), missing);
+                    }
+
+                    const uint32_t section = layout.variative ? StateSection(submesh.material_index, lod) : 0u;
+                    auto [texture_it, texture_created] = resource_batch.texture_batches.try_emplace(HashTextureBatchKey(layout.res_key, section));
+                    TextureBatch& texture_batch = texture_it->second;
+                    if (texture_created) {
+                        std::optional<PushInstructions> pushes = sm->CollectPushInstructions(sm->ShaderProgramNameOf(layout.sp_id), layout.pass->state_struct);
+                        texture_batch.params = layout.params;
+                        texture_batch.texture_uvl = layout.uvl;
+                        std::copy(std::begin(layout.slot), std::end(layout.slot), std::begin(texture_batch.variant_layout.slot));
+                        texture_batch.variant_layout.material_index = section;
+
+                        texture_batch.enabled = pushes.has_value();
+                        texture_batch.push_instructions = std::make_shared<const PushInstructions>(std::move(pushes).value_or(PushInstructions{}));
+                    }
+
+                    uint32_t& group = group_table.group_of[size_t(r) * pass_count + ordinal];
+                    if (group == kNoGroup) {
+                        auto [index_it, group_created] = group_index_by_key[ordinal].try_emplace(group_keys[ordinal], safe_u32(pass.instance_groups.size()));
+                        if (group_created) pass.instance_groups.push_back({ safe_u32_u8(lod_count), root });
+                        group = index_it->second;
+                    }
+
+                    auto [leaf_it, leaf_created] = texture_batch.command_batches.try_emplace(MixKey(MixKey(HashCommandBatchKey(model_id, si) + lod) ^ group));
+                    if (leaf_created) {
+                        CommandBatch& leaf = leaf_it->second;
+                        leaf.group = group;
+                        leaf.level = safe_u32_u8(lod);
+                        leaf.submesh = { submesh.indexCount, submesh.indexOffset, submesh.vertexOffset };
+                    }
+                }
+            }
+            if (without_material > 0)
+                Log::Warn("Model '{}': {} submeshes use a material slot past the {} set in Renderable - not drawn.",
+                    mdm->ModelNameOf(model_id), without_material, recipe.parts.size());
+        }
     }
 
-    std::vector<uint32_t> pass_group_base(passes.size());
+    // Выключенные узлы в дерево слота не попадают. Команды нумеруются тем же обходом, каким их пишут
+    // IndirectDataModule и CullingDataModule.
+    auto disabled = [](const auto& node) { return !node.second.enabled; };
+    std::vector<uint32_t> pass_group_base(pass_count);
     uint32_t group_count = 0;
-    for (size_t p = 0; p < passes.size(); ++p) {
+    for (uint32_t p = 0; p < pass_count; ++p) {
+        PassBatches& pass = tree->passes[p];
         pass_group_base[p] = group_count;
-        group_count += safe_u32(pass_batches[p].instance_groups.size());
+        group_count += safe_u32(pass.instance_groups.size());
+
+        if (!pass.enabled) pass.shader_batches.clear();
+        std::erase_if(pass.shader_batches, disabled);
+        for (auto& [_, shader_batch] : pass.shader_batches) {
+            std::erase_if(shader_batch.resource_batches, disabled);
+            for (auto& [_, resource_batch] : shader_batch.resource_batches) {
+                std::erase_if(resource_batch.texture_batches, disabled);
+                for (auto& [_, texture_batch] : resource_batch.texture_batches) {
+                    texture_batch.indirect_command_index = pass.num_commands;
+                    texture_batch.draw_count = safe_u32(texture_batch.command_batches.size());
+                    pass.num_commands += texture_batch.draw_count;
+                    for (auto& [_, leaf] : texture_batch.command_batches) leaf.group += pass_group_base[p];
+                }
+            }
+        }
     }
     group_table.group_count = group_count;
     for (size_t cell = 0; cell < group_table.group_of.size(); ++cell) {
         uint32_t& group = group_table.group_of[cell];
-        if (group != kNoGroup) group += pass_group_base[cell % group_table.pass_count];
+        if (group != kNoGroup) group += pass_group_base[cell % pass_count];
     }
+
+    current_layout = std::move(tree);
 }
 
-void BatchBuilder::ApplyPopulation(const std::vector<GroupRange>& ranges)
+const std::vector<PassBatches>& BatchBuilder::GetPassBatches() const
 {
-    assert(ranges.size() == group_table.group_count && "ApplyPopulation: population scattered against another group table");
-    uint32_t offset = 0;
-    uint32_t group_index = 0;
-
-    for (PassBatches& pass : pass_batches) {
-        for (InstanceGroup& group : pass.instance_groups) {
-            const GroupRange& range = ranges[group_index++];
-            assert(range.first == offset && "ApplyPopulation: PIB order of DrawPopulation differs from the pass walk");
-            group.pib_first = range.first;
-            group.size = range.size;
-            offset += range.size;
-        }
-        for (auto& [_, shader_batch] : pass.shader_batches)
-            for (auto& [_, res_batch] : shader_batch.resource_batches)
-                for (auto& [_, texture_batch] : res_batch.texture_batches)
-                    for (auto& [_, leaf] : texture_batch.command_batches) {
-                        const InstanceGroup& group = pass.instance_groups[leaf.instance_group_index];
-                        leaf.firstInstance = group.pib_first;
-                        leaf.instanceCount = leaf.level == 0 ? group.size : 0u;
-                    }
-    }
-}
-
-void BatchBuilder::BuildLayoutSnapshot(PassManager* pass_manager, BufferManager* bm)
-{
-    const std::vector<RenderPassStep*>& passes = pass_manager->GetOrderedRenderPasses();
-    auto layout = std::make_shared<RenderSnap::BatchLayout>();
-    layout->passes.reserve(passes.size());
-    layout->indirectBuffer = bm->GetBufferData(DefaultBuffersNames::DEFAULT_INDIRECT_BUFFER);
-
-    static const PassBatches no_batches{};
-    for (size_t p = 0; p < passes.size(); ++p)
-    {
-        const PassBatches& pass = p < pass_batches.size() ? pass_batches[p] : no_batches;
-
-        RenderSnap::PassBatchSnap pass_snap;
-        pass_snap.shader_batches.reserve(pass.shader_batches.size());
-        pass_snap.global_atlases = pass.global_atlases;
-
-        uint32_t pass_cmd_index = 0;
-        for (const auto& [shader_key, shader_batch] : pass.shader_batches)
-        {
-            RenderSnap::ShaderBatchSnap shader_snap;
-            shader_snap.pipeline = shader_batch.pipeline;
-            shader_snap.vertexBuffers = shader_batch.vertexBuffers;
-            shader_snap.indexBuffer = shader_batch.indexBuffer;
-            shader_snap.resource_batches.reserve(shader_batch.resource_batches.size());
-
-            for (const auto& [res_key, res_batch] : shader_batch.resource_batches)
-            {
-                RenderSnap::GpuResourceBatchSnap res_snap;
-                res_snap.vertexStorageBuffers = res_batch.vertexStorageBuffers;
-                res_snap.fragmentStorageBuffers = res_batch.fragmentStorageBuffers;
-                res_snap.slot_atlases = res_batch.slot_atlases;
-                res_snap.texture_batches.reserve(res_batch.texture_batches.size());
-
-                for (const auto& [texture_key, texture_batch] : res_batch.texture_batches)
-                {
-                    RenderSnap::TextureBatchSnap texture_snap;
-                    texture_snap.texture_uvl = texture_batch.texture_uvl;
-                    texture_snap.variant_layout = texture_batch.variant_layout;
-                    texture_snap.params = texture_batch.params;
-                    texture_snap.push_instructions = texture_batch.push_instructions;
-                    texture_snap.indirect_command_index = pass_cmd_index;
-                    texture_snap.draw_count = safe_u32(texture_batch.command_batches.size());
-                    pass_cmd_index += texture_snap.draw_count;
-                    if (texture_batch.enabled) res_snap.texture_batches.push_back(std::move(texture_snap));
-                }
-                if (res_batch.enabled) shader_snap.resource_batches.push_back(std::move(res_snap));
-            }
-            if (pass.enabled && shader_batch.enabled) pass_snap.shader_batches.push_back(std::move(shader_snap));
-        }
-        pass_snap.num_commands = pass_cmd_index;
-        layout->passes.push_back(std::move(pass_snap));
-    }
-    current_layout = std::move(layout);
+    static const std::vector<PassBatches> no_passes;
+    return current_layout ? current_layout->passes : no_passes;
 }
 
 void BatchBuilder::StampLayoutSnapshot(uint8_t slot)

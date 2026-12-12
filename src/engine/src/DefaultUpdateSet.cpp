@@ -112,9 +112,10 @@ void DefaultUpdateSet::SetDefaultIndirectUpdater(EngineContext& ctx, IndirectDat
     auto* bm = ctx.GetBufferManager();
     auto* pm = ctx.GetPassManager();
     auto* bb = ctx.GetBatchBuilder();
+    const DrawPopulation* population = ctx.GetDrawPopulation();
 
     bm->CreateUpdateInstruction(DEFAULT_INDIRECT_BUFFER,
-        [pm, idm, bb](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { const uint8_t slot = bm->logic_index.load(); idm->StoreIndirect(bm, bb->GetPassBatches(), &task, pm->AskRegions(slot), bb->BatchesRevision(), slot); },
+        [pm, idm, bb, population](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { const uint8_t slot = bm->logic_index.load(); idm->StoreIndirect(bm, bb->GetPassBatches(), population->Ranges(), &task, pm->AskRegions(slot), bb->BatchesRevision(), slot); },
         [pm, idm, bb, bm]() -> uint32_t { const uint8_t slot = bm->logic_index.load(); return idm->CalculateIndirectSize(pm->AskRegions(slot), bb->BatchesRevision(), slot); });
 }
 
@@ -128,9 +129,10 @@ void DefaultUpdateSet::SetDefaultCullingUpdaters(EngineContext& ctx, CullingData
     auto* pm = ctx.GetPassManager();
     auto* bb = ctx.GetBatchBuilder();
     auto* mm = ctx.GetModelManager();
+    const DrawPopulation* population = ctx.GetDrawPopulation();
 
     cdm->SetRowBuffers(bm->GetBufferData(DEFAULT_POSITION_INDEX_BUFFER), bm->GetBufferData(DEFAULT_OUT_PIB_BUFFER));
-    auto stamp = [pm, mm, bb, cdm](uint8_t slot) { cdm->Stamp(pm, mm, bb->GetPassBatches(), bb->BatchesRevision(), slot); };
+    auto stamp = [pm, mm, bb, population, cdm](uint8_t slot) { cdm->Stamp(pm, mm, bb->GetPassBatches(), population->Ranges(), bb->BatchesRevision(), slot); };
 
     bm->CreateUpdateInstruction(DEFAULT_OUT_PIB_BUFFER, nullptr,
         [bm, cdm, stamp]() -> uint32_t { const uint8_t s = bm->logic_index.load(); stamp(s); return cdm->TotalOut(s) * sizeof(int32_t); });

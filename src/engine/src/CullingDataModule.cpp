@@ -3,6 +3,7 @@
 #include "BufferManager.h"
 #include "PassManager.h"
 #include "BatchBuilder.h"
+#include "DrawPopulation.h"
 #include "ModelManager.h"
 #include "EngineProfiler.h"
 
@@ -24,11 +25,11 @@ void CullingDataModule::SetRowBuffers(const BufferData* pib, const BufferData* o
 }
 
 void CullingDataModule::Stamp(PassManager* pm, ModelManager* mm, const std::vector<PassBatches>& passes,
-                              uint64_t revision, uint8_t slot)
+                              const std::vector<GroupRange>& ranges, uint64_t revision, uint8_t slot)
 {
     if (revision != built_revision) {
         PROF_SCOPE(Sim, "     culling_rebuild");
-        Rebuild(passes, revision);
+        Rebuild(passes, ranges, revision);
         FillModels(mm);
 
         const RenderPassRegistry& render_passes = pm->GetRenderPasses();
@@ -117,9 +118,9 @@ uint32_t CullingDataModule::ModelIndex(ModelId model)
     return safe_u32(model_ids.size() - 1);
 }
 
-// Обходы групп и дерева обязаны совпадать с DrawPopulation::Scatter и BatchBuilder::ApplyPopulation
-// (порядок записей) и с BatchBuilder::BuildLayoutSnapshot и StoreIndirect (порядок команд).
-void CullingDataModule::Rebuild(const std::vector<PassBatches>& passes, uint64_t revision)
+// Обходы групп и дерева обязаны совпадать с DrawPopulation::Scatter (порядок записей) и с нумерацией
+// в конце BatchBuilder::BuildRenderBatches и StoreIndirect (порядок команд).
+void CullingDataModule::Rebuild(const std::vector<PassBatches>& passes, const std::vector<GroupRange>& ranges, uint64_t revision)
 {
     built_revision = revision;
     record_to_group.clear();
@@ -133,11 +134,10 @@ void CullingDataModule::Rebuild(const std::vector<PassBatches>& passes, uint64_t
         CullPassLayout p;
         p.first_pib = records;
         p.first_cmd = safe_u32(command_to_group_level.size());
-        const uint32_t pass_group_base = safe_u32(group_layouts.size());
         for (const InstanceGroup& group : pass.instance_groups) {
             const uint32_t index = safe_u32(group_layouts.size());
             CullGroupLayout e;
-            e.size = group.size;
+            e.size = ranges[index].size;
             e.out_offset = p.out_capacity;
             e.first_group_level = p.group_level_count;
             e.lod_count = group.lod_count;
@@ -152,7 +152,7 @@ void CullingDataModule::Rebuild(const std::vector<PassBatches>& passes, uint64_t
             for (const auto& [_, rb] : sb.resource_batches)
                 for (const auto& [_, tb] : rb.texture_batches)
                     for (const auto& [_, mb] : tb.command_batches)
-                        command_to_group_level.push_back(((pass_group_base + mb.instance_group_index) << kGroupLevelBits) | mb.level);
+                        command_to_group_level.push_back((mb.group << kGroupLevelBits) | mb.level);
         p.commands = safe_u32(command_to_group_level.size()) - p.first_cmd;
         records += p.records;
         tree_layout.push_back(p);

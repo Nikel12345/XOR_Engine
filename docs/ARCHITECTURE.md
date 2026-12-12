@@ -41,7 +41,7 @@ XOR Engine — набор статических библиотек. Прило�
 |---|---|---|
 | **EngineCore** | `Aliases.h`, `ResourceId.h`, `ResourceRegistry.h`, `ResourceTags.h`, `CommandId.h`, `Utils.h`, `config.h`, `EngineProfiler`, `Log`, общий `PCH.h` | Словарь и утилиты, не знающие ни про ECS, ни про GPU. Правило приёма: сюда попадает только то, что переживёт замену ЛЮБОЙ из целей выше — иначе второй оркестратор, которому рендер не нужен, линковал бы `EngineGpu` ради `safe_u32` |
 | **EngineEcs** | `ObjectManager` (+`.inl`), `BaseComponents`, `ComponentStorage`, `ComponentSerializer`, `SceneData` | ECS обязан оставаться листом: его линкует и `Engine`, и `Physics`. Тянет только SDL3 и `Sheaf` (файл объектов сцены) |
-| **EngineGpu** | `QueueManager`, `TransferManager`, `BufferManager` (+`_Binds`/`_Update`/`_Utils`), `ShaderManager` (+`_ShadersCreate`/`_SPVLoad`), `TextureManager`, `PreviewPacker`, `PassManager`, `PipeManager`, `GeometryPool`, `RenderCommandData`, `RenderSnapshot.h`, `GpuContext`, `SparseRankChannel` | Всё, чем кадр исполняется: буферы, шейдеры, пайплайны, текстуры, проходы, пулы геометрии — без единого знания о сцене и рендер-логике |
+| **EngineGpu** | `QueueManager`, `TransferManager`, `BufferManager` (+`_Binds`/`_Update`/`_Utils`), `ShaderManager` (+`_ShadersCreate`/`_SPVLoad`), `TextureManager`, `PreviewPacker`, `PassManager`, `PipeManager`, `GeometryPool`, `RenderCommandData`, `RenderSnapshot.h`, `BatchData.h`, `GpuContext`, `SparseRankChannel` | Всё, чем кадр исполняется: буферы, шейдеры, пайплайны, текстуры, проходы, пулы геометрии — без единого знания о сцене и рендер-логике |
 | **Engine** | менеджеры, data-модули, системы, `BatchBuilder`, `DrawPopulation`, `EngineContext`, дефолт-сеты, UI, цикл кадра | Линкует `EngineGpu` и `EngineEcs` как PUBLIC и склеивает их |
 | **Physics** | `PhysicsBufferSet`, `PhysicsComputeSet`, `CollisionShapes`, `ContactSystem`, `DebugColliderSystem` | Линкует **только** `EngineGpu` + `EngineEcs`, без `Engine`, рендера и ImGui. Своего PCH не имеет намеренно — это работающая проверка, что слоение не протекло |
 | **Sheaf** | `src/sheaf/`: `Sheaf.h`, писатель `Sheaf.cpp` и читатель `SheafReader.cpp` формата сцены ([`sheaf.md`](sheaf.md)), писатель для генераторов сцен `sheaf.py`; рядом `viewer/` — `SheafView.exe` и `dump/` — `SheafDump.exe` для `git diff` | Вне решётки: не зависит ни от одной цели движка и даже от SDL, только от стандартной библиотеки. Так с файлом сцены может работать программа, которой движок не нужен (вьювер), а `EngineEcs` линкует формат как обычную библиотеку |
@@ -53,8 +53,8 @@ XOR Engine — набор статических библиотек. Прило�
 Записать и сабмитнуть он умеет целиком — проходы, бинды, индирект, compute, блиты; что именно
 рисовать, ему говорят снаружи. Вход слоя — две вещи, и обе приходят регистрацией:
 
-- **плоский список дроу** (`RenderSnapshot.h`) — уже разрешённые пайплайны, буферы и
-  сэмплер-биндинги, без материалов, моделей и ECS;
+- **дерево батчей** (`BatchData.h`) — уже разрешённые пайплайны, буферы и атласы, без
+  материалов, моделей и ECS;
 - **инструкции заливки** — чем наполнить буферы.
 
 Кто их заполнил, слою неизвестно. Поэтому заменяемый в этой решётке — **верхний**: поверх
@@ -175,7 +175,7 @@ id раньше, чем появится сам ресурс. Имя при эт
 Следствия, нужные сразу:
 
 - **ECS мутирует только sim-поток.** С UI-потока — командой через `InputManager`.
-- **Рендер не читает живой ECS** — он читает слепки слота (`RenderSnapshot.h`).
+- **Рендер не читает живой ECS** — он читает слепки слота (`RenderSnapshot.h`, дерево батчей `BatchData.h`).
 - Панели редактора живой ECS всё же читают, без замков. Это осознанный размен: худшее, что
   может случиться, — рваное значение на один кадр, для редактора безвредное.
 
