@@ -110,7 +110,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                 if (preview_of) pv = preview_of(name);
                 if (AssetTile(name.c_str(), selected, tile, icon, pv.tex ? &pv : nullptr)) {
                     if (selected) g_sel = Selection{};
-                    else { g_sel = Selection{}; g_sel.kind = kind; g_sel.name = name; }
+                    else g_sel = Selection{ .kind = kind, .name = name };
                 }
                 step();
             });
@@ -122,53 +122,55 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                     MaterialManager* mm = ctx->GetMaterialManager();
                     std::string nm = "material";
                     for (int i = 1; mm->MaterialIdOf(nm); ++i) nm = "material_" + std::to_string(i);
-                    g_sel = Selection{}; g_sel.kind = SelKind::Material; g_sel.name = nm;
+                    g_sel = Selection{ .kind = SelKind::Material, .name = nm };
                     cmd::Push<CommandId::CreateMaterial>(ctx->GetInputManager(), nm);
                 },
                 [&](auto&& emit) { const MaterialRegistry& reg = ctx->GetMaterialManager()->Materials();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const MaterialCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } },
                 material_preview);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Textures")) {
             tiles(SelKind::Texture, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Texture; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Texture }; },
                 [&](auto&& emit) { const TextureRegistry& reg = ctx->GetTextureManager()->Textures();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const TextureCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } },
                 [&](const std::string& n) { return texture_preview(tm->TextureIdOf(n)); });
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Models")) {
             tiles(SelKind::Model, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Model; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Model }; },
                 [&](auto&& emit) { const ModelRegistry& reg = ctx->GetModelManager()->Models();
-                                   for (int32_t i = 0; i < reg.Count(); ++i) { const ModelCell& c = reg.At(i); if (!c.object) continue; const std::string& name = c.name; const auto& m = c.object;
-                                       if (g_show_internal || !HasTag(m->tags, ResourceTag::System)) emit(name); } });
+                                   for (int32_t i = 0; i < reg.Count(); ++i) {
+                                       const ModelCell& c = reg.At(i);
+                                       if (ShownInLists(c)) emit(c.name);
+                                   } });
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("LOD")) {
             tiles(SelKind::LodChain, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::LodChain; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::LodChain }; },
                 [&](auto&& emit) { const LodChainRegistry& reg = ctx->GetModelManager()->LodChains();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const LodChainCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Shaders")) {
             tiles(SelKind::Shader, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Shader; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Shader }; },
                 [&](auto&& emit) { ShaderProgramRegistry& reg = ctx->GetShaderManager()->ShaderPrograms();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const ShaderProgramCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }
@@ -177,7 +179,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                 [&](auto&& emit) { ComputeProgramRegistry& reg = ctx->GetShaderManager()->ComputePrograms();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const ComputeProgramCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }
@@ -190,31 +192,31 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
         }
         if (ImGui::BeginTabItem("VS")) {
             tiles(SelKind::Vsd, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Vsd; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Vsd }; },
                 [&](auto&& emit) { const VertexShaderRegistry& reg = ctx->GetShaderManager()->VertexShaders();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const VertexShaderCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("FS")) {
             tiles(SelKind::Fsd, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Fsd; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Fsd }; },
                 [&](auto&& emit) { const FragmentShaderRegistry& reg = ctx->GetShaderManager()->FragmentShaders();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const FragmentShaderCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("CS")) {
             tiles(SelKind::Csd, true,
-                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Csd; g_sel.name = ""; },
+                [&]{ g_sel = Selection{ .kind = SelKind::Csd }; },
                 [&](auto&& emit) { const ComputeShaderRegistry& reg = ctx->GetShaderManager()->ComputeShaders();
                                    for (int32_t i = 0; i < reg.Count(); ++i) {
                                        const ComputeShaderCell& c = reg.At(i);
-                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                       if (ShownInLists(c)) emit(c.name);
                                    } });
             ImGui::EndTabItem();
         }

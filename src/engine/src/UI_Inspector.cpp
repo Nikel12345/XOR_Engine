@@ -223,8 +223,7 @@ namespace {
             const MaterialRegistry& mreg = mm->Materials();
             for (int32_t mi = 0; mi < mreg.Count(); ++mi) {
                 const MaterialCell& mc = mreg.At(mi);
-                if (!mc.object) continue;
-                if (!g_show_internal && HasTag(mc.object->tags, ResourceTag::System)) continue;
+                if (!ShownInLists(mc)) continue;
                 if (ImGui::Selectable(mc.name.c_str(), mc.name == current))
                     cmd::Push<CommandId::SetUINodeMaterial>(ctx->GetInputManager(), n, mc.name);
             }
@@ -345,7 +344,7 @@ namespace {
         const TextureRegistry& treg = ctx->GetTextureManager()->Textures();
         for (int32_t ti = 0; ti < treg.Count(); ++ti) {
             const TextureCell& c = treg.At(ti);
-            if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) texNames.push_back(c.name);
+            if (ShownInLists(c)) texNames.push_back(c.name);
         }
         std::sort(texNames.begin(), texNames.end());
 
@@ -483,8 +482,7 @@ namespace {
             ShaderProgramRegistry& spreg = sm->ShaderPrograms();
             for (int32_t i = 0; i < spreg.Count(); ++i) {
                 const ShaderProgramCell& spc = spreg.At(i);
-                if (!spc.object) continue;
-                if (!g_show_internal && HasTag(spc.object->tags, ResourceTag::System)) continue;
+                if (!ShownInLists(spc)) continue;
                 bool present = false;
                 for (auto& b : mat->shader_programs) if (b.sp == ShaderProgramId{ i }) { present = true; break; }
                 if (present) continue;
@@ -698,8 +696,7 @@ namespace {
             const AtlasRegistry& areg = ctx->GetTextureManager()->Atlases();
             for (int32_t ai = 0; ai < areg.Count(); ++ai) {
                 const AtlasCell& c = areg.At(ai);
-                if (!c.object) continue;
-                if (!g_show_internal && HasTag(c.object->tags, ResourceTag::System)) continue;
+                if (!ShownInLists(c)) continue;
                 if (IsCubeAtlas(c.object.get()) != cubeSel) continue;
                 bool sel = (c.name == atlasSel);
                 if (ImGui::Selectable(c.name.c_str(), sel)) atlasSel = c.name;
@@ -813,7 +810,7 @@ namespace {
             const LodChainRegistry& chains = mm->LodChains();
             for (int32_t i = 0; i < chains.Count(); ++i) {
                 const LodChainCell& c = chains.At(i);
-                if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                if (!ShownInLists(c)) continue;
                 if (ImGui::Selectable(c.name.c_str(), c.name == chainSel)) { chainSel = c.name; chainDeleted = false; }
             }
             ImGui::EndCombo();
@@ -878,7 +875,7 @@ namespace {
             if (ImGui::BeginCombo("Model", level.model.empty() ? "(none)" : level.model.c_str())) {
                 for (int32_t m = 0; m < mm->Models().Count(); ++m) {
                     const ModelCell& c = mm->Models().At(m);
-                    if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                    if (!ShownInLists(c)) continue;
                     if (ImGui::Selectable(c.name.c_str(), c.name == level.model)) level.model = c.name;
                 }
                 ImGui::EndCombo();
@@ -1007,7 +1004,7 @@ namespace {
             const VertexShaderRegistry& vreg = smgr->VertexShaders();
             for (int32_t i = 0; i < vreg.Count(); ++i) {
                 const VertexShaderCell& c = vreg.At(i);
-                if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                if (!ShownInLists(c)) continue;
                 bool is_cur = (c.name == vsSel);
                 if (ImGui::Selectable(c.name.c_str(), is_cur)) vsSel = c.name;
                 if (is_cur) ImGui::SetItemDefaultFocus();
@@ -1018,7 +1015,7 @@ namespace {
             const FragmentShaderRegistry& freg = smgr->FragmentShaders();
             for (int32_t i = 0; i < freg.Count(); ++i) {
                 const FragmentShaderCell& c = freg.At(i);
-                if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                if (!ShownInLists(c)) continue;
                 bool is_cur = (c.name == fsSel);
                 if (ImGui::Selectable(c.name.c_str(), is_cur)) fsSel = c.name;
                 if (is_cur) ImGui::SetItemDefaultFocus();
@@ -1030,7 +1027,7 @@ namespace {
         const BufferDataRegistry& breg = ctx->GetBufferManager()->GetBuffersData();
         for (int32_t i = 0; i < breg.Count(); ++i) {
             const BufferDataCell& c = breg.At(i);
-            if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) bufNames.push_back(c.name);
+            if (ShownInLists(c)) bufNames.push_back(c.name);
         }
         std::sort(bufNames.begin(), bufNames.end());
         BufferListEditor("Vertex buffers",   vsBufSel, bufNames);

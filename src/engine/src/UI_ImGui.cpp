@@ -60,7 +60,7 @@ std::vector<uint32_t> UI_ImGui::GetSelectedEntities()
     std::vector<uint32_t> out;
     if (g_sel.kind == SelKind::Entity) {
         out.push_back(g_sel.entity);
-        g_sel.kind = SelKind::None;
+        g_sel = Selection{};
     }
     return out;
 }
@@ -69,9 +69,7 @@ void UI_ImGui::SetSelectedEntities(const std::vector<uint32_t>& entities)
 {
     using namespace ui;
     if (entities.empty()) return;
-    g_sel.entity = entities.front();
-    g_sel.index  = -1;
-    g_sel.kind   = SelKind::Entity;
+    g_sel = Selection{ .kind = SelKind::Entity, .entity = entities.front() };
 }
 
 void UI_ImGui::ClearSelection()

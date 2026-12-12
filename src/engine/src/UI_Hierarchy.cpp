@@ -152,7 +152,7 @@ static void DrawUITree(UI_Manager* ui_manager, UINodeIndex n)
     const bool open = ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<uintptr_t>(n.value)), flags, "%s", label.c_str());
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
         if (selected) g_sel = Selection{};
-        else { g_sel = Selection{}; g_sel.kind = SelKind::UINode; g_sel.ui_node = n; }
+        else g_sel = Selection{ .kind = SelKind::UINode, .ui_node = n };
     }
     if (open) {
         for (size_t i = 0; i < node->children.size(); ++i)
@@ -258,7 +258,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
                 bool selected = (g_sel.kind == SelKind::Entity && g_sel.entity == e);
                 if (ImGui::Selectable(label, selected)) {
                     if (selected) g_sel = Selection{};
-                    else { g_sel = Selection{}; g_sel.kind = SelKind::Entity; g_sel.entity = e; }
+                    else g_sel = Selection{ .kind = SelKind::Entity, .entity = e };
                 }
             }
         }
@@ -298,7 +298,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             bool selected = (g_sel.kind == SelKind::Entity && g_sel.entity == e);
             if (ImGui::Selectable(label, selected)) {
                 if (selected) g_sel = Selection{};
-                else { g_sel = Selection{}; g_sel.kind = SelKind::Entity; g_sel.entity = e; }
+                else g_sel = Selection{ .kind = SelKind::Entity, .entity = e };
             }
         });
         om->ForEach<Positions, SphereLightComponent>(scene,
@@ -308,7 +308,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             bool selected = (g_sel.kind == SelKind::Entity && g_sel.entity == e);
             if (ImGui::Selectable(label, selected)) {
                 if (selected) g_sel = Selection{};
-                else { g_sel = Selection{}; g_sel.kind = SelKind::Entity; g_sel.entity = e; }
+                else g_sel = Selection{ .kind = SelKind::Entity, .entity = e };
             }
         });
         om->ForEach<DirectLightComponent>(scene,
@@ -318,7 +318,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             bool selected = (g_sel.kind == SelKind::Entity && g_sel.entity == e);
             if (ImGui::Selectable(label, selected)) {
                 if (selected) g_sel = Selection{};
-                else { g_sel = Selection{}; g_sel.kind = SelKind::Entity; g_sel.entity = e; }
+                else g_sel = Selection{ .kind = SelKind::Entity, .entity = e };
             }
         });
     }
@@ -328,7 +328,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
         bool selected = (g_sel.kind == SelKind::Camera);
         if (ImGui::Selectable("Camera 0", selected)) {
             if (selected) g_sel = Selection{};
-            else { g_sel = Selection{}; g_sel.kind = SelKind::Camera; g_sel.index = 0; }
+            else g_sel = Selection{ .kind = SelKind::Camera, .index = 0 };
         }
     }
 

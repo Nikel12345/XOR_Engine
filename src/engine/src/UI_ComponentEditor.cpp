@@ -178,11 +178,9 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
                 if (ImGui::Selectable("(none)", sel.empty())) put_str(f, {});
                 const ModelRegistry& mdreg = target.ctx->GetModelManager()->Models();
                 for (int32_t mdi = 0; mdi < mdreg.Count(); ++mdi) {
-                    const std::string& nm = mdreg.At(mdi).name;
-                    const auto& m = mdreg.At(mdi).object;
-                    if (!m) continue;
-                    if (m && !g_show_internal && HasTag(m->tags, ResourceTag::System)) continue;
-                    if (ImGui::Selectable(nm.c_str(), nm == sel)) put_str(f, nm);
+                    const ModelCell& c = mdreg.At(mdi);
+                    if (!ShownInLists(c)) continue;
+                    if (ImGui::Selectable(c.name.c_str(), c.name == sel)) put_str(f, c.name);
                 }
                 ImGui::EndCombo();
             }
@@ -301,10 +299,9 @@ void DrawModel(const EditTarget& t, Renderable& rend, size_t row)
     if (!ImGui::BeginCombo("model", sel.empty() ? "(none)" : sel.c_str())) return;
     const ModelRegistry& mdreg = mdm->Models();
     for (int32_t mdi = 0; mdi < mdreg.Count(); ++mdi) {
-        const auto& m = mdreg.At(mdi).object;
-        if (!m) continue;
-        if (!g_show_internal && HasTag(m->tags, ResourceTag::System)) continue;
-        const std::string& name = mdreg.At(mdi).name;
+        const ModelCell& c = mdreg.At(mdi);
+        if (!ShownInLists(c)) continue;
+        const std::string& name = c.name;
         if (!ImGui::Selectable(name.c_str(), name == sel)) continue;
         if (t.live())
             cmd::Push<CommandId::SetEntityModel>(t.ctx->GetInputManager(), t.entity, name);
@@ -390,8 +387,7 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
             const MaterialRegistry& mreg = mmgr->Materials();
             for (int32_t mi = 0; mi < mreg.Count(); ++mi) {
                 const MaterialCell& mc = mreg.At(mi);
-                if (!mc.object) continue;
-                if (!g_show_internal && HasTag(mc.object->tags, ResourceTag::System)) continue;
+                if (!ShownInLists(mc)) continue;
                 if (!ImGui::Selectable(mc.name.c_str(), mc.name == sel)) continue;
                 if (t.live())
                     cmd::Push<CommandId::SetEntityMaterial>(t.ctx->GetInputManager(),

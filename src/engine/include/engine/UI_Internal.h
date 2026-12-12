@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <string>
 #include "ComponentStorage.h"
+#include "ResourceTags.h"
 #include "ShaderTypes.h"
 #include "UI_Index.h"
 
@@ -23,6 +24,11 @@ struct Selection {
 extern Selection   g_sel;
 extern bool        g_show_internal;
 extern std::string g_gizmo_component;
+
+template <class Cell>
+bool ShownInLists(const Cell& cell) {
+    return cell.object && (g_show_internal || !HasTag(cell.object->tags, ResourceTag::System));
+}
 
 constexpr float kPanelBgAlpha = 0.0f;
 
