@@ -6,6 +6,7 @@
 // В размер карт AO и уровней блума он НЕ входит: их доля считается от той же базы, а не от
 // сценового таргета, иначе она означала бы разное при разной частоте сэмплирования сцены.
 #include "DefaultRenderPassSet.h"
+#include "DefaultResourceSet.h"
 #include "TextureManager.h"
 #include "PassManager.h"
 #include "BufferManager.h"

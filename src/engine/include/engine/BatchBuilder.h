@@ -24,6 +24,8 @@ struct SpBinding;
 
 class BatchBuilder {
 public:
+	static constexpr const char* INDIRECT_BUFFER = "DefaultIndirectBuffer";
+
 	BatchBuilder();
 	void UpdateRenderBatches(PipeManager* pm, PassManager* pass_manager, ObjectManager* om,
 		TextureManager* tm, ShaderManager* sm, BufferManager* bm,

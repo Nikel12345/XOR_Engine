@@ -51,18 +51,6 @@ struct AtlasCell {
 using TextureRegistry = ResourceRegistry<TextureCell, TextureId>;
 using AtlasRegistry   = ResourceRegistry<AtlasCell, AtlasId>;
 
-namespace DefaultSamplersNames {
-	inline constexpr const char* DEFAULT_SAMPLER = "DefaultSampler";
-	inline constexpr const char* DEFAULT_SHADOW_SAMPLER = "DefaultShadowSampler";
-	inline constexpr const char* VSM_SAMPLER = "VsmSampler";
-	inline constexpr const char* ENV_SAMPLER = "EnvSampler";
-	inline constexpr const char* SIMPLE_SAMPLER = "SimpleSampler";
-};
-
-namespace DefaultAtlasNames {
-	inline constexpr const char* TEXT_ATLAS = "TextAtlas";
-};
-
 struct PendingTextureDestroy {
 	SDL_GPUTexture* tex;
 	uint64_t ready_at = 0;
@@ -196,7 +184,6 @@ private:
 	std::deque<PendingTextureDestroy> texture_trash;
 	std::deque<PendingTextureDestroy> grown_texture_trash;
 	std::atomic_flag body_swap_busy;
-
 
 	std::vector<TextureAtlas*> pending_atlas_bakes;
 

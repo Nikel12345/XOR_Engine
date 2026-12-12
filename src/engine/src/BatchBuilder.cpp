@@ -262,7 +262,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
     const std::vector<RenderPassStep*>& passes = pass_manager->GetOrderedRenderPasses();
     const uint32_t pass_count = safe_u32(passes.size());
     auto tree = std::make_shared<BatchLayout>();
-    tree->indirectBuffer = bm->GetBufferData(DefaultBuffersNames::DEFAULT_INDIRECT_BUFFER);
+    tree->indirectBuffer = bm->GetBufferData(INDIRECT_BUFFER);
     tree->passes.resize(pass_count);
     for (uint32_t p = 0; p < pass_count; ++p) {
         PassBatches& pass = tree->passes[p];

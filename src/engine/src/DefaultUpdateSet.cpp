@@ -1,5 +1,6 @@
 #include "PCH.h"
 #include "DefaultUpdateSet.h"
+#include "DefaultResourceSet.h"
 #include "EngineContext.h"
 #include "BufferManager.h"
 #include "CameraManager.h"
@@ -114,7 +115,7 @@ void DefaultUpdateSet::SetDefaultIndirectUpdater(EngineContext& ctx, IndirectDat
     auto* bb = ctx.GetBatchBuilder();
     const DrawPopulation* population = ctx.GetDrawPopulation();
 
-    bm->CreateUpdateInstruction(DEFAULT_INDIRECT_BUFFER,
+    bm->CreateUpdateInstruction(BatchBuilder::INDIRECT_BUFFER,
         [pm, idm, bb, population](SDL_GPUCopyPass*, BufferManager* bm, UploadTask& task) { const uint8_t slot = bm->logic_index.load(); idm->StoreIndirect(bm, bb->GetPassBatches(), population->Ranges(), &task, pm->AskRegions(slot), bb->BatchesRevision(), slot); },
         [pm, idm, bb, bm]() -> uint32_t { const uint8_t slot = bm->logic_index.load(); return idm->CalculateIndirectSize(pm->AskRegions(slot), bb->BatchesRevision(), slot); });
 }

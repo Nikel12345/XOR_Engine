@@ -4,6 +4,7 @@
 #include "LightDataModule.h"
 #include "TransformDataModule.h"
 #include "DefaultRenderPassSet.h"
+#include "DefaultResourceSet.h"
 #include "PositionStructure.h"
 #include "EngineContext.h"
 #include "BufferManager.h"
@@ -597,7 +598,7 @@ void DefaultShaderProgramSet::AddPassCulling(EngineContext* ctx, CullingDataModu
 
     const std::string fixup_program = "csp_cull_fixup_" + pass_name;
     const ComputeShaderProgram* fixup = ctx->CreateComputeShaderProgram(fixup_program, "culling_fixup_cs",
-        { DEFAULT_INDIRECT_BUFFER },
+        { BatchBuilder::INDIRECT_BUFFER },
         { DEFAULT_CULL_COMMAND_TO_GROUP_LEVEL_BUFFER, DEFAULT_CULL_GROUP_LAYOUT_BUFFER, DEFAULT_CULL_COUNTERS_BUFFER },
         {}, {}, {}, RP::CULLING_PASS, tags);
     shader_manager->CreateComputePushInstruction<RP::CullingPassState>(fixup_program, "cull_fixup",
