@@ -14,22 +14,10 @@
 #error "MAX_VARIATIVE_SLOTS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 
-// Контракт VS→PS (вход getSurface) и поверхности (выход). Движковый: PSInput = выход
-// вершинника, SurfaceData потребляет main базы. Идентичен в обоих пассах (тот же
-// main_pass.vert) → дублируется в двух прологах; правка контракта = оба пролога + VSOutput вершинника.
-struct PSInput
-{
-    float4 sv_pos                               : SV_Position;
-    [[vk::location(0)]] float2 v_uv             : TEXCOORD0;
-    [[vk::location(1)]] float3 v_worldPos       : TEXCOORD1;
-    [[vk::location(2)]] float3 v_worldNormal    : TEXCOORD2;
-    [[vk::location(3)]] float3 v_worldTangent   : TEXCOORD3;
-    [[vk::location(4)]] float3 v_worldBitangent : TEXCOORD4;
-    [[vk::location(5)]] float  v_alpha          : TEXCOORD5;
-    // Строка трансформа инстанса (-1 = отсечён). Член контракта VS→PS: вершинник общий на три
-    // пролога, разъехавшийся PSInput = молча битые локейшены.
-    [[vk::location(6)]] nointerpolation int v_row : TEXCOORD6;
-};
+// Вход getSurface — выход вершинника основного прохода, общий для всех его прологов.
+// SurfaceData — выход поверхности, его потребляет main базы.
+#include "main_pass/varyings.hlsli"
+typedef MainPassVaryings PSInput;
 
 struct SurfaceData
 {

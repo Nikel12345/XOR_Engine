@@ -16,27 +16,8 @@ struct VSInput
     uint instanceID  : SV_InstanceID;
 };
 
-struct VSOutput
-{
-    float4 position         : SV_Position;
-    float2 v_uv             : TEXCOORD0;
-    float3 v_worldPos       : TEXCOORD1;
-    float3 v_worldNormal    : TEXCOORD2;
-    float3 v_worldTangent   : TEXCOORD3;
-    float3 v_worldBitangent : TEXCOORD4;
-    float  v_alpha          : TEXCOORD5;
-    // Строка трансформа этого инстанса (-1 = строки нет). Нужна фрагментнику, чтобы
-    // прочитать префикс состояний вариантов; сам буфер вершинник НЕ читает — иначе его обязана
-    // была бы биндить КАЖДАЯ sp с этим вершинником, включая чужие (теневые, фрактальные игровые).
-    // nointerpolation: это индекс, а не величина.
-    // Член ОБЯЗАН быть и в PSInput всех трёх прологов (main/transparent/untextured): вершинник
-    // общий, разъехавшийся PSInput = молча битые локейшены.
-    nointerpolation int v_row : TEXCOORD6;
-#ifdef VERTEX_POINT_SIZE
-    // Vulkan размер точки не подразумевает: без записи он не определён.
-    [[vk::builtin("PointSize")]] float psize : PSIZE;
-#endif
-};
+#include "main_pass/varyings.hlsli"
+typedef MainPassVaryings VSOutput;
 
 StructuredBuffer<float4x4> ModelMatrixBlock : register(t0, space0);
 // SV_InstanceID = first_instance + i, а first_instance команды указывает на её записи в Rows.

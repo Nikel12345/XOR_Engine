@@ -11,7 +11,7 @@ SurfaceData getSurface(PSInput input, bool isFrontFace)
     SurfaceData s;
     float4 alb  = SampleAlbedo(input.v_uv);
     s.baseColor = alb.rgb;
-    s.normal    = SampleNormalWorld(input, isFrontFace);
+    s.normal    = SampleNormalWorld(input, input.v_uv, isFrontFace);
     s.alpha     = alb.a * alpha * input.v_alpha;   // текстура × per-material × per-instance
     return s;
 }

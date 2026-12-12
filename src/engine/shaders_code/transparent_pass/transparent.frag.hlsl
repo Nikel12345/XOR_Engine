@@ -1,7 +1,7 @@
 #include "main_pass/math.hlsl"
 #include "main_pass/lighting.hlsl"
 
-StructuredBuffer<Light> LightBlock : register(t2, space2);
+StructuredBuffer<Light> LightBlock : LIGHT_BLOCK_REGISTER;
 
 static const float AMBIENT_LIGHT = 0.75;    // пол освещённости (как в main)
 

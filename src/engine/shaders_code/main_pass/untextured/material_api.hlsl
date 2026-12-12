@@ -2,22 +2,11 @@
 #define MAIN_UNTEXTURED_MATERIAL_API_HLSL
 
 // Пролог material-API для ТЕКСТУРЕЛЕСС main-материала. Текстур/сэмплеров нет — цвет из
-// фактора, нормаль геометрическая. Контракт PSInput/SurfaceData тот же, что у текстурного
-// пролога (продублирован).
+// фактора, нормаль геометрическая. PSInput — общий выход вершинника (main_pass/varyings.hlsli),
+// SurfaceData та же, что у текстурного пролога (продублирована).
 
-struct PSInput
-{
-    float4 sv_pos                               : SV_Position;
-    [[vk::location(0)]] float2 v_uv             : TEXCOORD0;
-    [[vk::location(1)]] float3 v_worldPos       : TEXCOORD1;
-    [[vk::location(2)]] float3 v_worldNormal    : TEXCOORD2;
-    [[vk::location(3)]] float3 v_worldTangent   : TEXCOORD3;
-    [[vk::location(4)]] float3 v_worldBitangent : TEXCOORD4;
-    [[vk::location(5)]] float  v_alpha          : TEXCOORD5;
-    // Строка трансформа инстанса (-1 = отсечён). Член контракта VS→PS: вершинник общий на три
-    // пролога, разъехавшийся PSInput = молча битые локейшены. Здесь не используется.
-    [[vk::location(6)]] nointerpolation int v_row : TEXCOORD6;
-};
+#include "main_pass/varyings.hlsli"
+typedef MainPassVaryings PSInput;
 
 struct SurfaceData
 {

@@ -2,8 +2,8 @@
 #define TRANSPARENT_MATERIAL_API_HLSL
 
 // Движковый ПРОЛОГ material-API для прозрачного пасса. Регистры материальных текстур — t0/t1
-// (теней нет, глобалок на слоте 0 нет → сэмплеры с t0). Контракт PSInput/SurfaceData тот же,
-// что в main-прологе (продублирован ниже). User-surface = `cbuffer MaterialBlock` + `getSurface`.
+// (теней нет, глобалок на слоте 0 нет → сэмплеры с t0). PSInput — общий выход вершинника
+// (main_pass/varyings.hlsli). User-surface = `cbuffer MaterialBlock` + `getSurface`.
 
 #include "main_pass/math.hlsl"
 #include "main_pass/material.hlsl"
@@ -13,21 +13,8 @@
 #error "MAX_VARIATIVE_SLOTS is not defined: the engine passes it to every shader (ShaderTypes.h)"
 #endif
 
-// Контракт VS→PS (вход getSurface) и поверхности (выход) — движковый, идентичен main-пассу
-// (тот же main_pass.vert). Дублируется здесь и в main_pass/material_api.hlsl.
-struct PSInput
-{
-    float4 sv_pos                               : SV_Position;
-    [[vk::location(0)]] float2 v_uv             : TEXCOORD0;
-    [[vk::location(1)]] float3 v_worldPos       : TEXCOORD1;
-    [[vk::location(2)]] float3 v_worldNormal    : TEXCOORD2;
-    [[vk::location(3)]] float3 v_worldTangent   : TEXCOORD3;
-    [[vk::location(4)]] float3 v_worldBitangent : TEXCOORD4;
-    [[vk::location(5)]] float  v_alpha          : TEXCOORD5;
-    // Строка трансформа инстанса (-1 = отсечён). Член контракта VS→PS: вершинник общий на три
-    // пролога, разъехавшийся PSInput = молча битые локейшены.
-    [[vk::location(6)]] nointerpolation int v_row : TEXCOORD6;
-};
+#include "main_pass/varyings.hlsli"
+typedef MainPassVaryings PSInput;
 
 struct SurfaceData
 {
@@ -45,6 +32,9 @@ SamplerState   u_albedoSampler : register(s0, space2);
 Texture2DArray u_normal        : register(t1, space2);
 [[vk::combinedImageSampler]]
 SamplerState   u_normalSampler : register(s1, space2);
+
+// Storage-буферы shadercross нумерует после сэмплеров: 2 сэмплера → LightBlock базы t2.
+#define LIGHT_BLOCK_REGISTER register(t2, space2)
 
 // Число источников света в LIGHT_BUFFER. Приходит push-константой, а НЕ из LightBlock.GetDimensions:
 // буфер умеет только расти, и его размер больше числа источников (в пределе — свет прошлой сцены).
@@ -75,7 +65,7 @@ cbuffer TextureUVLBlock : register(b1, space3) {
 // Разреженный канал состояний: адресацию даёт SPARSE_CHANNEL (sparse_rank.hlsli), данные —
 // TexStateIndex/TexState. Все три буфера ФРАГМЕНТНЫЕ: вершинник общий с чужими sp, и буфер в ЕГО
 // списке пришлось бы биндить всем им без разбора.
-// 2 сэмплера (albedo t0, normal t1) + LightBlock t2 (объявляет база) → rank t3, index t4,
+// 2 сэмплера (albedo t0, normal t1) + LightBlock t2 → rank t3, index t4,
 // состояния t5.
 #include "sparse_rank.hlsli"
 SPARSE_CHANNEL(TexState, t3, space2)                            // → TexStateWords, TexStateRank(row)
@@ -126,11 +116,11 @@ float4 SampleAlbedo(float2 uv)
 {
     return sampleAtlas(u_albedo, u_albedoSampler, textures[TexIndex(0)].data, uv);
 }
-float3 SampleNormalWorld(PSInput input, bool isFrontFace)
+float3 SampleNormalWorld(PSInput input, float2 uv, bool isFrontFace)
 {
     float3 n = computeNormal(
         u_normal, u_normalSampler, textures[TexIndex(1)].data,
-        input.v_uv, input.v_worldTangent, input.v_worldBitangent, input.v_worldNormal);
+        uv, input.v_worldTangent, input.v_worldBitangent, input.v_worldNormal);
     return isFrontFace ? n : -n;
 }
 
