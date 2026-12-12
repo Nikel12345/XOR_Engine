@@ -637,16 +637,25 @@ namespace {
     bool ResourceExists(EngineContext* ctx, SelKind kind, const std::string& name)
     {
         const ShaderManager* sm = ctx->GetShaderManager();
+        const PassManager* pm = ctx->GetPassManager();
         switch (kind) {
-        case SelKind::Texture: return static_cast<bool>(ctx->GetTextureManager()->TextureIdOf(name));
-        case SelKind::Model:   return static_cast<bool>(ctx->GetModelManager()->ModelIdOf(name));
+        case SelKind::Material: return static_cast<bool>(ctx->GetMaterialManager()->MaterialIdOf(name));
+        case SelKind::Texture:  return static_cast<bool>(ctx->GetTextureManager()->TextureIdOf(name));
+        case SelKind::Model:    return static_cast<bool>(ctx->GetModelManager()->ModelIdOf(name));
         case SelKind::LodChain: return static_cast<bool>(ctx->GetModelManager()->LodChainIdOf(name));
-        case SelKind::Shader:  return static_cast<bool>(sm->ShaderProgramIdOf(name));
-        case SelKind::Vsd:     return static_cast<bool>(sm->VertexShaders().Find(name));
-        case SelKind::Fsd:     return static_cast<bool>(sm->FragmentShaders().Find(name));
-        case SelKind::Csd:     return static_cast<bool>(sm->ComputeShaders().Find(name));
-        default:               return false;
+        case SelKind::Shader:   return static_cast<bool>(sm->ShaderProgramIdOf(name));
+        case SelKind::Compute:  return static_cast<bool>(sm->ComputeProgramIdOf(name));
+        case SelKind::Vsd:      return static_cast<bool>(sm->VertexShaders().Find(name));
+        case SelKind::Fsd:      return static_cast<bool>(sm->FragmentShaders().Find(name));
+        case SelKind::Csd:      return static_cast<bool>(sm->ComputeShaders().Find(name));
+        case SelKind::Pass:     return pm->RenderPassIdOf(name) || pm->ComputePassIdOf(name) || pm->BlitPassIdOf(name);
+        case SelKind::None:
+        case SelKind::Entity:
+        case SelKind::Camera:
+        case SelKind::UINode:
+        case SelKind::Count:    return false;
         }
+        return false;
     }
 
     bool NameTaken(EngineContext* ctx, const char* name)
@@ -1541,7 +1550,8 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         break;
     }
 
-    default:
+    case SelKind::None:
+    case SelKind::Count:
         ImGui::TextDisabled("Nothing selected.");
         break;
     }

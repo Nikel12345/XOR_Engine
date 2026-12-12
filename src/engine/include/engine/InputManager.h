@@ -44,6 +44,7 @@ public:
     void RegisterCommand(CommandId id, CommandFn fn) {
         registry_[static_cast<size_t>(id)] = std::move(fn);
     }
+    bool HasCommand(CommandId id) const { return static_cast<bool>(registry_[static_cast<size_t>(id)]); }
 
     void PushCommand(CommandId id, const void* data = nullptr);
 

@@ -399,3 +399,9 @@ target_link_libraries(Engine PRIVATE
 target_compile_definitions(Engine PRIVATE
     $<$<BOOL:${ENGINE_BENCH}>:ENGINE_BENCH=1>   # тело Engine_PrepassBench.cpp
 )
+
+# C4062 (switch по enum без default пропускает значение) — ошибка: новое значение enum не соберётся,
+# пока его не впишут в каждый такой switch. Поэтому в switch по перечням видов default не пишут.
+foreach(engine_target EngineCore EngineEcs EngineGpu Engine)
+    target_compile_options(${engine_target} PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/we4062>")
+endforeach()

@@ -332,6 +332,9 @@ Engine::Engine(const EngineConfig& cfg)
 	InitDefaultBufferUpdaters();
 	InitPasses();
 	DefaultCommandSet::SetAll(*input_manager);
+	for (uint32_t id = 0; id < std::to_underlying(CommandId::COUNT); ++id)
+		if (static_cast<CommandId>(id) != CommandId::None && !input_manager->HasCommand(static_cast<CommandId>(id)))
+			Log::Error("CommandId {} has no handler: ExecuteCommands would drop such commands and leak their payload", id);
 	RegisterBuiltinComponentSpecs();
 	RegisterResourceComponentSpecs(material_manager, model_manager);
 	RegisterBuiltinMaterialParamsSpecs();

@@ -7,10 +7,10 @@
 
 namespace ui {
 
-enum class SelKind { None, Entity, Camera, Material, Texture, Model, LodChain, Shader, Compute,
+enum class SelKind { None, Entity, Camera, Material, Texture, Model, LodChain, Shader, Compute, Pass,
                      Vsd, Fsd, Csd,
-                     Pass,
-                     UINode };
+                     UINode,
+                     Count };
 
 struct Selection {
     SelKind     kind    = SelKind::None;

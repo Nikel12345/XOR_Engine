@@ -54,13 +54,15 @@ void UI_ImGui::Shutdown()
     ImGui::DestroyContext();
 }
 
+// Get/SetSelectedEntities зовёт код игры с sim-потока, пока UI-поток читает g_sel: только POD-поля.
+// Присвоение Selection целиком переписало бы строки name/pending_name под читающим UI.
 std::vector<uint32_t> UI_ImGui::GetSelectedEntities()
 {
     using namespace ui;
     std::vector<uint32_t> out;
     if (g_sel.kind == SelKind::Entity) {
         out.push_back(g_sel.entity);
-        g_sel = Selection{};
+        g_sel.kind = SelKind::None;
     }
     return out;
 }
@@ -69,7 +71,9 @@ void UI_ImGui::SetSelectedEntities(const std::vector<uint32_t>& entities)
 {
     using namespace ui;
     if (entities.empty()) return;
-    g_sel = Selection{ .kind = SelKind::Entity, .entity = entities.front() };
+    g_sel.entity = entities.front();
+    g_sel.index  = -1;
+    g_sel.kind   = SelKind::Entity;
 }
 
 void UI_ImGui::ClearSelection()
