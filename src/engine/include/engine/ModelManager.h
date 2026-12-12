@@ -43,18 +43,20 @@ public:
 
 	GeometryPool* CreateGeometryPool(BufferManager* bm, const std::string& name, const GeometryPool::Layout& layout);
 	GeometryPool* GetPool(const std::string& name, bool no_log = false);
-	GeometryPool* DefaultPool() const { return default_pool; }
+	GeometryPool* DefaultPool() { return GetPool({}, true); }
+	const std::string& DefaultPoolName() const { return default_pool_name; }
+	std::string PoolNameOrDefault(const std::string& name) const { return name.empty() ? default_pool_name : name; }
 	const std::unordered_map<std::string, std::unique_ptr<GeometryPool>>& GetPools() const { return pools; }
 
 	ModelData* CreateModel(const std::string& name, const std::string& path, const std::string& path_ind,
-	                       AnchorShift anchor, GeometryPool* pool, ResourceTag tags = ResourceTag::None);
+	                       AnchorShift anchor, const std::string& pool_name, ResourceTag tags = ResourceTag::None);
 
 	// vertex_type — тип, байты которого пишет генератор.
 	ModelData* CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
-	                       AnchorShift anchor, GeometryPool* pool, ResourceTag tags = ResourceTag::None);
+	                       AnchorShift anchor, const std::string& pool_name, ResourceTag tags = ResourceTag::None);
 
 	ModelData* LoadModelFromFile(const std::string& name, const std::string& path, const std::string& path_ind,
-	                             AnchorShift anchor, GeometryPool* pool);
+	                             AnchorShift anchor, const std::string& pool_name);
 
 
 	bool DeleteModel(ModelId id, NameSlot slot);
@@ -113,9 +115,9 @@ public:
 	~ModelManager();
 
 private:
-	bool _LoadModelFile(ModelData& model, const std::string& name, const GeometryPool* pool,
+	bool _LoadModelFile(ModelData& model, const std::string& name, const std::string& pool_name,
 	                    const std::string& path_vert, const std::string& path_ind, AnchorShift anchor);
-	void StageMesh(ModelData& model, const std::string& name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor);
+	void StageMesh(ModelData& model, const std::string& name, const std::string& pool_name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor);
 
 	void _ReleaseModelRanges(ModelData* model);
 	PoolResidency& _Residency(const GeometryPool* pool);
@@ -125,6 +127,6 @@ private:
 	LodChainRegistry lod_chains;
 	std::unordered_map<std::string, std::unique_ptr<GeometryPool>> pools;
 	std::unordered_map<const GeometryPool*, std::unique_ptr<PoolResidency>> residency;
-	GeometryPool* default_pool = nullptr;
+	std::string default_pool_name;
 	CpuUploadBuffer upload_buffer;
 };

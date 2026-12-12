@@ -1328,7 +1328,7 @@ namespace {
         DefinesField(defsBuf, sizeof defsBuf);
 
         ModelManager* mm = ctx->GetModelManager();
-        if (poolSel.empty() && mm->DefaultPool()) poolSel = mm->DefaultPool()->Name();
+        if (poolSel.empty()) poolSel = mm->DefaultPoolName();
         GeometryPool* pool = nullptr;
         if (auto pit = mm->GetPools().find(poolSel); pit != mm->GetPools().end()) pool = pit->second.get();
 

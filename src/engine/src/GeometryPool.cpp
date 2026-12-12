@@ -208,7 +208,7 @@ bool GeometryPool::Accepts(const std::string& pool_name, const Layout& layout)
 }
 
 GeometryPool::GeometryPool(BufferManager& bm, const std::string& name, const Layout& layout)
-    : debug_name(name), vertex_type(layout.vertex_type), vertex_size(layout.vertex_size),
+    : vertex_type(layout.vertex_type), vertex_size(layout.vertex_size),
       read_position(layout.read_position), write_position(layout.write_position)
 {
     for (const StreamDesc& desc : layout.streams) {

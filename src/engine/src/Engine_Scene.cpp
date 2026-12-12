@@ -570,7 +570,8 @@ static void LoadShaderData(yyjson_val* root, ShaderManager* sm, ModelManager* mm
 		std::vector<VertexFieldName> fields;
 		// Не-строка остаётся пустым именем, а не пропускается: пропуск сдвинул бы location следующих полей.
 		ForEachIn(e, "pull", [&](yyjson_val* s) { const char* field = yyjson_get_str(s); fields.emplace_back(field ? field : ""); });
-		sm->CreateVertexShader(name, path.c_str(), mm->GetPool(JsonStr(e, "pool")), fields, pm, ResourceTag::None, ReadDefines(e));
+		const std::string pool = mm->PoolNameOrDefault(JsonStr(e, "pool"));
+		sm->CreateVertexShader(name, path.c_str(), pool, mm->GetPool(pool), fields, pm, ResourceTag::None, ReadDefines(e));
 	});
 
 	ForEachIn(root, "fragment_shaders", [&](yyjson_val* e) {

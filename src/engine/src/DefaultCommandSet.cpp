@@ -196,8 +196,7 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 		{
 			if (!c.name.empty() && !c.model_path.empty() && !c.index_path.empty() && !c.pool.empty()) {
 				ModelManager* mm = ctx->GetModelManager();
-				GeometryPool* pool = mm->GetPool(c.pool, true);
-				if (!pool) {
+				if (!mm->GetPool(c.pool, true)) {
 					Log::Warn("UpsertModel '{}': no geometry pool '{}' - refused.", c.name, c.pool);
 					return;
 				}
@@ -212,7 +211,7 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 					return;
 				}
 				const std::string& created = edited ? c.old_name : c.name;
-				if (!mm->LoadModelFromFile(created, c.model_path, c.index_path, static_cast<AnchorShift>(c.anchor), pool)) {
+				if (!mm->LoadModelFromFile(created, c.model_path, c.index_path, static_cast<AnchorShift>(c.anchor), c.pool)) {
 					Log::Warn("UpsertModel '{}': not applied.", c.name);
 					return;
 				}

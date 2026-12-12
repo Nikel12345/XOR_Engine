@@ -384,7 +384,7 @@ GeometryPool* EngineContext::CreateGeometryPool(const std::string& name, const G
 
 ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_path, const char* index_path, AnchorShift anchor, const std::string& pool_name)
 {
-	ModelData* model = model_manager->CreateModel(name, model_path, index_path, anchor, model_manager->GetPool(pool_name));
+	ModelData* model = model_manager->CreateModel(name, model_path, index_path, anchor, pool_name);
 	if (model) batch_builder->SetDirtyBatches(true);
 	return model;
 }
@@ -392,7 +392,7 @@ ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_p
 ModelData* EngineContext::CreateModel(const ModelName& name, std::type_index vertex_type, ModelGeneratorFn generator,
 	AnchorShift anchor, ResourceTag tags, const std::string& pool_name)
 {
-	ModelData* model = model_manager->CreateModel(name, vertex_type, std::move(generator), anchor, model_manager->GetPool(pool_name), tags);
+	ModelData* model = model_manager->CreateModel(name, vertex_type, std::move(generator), anchor, pool_name, tags);
 	if (model) batch_builder->SetDirtyBatches(true);
 	return model;
 }
@@ -622,12 +622,14 @@ void EngineContext::CreateFragmentShader(const std::string& name, const char* pa
 
 void EngineContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
 	std::initializer_list<VertexFieldName> fields, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateVertexShader(name, hlsl_path, model_manager->GetPool(pool_name), fields, tags, defines);
+	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
+	gpu_ctx->CreateVertexShader(name, hlsl_path, pool, model_manager->GetPool(pool), fields, tags, defines);
 }
 
 void EngineContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
 	std::initializer_list<VertexFieldName> fields, std::initializer_list<std::string> pushes, ResourceTag tags) {
-	gpu_ctx->CreateVertexShaderFromSPV(name, spv_path, model_manager->GetPool(pool_name), fields, pushes, tags);
+	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
+	gpu_ctx->CreateVertexShaderFromSPV(name, spv_path, pool, model_manager->GetPool(pool), fields, pushes, tags);
 }
 
 void EngineContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
@@ -714,7 +716,8 @@ void EngineContext::UpsertVertexShader(const std::string& name, const std::strin
 	}
 	const VertexShaderData* prev = shader_manager->GetVertexShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-	if (!shader_manager->CreateVertexShader(prev ? old_name : name, path.c_str(), model_manager->GetPool(pool_name),
+	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
+	if (!shader_manager->CreateVertexShader(prev ? old_name : name, path.c_str(), pool, model_manager->GetPool(pool),
 		fields, GetPassManager(), keep, defines)) {
 		Log::Warn("UpsertVertexShader '{}': not applied.", name);
 		return;

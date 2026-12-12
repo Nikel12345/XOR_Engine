@@ -347,10 +347,10 @@ std::vector<PushKindId> ShaderManager::InternPushKinds(const std::vector<std::st
 }
 
 VertexShaderData* ShaderManager::CreateVertexShader(const std::string& name, const char* hlsl_path,
-    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm,
+    const std::string& pool_name, const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm,
     ResourceTag tags, const ShaderDefines& defines)
 {
-    return RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool, fields, pm, tags);
+    return RegisterVertexShader(name, LoadOrCompileSPIRV(hlsl_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, defines), pool_name, pool, fields, pm, tags);
 }
 
 FragmentShaderData* ShaderManager::CreateFragmentShader(const std::string& name, const char* hlsl_path, PassManager* pm, ResourceTag tags, const ShaderDefines& defines)
@@ -364,7 +364,7 @@ ComputeShaderData* ShaderManager::CreateComputeShader(const std::string& name, c
 }
 
 VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, std::optional<ShaderSource> source,
-    const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags)
+    const std::string& pool_name, const GeometryPool* pool, const std::vector<VertexFieldName>& fields, PassManager* pm, ResourceTag tags)
 {
     if (name.empty()) {
         Log::Warn("CreateVertexShader: empty name - shader NOT created.");
@@ -372,16 +372,16 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
     }
     if (!source) return nullptr;
     if (!pool) {
-        Log::Warn("Vertex shader '{}': no geometry pool - shader NOT created.", name);
+        Log::Warn("Vertex shader '{}': no geometry pool '{}' - shader NOT created.", name, pool_name);
         return nullptr;
     }
     if (fields.empty()) {
-        Log::Warn("Vertex shader '{}': no fields of pool '{}' requested - shader NOT created.", name, pool->Name());
+        Log::Warn("Vertex shader '{}': no fields of pool '{}' requested - shader NOT created.", name, pool_name);
         return nullptr;
     }
     if (fields.size() > SdlGpuLimits::VERTEX_ATTRIBUTES) {
         Log::Warn("Vertex shader '{}': requests {} fields of pool '{}', SDL allows at most {} vertex inputs - shader NOT created.",
-            name, fields.size(), pool->Name(), SdlGpuLimits::VERTEX_ATTRIBUTES);
+            name, fields.size(), pool_name, SdlGpuLimits::VERTEX_ATTRIBUTES);
         return nullptr;
     }
 
@@ -390,7 +390,7 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
     for (const VertexFieldName& field : fields) {
         field_ids.push_back(pool->FieldIdOf(field));
         if (!field_ids.back())
-            Log::Warn("Vertex shader '{}': pool '{}' has no field '{}' - shader NOT created.", name, pool->Name(), field);
+            Log::Warn("Vertex shader '{}': pool '{}' has no field '{}' - shader NOT created.", name, pool_name, field);
     }
     if (std::ranges::find(field_ids, VertexFieldId{}) != field_ids.end()) return nullptr;
 
@@ -401,7 +401,7 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
     for (const StageVar& in : vs->shader_data.inputs) {
         if (in.location < field_ids.size()) continue;
         Log::Warn("Vertex shader '{}': reads input at location {}, but {} fields of pool '{}' are requested - shader NOT created.",
-            name, in.location, field_ids.size(), pool->Name());
+            name, in.location, field_ids.size(), pool_name);
         inputs_covered = false;
     }
     if (!inputs_covered) return nullptr;
@@ -410,7 +410,7 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
         const std::string_view held = FormatNumberKind(field.format), read = InputNumberKind(in.type);
         if (read.empty() || read == held) continue;
         Log::Warn("Vertex shader '{}': input at location {} reads {}, but field '{}' of pool '{}' holds {} - the input value is undefined.",
-            name, in.location, read, field.name, pool->Name(), held);
+            name, in.location, read, field.name, pool_name, held);
     }
     if (!PushesMatchUniformBlocks(name, source->pushes.size(), vs->shader_data.resources.num_uniform_buffers)) return nullptr;
 
@@ -419,7 +419,7 @@ VertexShaderData* ShaderManager::RegisterVertexShader(const std::string& name, s
     vs->vbs = std::move(input.vbs);
     vs->vertex_buffer_ids = std::move(input.buffers);
     vs->index_buffer_id = pool->IndexBuffer();
-    vs->pool_name = pool->Name();
+    vs->pool_name = pool_name;
     vs->vertex_field_ids = std::move(field_ids);
     vs->defines = std::move(source->defines);
     vs->push_kind_ids = InternPushKinds(source->pushes);

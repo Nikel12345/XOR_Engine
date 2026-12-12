@@ -66,7 +66,8 @@ static MeshSource ReserveMesh(CpuUploadBuffer& buffer, size_t vertex_bytes, size
     return mesh;
 }
 
-static std::optional<MeshSource> ReadMeshFile(CpuUploadBuffer& buffer, const std::string& path_vert, const std::string& path_ind, const GeometryPool& pool)
+static std::optional<MeshSource> ReadMeshFile(CpuUploadBuffer& buffer, const std::string& path_vert, const std::string& path_ind,
+    const std::string& pool_name, const GeometryPool& pool)
 {
     std::ifstream vertex_file(path_vert, std::ios::binary | std::ios::ate);
     std::ifstream index_file(path_ind, std::ios::binary | std::ios::ate);
@@ -100,7 +101,7 @@ static std::optional<MeshSource> ReadMeshFile(CpuUploadBuffer& buffer, const std
     const size_t vertex_bytes = vertex_file_bytes - header_bytes;
     if (vertex_bytes == 0 || vertex_bytes != vertex_count * pool.VertexSize()) {
         Log::Warn("Model file '{}': header describes {} vertices, {} bytes each in pool '{}', but the file holds {} bytes of vertices - model NOT loaded.",
-            path_vert, vertex_count, pool.VertexSize(), pool.Name(), vertex_bytes);
+            path_vert, vertex_count, pool.VertexSize(), pool_name, vertex_bytes);
         return std::nullopt;
     }
     if (index_bytes == 0 || index_bytes != index_count * sizeof(Uint32)) {
@@ -176,11 +177,11 @@ static void BuildSubmeshes(ModelData& model, const MeshSource& mesh, const Geome
 
 // Вызывается ДО BuildSubmeshes: тогда сфера и AABB сабмешей считаются уже от нового origin.
 // Возвращает применённый сдвиг.
-static AnchorShift ApplyAnchorShift(MeshSource& mesh, const GeometryPool& pool, AnchorShift anchor, const std::string& model)
+static AnchorShift ApplyAnchorShift(MeshSource& mesh, const std::string& pool_name, const GeometryPool& pool, AnchorShift anchor, const std::string& model)
 {
     if (anchor == AnchorShift::Keep) return AnchorShift::Keep;
     if (!pool.HasPosition()) {
-        Log::Warn("Model '{}': vertices of pool '{}' have no position - anchor shift ignored.", model, pool.Name());
+        Log::Warn("Model '{}': vertices of pool '{}' have no position - anchor shift ignored.", model, pool_name);
         return AnchorShift::Keep;
     }
 
@@ -234,7 +235,7 @@ GeometryPool* ModelManager::CreateGeometryPool(BufferManager* bm, const std::str
     GeometryPool* pool = owned.get();
     pools[name] = std::move(owned);
     _Residency(pool);
-    if (!default_pool) default_pool = pool;
+    if (default_pool_name.empty()) default_pool_name = name;
 
     // Порядок регистрации = порядок исполнения, поэтому индексная инструкция идёт последней и
     // закрывает цикл дозагрузки.
@@ -279,10 +280,10 @@ const ModelData* ModelManager::GetModel(ModelId id, bool no_log) const
 
 GeometryPool* ModelManager::GetPool(const std::string& name, bool no_log)
 {
-    if (name.empty()) return default_pool;
-    auto it = pools.find(name);
+    const std::string key = PoolNameOrDefault(name);
+    auto it = pools.find(key);
     if (it != pools.end()) return it->second.get();
-    if (!no_log) Log::Warn("Geometry pool '{}' not found.", name);
+    if (!no_log && !key.empty()) Log::Warn("Geometry pool '{}' not found.", key);
     return nullptr;
 }
 
@@ -300,7 +301,7 @@ const PoolResidency* ModelManager::_FindResidency(const GeometryPool* pool) cons
 }
 
 
-ModelData* ModelManager::CreateModel(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
+ModelData* ModelManager::CreateModel(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, const std::string& pool_name, ResourceTag tags)
 {
     const ModelId id = models_data.Intern(name);
     if (!id) {
@@ -314,18 +315,18 @@ ModelData* ModelManager::CreateModel(const std::string& name, const std::string&
 
     auto model = std::make_unique<ModelData>();
     model->tags = tags;
-    if (!_LoadModelFile(*model, name, pool, path_vert, path_ind, anchor)) return nullptr;
+    if (!_LoadModelFile(*model, name, PoolNameOrDefault(pool_name), path_vert, path_ind, anchor)) return nullptr;
     ModelData* ptr = model.get();
     models_data.Put(id, std::move(model));
     return ptr;
 }
 
 // Перезагрузка идёт В ТОТ ЖЕ объект: сырой указатель на модель может быть у кода игры.
-ModelData* ModelManager::LoadModelFromFile(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, GeometryPool* pool)
+ModelData* ModelManager::LoadModelFromFile(const std::string& name, const std::string& path_vert, const std::string& path_ind, AnchorShift anchor, const std::string& pool_name)
 {
     ModelData* ptr = models_data.Get(models_data.Find(name));   // старая геометрия остаётся в буфере
-    if (!ptr) return CreateModel(name, path_vert, path_ind, anchor, pool);
-    return _LoadModelFile(*ptr, name, pool, path_vert, path_ind, anchor) ? ptr : nullptr;
+    if (!ptr) return CreateModel(name, path_vert, path_ind, anchor, pool_name);
+    return _LoadModelFile(*ptr, name, PoolNameOrDefault(pool_name), path_vert, path_ind, anchor) ? ptr : nullptr;
 }
 
 bool ModelManager::DeleteModel(ModelId id, NameSlot slot)
@@ -481,45 +482,45 @@ size_t ModelManager::LoadSceneModels(const std::vector<SceneModelEntry>& entries
             Log::Warn("LoadSceneModels: '{}' is code-owned - entry skipped", e.name);
             continue;
         }
-        GeometryPool* pool = GetPool(e.pool);
         // Битый файл стирает прежнюю геометрию: замена под тем же именем — это снос и создание.
         DeleteModel(models_data.Find(e.name), NameSlot::Keep);
-        if (!CreateModel(e.name, e.vertex_path, e.index_path, e.anchor, pool)) continue;
+        if (!CreateModel(e.name, e.vertex_path, e.index_path, e.anchor, e.pool)) continue;
         SetModelLodChain(models_data.Find(e.name), e.lod_chain);
         ++loaded;
     }
     return loaded;
 }
 
-bool ModelManager::_LoadModelFile(ModelData& model, const std::string& name, const GeometryPool* pool,
+bool ModelManager::_LoadModelFile(ModelData& model, const std::string& name, const std::string& pool_name,
     const std::string& path_vert, const std::string& path_ind, AnchorShift anchor)
 {
+    const GeometryPool* pool = GetPool(pool_name, true);
     if (!pool) {
-        Log::Warn("Model '{}': no geometry pool - model NOT loaded.", name);
+        Log::Warn("Model '{}': no geometry pool '{}' - model NOT loaded.", name, pool_name);
         return false;
     }
-    std::optional<MeshSource> mesh = ReadMeshFile(upload_buffer, path_vert, path_ind, *pool);
+    std::optional<MeshSource> mesh = ReadMeshFile(upload_buffer, path_vert, path_ind, pool_name, *pool);
     if (!mesh) return false;
 
     model.model_path = path_vert;
     model.index_path = path_ind;
-    StageMesh(model, name, *pool, *mesh, anchor);
+    StageMesh(model, name, pool_name, *pool, *mesh, anchor);
     return true;
 }
 
-void ModelManager::StageMesh(ModelData& model, const std::string& name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor)
+void ModelManager::StageMesh(ModelData& model, const std::string& name, const std::string& pool_name, const GeometryPool& pool, MeshSource& mesh, AnchorShift anchor)
 {
     _ReleaseModelRanges(&model);
 
-    model.pool_name = pool.Name();
-    model.anchor = ApplyAnchorShift(mesh, pool, anchor, name);
+    model.pool_name = pool_name;
+    model.anchor = ApplyAnchorShift(mesh, pool_name, pool, anchor, name);
     BuildSubmeshes(model, mesh, pool);
     _Residency(&pool).tasks.push_back({ &model, mesh.region,
         safe_u32(mesh.vertices.size() / pool.VertexSize()), safe_u32(mesh.indices.size()) });
 }
 
 ModelData* ModelManager::CreateModel(const std::string& name, std::type_index vertex_type, ModelGeneratorFn generator,
-    AnchorShift anchor, GeometryPool* pool, ResourceTag tags)
+    AnchorShift anchor, const std::string& pool_name, ResourceTag tags)
 {
     const ModelId id = models_data.Intern(name);
     if (!id) {
@@ -531,13 +532,15 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
         return existing;
     }
 
+    const std::string pool_key = PoolNameOrDefault(pool_name);
+    const GeometryPool* pool = GetPool(pool_key, true);
     if (!pool) {
-        Log::Warn("Model '{}': no geometry pool - model NOT created.", name);
+        Log::Warn("Model '{}': no geometry pool '{}' - model NOT created.", name, pool_key);
         return nullptr;
     }
     if (vertex_type != pool->VertexType()) {
         Log::Warn("Model '{}': generator makes '{}', pool '{}' stores '{}' - model NOT created.",
-            name, vertex_type.name(), pool->Name(), pool->VertexType().name());
+            name, vertex_type.name(), pool_key, pool->VertexType().name());
         return nullptr;
     }
 
@@ -546,7 +549,7 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
     if (generator) generator(vertices, indices);
     if (vertices.empty() || indices.empty() || vertices.size() % pool->VertexSize() != 0) {
         Log::Warn("Model '{}': generator made {} bytes of vertices ({} bytes each in pool '{}') and {} indices - model NOT created.",
-            name, vertices.size(), pool->VertexSize(), pool->Name(), indices.size());
+            name, vertices.size(), pool->VertexSize(), pool_key, indices.size());
         return nullptr;
     }
     const uint32_t vertex_count = safe_u32(vertices.size() / pool->VertexSize());
@@ -563,7 +566,7 @@ ModelData* ModelManager::CreateModel(const std::string& name, std::type_index ve
 
     auto model = std::make_unique<ModelData>();
     model->tags = tags;
-    StageMesh(*model, name, *pool, mesh, anchor);
+    StageMesh(*model, name, pool_key, *pool, mesh, anchor);
     ModelData* ptr = model.get();
     models_data.Put(id, std::move(model));
     return ptr;
@@ -644,7 +647,7 @@ bool ModelManager::CommitUploadTasks()
         for (UploadTaskModel& task : res.tasks) {
             if (task.stage == UploadStage::Placed && task.model) {
                 Log::Warn("Pool '{}': a model of {} vertices was not uploaded - placement rolled back, the model stays empty",
-                    pool->Name(), task.vertex_count);
+                    task.model->pool_name, task.vertex_count);
                 res.pending_free.push_back({ task.model->vertex_range, task.model->index_range });
                 task.model->vertex_range = {};
                 task.model->index_range = {};

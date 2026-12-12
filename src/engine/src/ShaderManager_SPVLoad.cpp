@@ -76,11 +76,11 @@ std::optional<ShaderManager::ShaderSource> ShaderManager::ReadSPIRV(const char* 
     return source;
 }
 
-VertexShaderData* ShaderManager::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+VertexShaderData* ShaderManager::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name, const GeometryPool* pool,
     const std::vector<VertexFieldName>& fields, std::vector<std::string> pushes,
     PassManager* pm, ResourceTag tags)
 {
-    return RegisterVertexShader(name, ReadSPIRV(spv_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, std::move(pushes)), pool, fields, pm, tags | ResourceTag::CodeOwned);
+    return RegisterVertexShader(name, ReadSPIRV(spv_path, SDL_SHADERCROSS_SHADERSTAGE_VERTEX, std::move(pushes)), pool_name, pool, fields, pm, tags | ResourceTag::CodeOwned);
 }
 
 FragmentShaderData* ShaderManager::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::vector<std::string> pushes,

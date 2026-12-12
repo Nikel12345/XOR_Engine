@@ -35,9 +35,9 @@ public:
 	PassManager*   GetPassManager()   const { return pass_manager; }
 
 	void CreateFragmentShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
-	void CreateVertexShader(const std::string& name, const char* hlsl_path, const GeometryPool* pool,
+	void CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name, const GeometryPool* pool,
 		const std::vector<VertexFieldName>& fields, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
-	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const GeometryPool* pool,
+	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name, const GeometryPool* pool,
 		const std::vector<VertexFieldName>& fields, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
 	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);
 	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags = ResourceTag::None);

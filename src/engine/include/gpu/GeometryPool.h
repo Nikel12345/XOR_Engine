@@ -93,7 +93,6 @@ public:
     // Раскладка обязана пройти Accepts.
     GeometryPool(BufferManager& bm, const std::string& name, const Layout& layout);
 
-    const std::string&         Name()        const { return debug_name; }
     std::type_index            VertexType()  const { return vertex_type; }
     uint32_t                   VertexSize()  const { return vertex_size; }
     BufferId                   IndexBuffer() const { return index_buffer; }
@@ -112,7 +111,6 @@ public:
     void      WritePosition(std::byte* vertex, const glm::vec3& position) const { write_position(vertex, position); }
 
 private:
-    std::string         debug_name;
     std::type_index     vertex_type;
     uint32_t            vertex_size = 0;
     std::vector<Stream> streams;
