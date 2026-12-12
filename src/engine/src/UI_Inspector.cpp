@@ -270,13 +270,6 @@ namespace {
         }
     }
 
-    void MissingRefMark(const char* tooltip)
-    {
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "(!)");
-        ImGui::SetItemTooltip("%s", tooltip);
-    }
-
     void BufferListEditor(const char* label, std::vector<BufferDataName>& list, const std::vector<BufferDataName>& avail);
     void RoleListEditor(std::vector<TextureSlotRole>& list);
 
@@ -649,6 +642,7 @@ namespace {
         switch (kind) {
         case SelKind::Texture: return static_cast<bool>(ctx->GetTextureManager()->TextureIdOf(name));
         case SelKind::Model:   return static_cast<bool>(ctx->GetModelManager()->ModelIdOf(name));
+        case SelKind::LodChain: return static_cast<bool>(ctx->GetModelManager()->LodChainIdOf(name));
         case SelKind::Shader:  return static_cast<bool>(sm->ShaderProgramIdOf(name));
         case SelKind::Vsd:     return static_cast<bool>(sm->VertexShaders().Find(name));
         case SelKind::Fsd:     return static_cast<bool>(sm->FragmentShaders().Find(name));
@@ -759,46 +753,37 @@ namespace {
 
     void ModelEditor(EngineContext* ctx)
     {
-        struct LevelBuf { char vert[512] = ""; char index[512] = ""; float switch_px = 0.0f; bool by_model = false; std::string model; };
         static char        nameBuf[128] = "";
-        static LevelBuf    levels[MAX_MODEL_LODS];
-        static uint32_t    level_count = 1;
-        static uint32_t    page = 0;
+        static char        vertBuf[512] = "";
+        static char        indexBuf[512] = "";
         static AnchorShift anchorSel = AnchorShift::Keep;
         static std::string poolSel;
+        static std::string chainSel;
+        static bool        chainDeleted = false;
         static std::string syncedFor = "\x01";
 
+        ModelManager* mm = ctx->GetModelManager();
         if (g_sel.name != syncedFor) {
             syncedFor = g_sel.name;
             std::snprintf(nameBuf, sizeof nameBuf, "%s", g_sel.name.c_str());
-            for (LevelBuf& l : levels) l = LevelBuf{};
-            level_count = 1;
-            page = 0;
+            vertBuf[0] = indexBuf[0] = '\0';
             poolSel.clear();
-            ModelManager* mm = ctx->GetModelManager();
+            chainSel.clear();
+            chainDeleted = false;
             if (const ModelData* m = g_sel.name.empty() ? nullptr : mm->GetModel(g_sel.name, true)) {
-                std::snprintf(levels[0].vert, sizeof levels[0].vert, "%s", m->model_path.c_str());
-                std::snprintf(levels[0].index, sizeof levels[0].index, "%s", m->index_path.c_str());
+                std::snprintf(vertBuf, sizeof vertBuf, "%s", m->model_path.c_str());
+                std::snprintf(indexBuf, sizeof indexBuf, "%s", m->index_path.c_str());
                 anchorSel = m->anchor;
                 poolSel = m->pool_name;
-                for (const ModelLod& lod : m->lods) {
-                    if (level_count >= MAX_MODEL_LODS) break;
-                    LevelBuf& l = levels[level_count++];
-                    l.by_model = !lod.files;
-                    if (lod.files) {
-                        std::snprintf(l.vert, sizeof l.vert, "%s", lod.files->vertex_path.c_str());
-                        std::snprintf(l.index, sizeof l.index, "%s", lod.files->index_path.c_str());
-                    }
-                    else l.model = mm->ModelNameOf(lod.model);
-                    l.switch_px = lod.switch_px;
-                }
+                chainSel = mm->LodChainNameOf(m->lod_chain);
+                chainDeleted = m->lod_chain && chainSel.empty();
             }
         }
 
         if ((g_pick_target == PickTarget::ModelVert || g_pick_target == PickTarget::ModelIndex)
             && g_picked_ready.exchange(false, std::memory_order_acquire)) {
             std::lock_guard<std::mutex> lk(g_pick_mtx);
-            char* dst = (g_pick_target == PickTarget::ModelVert) ? levels[page].vert : levels[page].index;
+            char* dst = (g_pick_target == PickTarget::ModelVert) ? vertBuf : indexBuf;
             std::snprintf(dst, 512, "%s", g_picked_path.c_str());
             g_pick_target = PickTarget::None;
         }
@@ -808,74 +793,34 @@ namespace {
         ImGui::TextDisabled("Model (create / edit)");
         ImGui::InputText("Name", nameBuf, sizeof nameBuf);
 
-        const auto& pools = ctx->GetModelManager()->GetPools();
+        const auto& pools = mm->GetPools();
         if (ImGui::BeginCombo("Pool", poolSel.c_str())) {
             for (const auto& [pool_name, pool] : pools)
                 if (ImGui::Selectable(pool_name.c_str(), pool_name == poolSel)) poolSel = pool_name;
             ImGui::EndCombo();
         }
 
-        ImGui::TextUnformatted("LOD");
+        ImGui::InputText("Vertices", vertBuf, sizeof vertBuf);
         ImGui::SameLine();
-        ImGui::BeginDisabled(page == 0);
-        if (ImGui::ArrowButton("lod_prev", ImGuiDir_Left)) --page;
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::Text("%u / %u", page, level_count - 1);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(page + 1 >= level_count);
-        if (ImGui::ArrowButton("lod_next", ImGuiDir_Right)) ++page;
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(level_count >= MAX_MODEL_LODS);
-        if (ImGui::SmallButton("+")) {
-            LevelBuf& l = levels[level_count];
-            l = LevelBuf{};
-            l.switch_px = level_count == 1 ? 128.0f : levels[level_count - 1].switch_px * 0.5f;
-            page = level_count++;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(level_count <= 1);
-        if (ImGui::SmallButton("-")) {
-            --level_count;
-            if (page >= level_count) page = level_count - 1;
-        }
-        ImGui::EndDisabled();
+        if (ImGui::Button("Browse...##v")) OpenFileDialog(PickTarget::ModelVert, filters, 2);
 
-        LevelBuf& cur = levels[page];
-        ModelManager* mm = ctx->GetModelManager();
-        if (page > 0) {
-            int source = cur.by_model ? 1 : 0;
-            ImGui::RadioButton("Files", &source, 0);
-            ImGui::SameLine();
-            ImGui::RadioButton("Model", &source, 1);
-            cur.by_model = source == 1;
-        }
-        if (cur.by_model) {
-            if (ImGui::BeginCombo("Model##level", cur.model.c_str())) {
-                for (int32_t i = 0; i < mm->Models().Count(); ++i) {
-                    const ModelCell& c = mm->Models().At(i);
-                    if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
-                    if (ImGui::Selectable(c.name.c_str(), c.name == cur.model)) cur.model = c.name;
-                }
-                ImGui::EndCombo();
+        ImGui::InputText("Indices", indexBuf, sizeof indexBuf);
+        ImGui::SameLine();
+        if (ImGui::Button("Browse...##i")) OpenFileDialog(PickTarget::ModelIndex, filters, 2);
+
+        if (ImGui::BeginCombo("LOD chain", chainSel.empty() ? "(none)" : chainSel.c_str())) {
+            if (ImGui::Selectable("(none)", chainSel.empty())) { chainSel.clear(); chainDeleted = false; }
+            const LodChainRegistry& chains = mm->LodChains();
+            for (int32_t i = 0; i < chains.Count(); ++i) {
+                const LodChainCell& c = chains.At(i);
+                if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                if (ImGui::Selectable(c.name.c_str(), c.name == chainSel)) { chainSel = c.name; chainDeleted = false; }
             }
-            if (mm->LevelCount(mm->ModelIdOf(cur.model)) > 1)
-                ImGui::TextDisabled("its base geometry, own LODs are ignored");
+            ImGui::EndCombo();
         }
-        else {
-            ImGui::InputText("Vertices", cur.vert, sizeof cur.vert);
-            ImGui::SameLine();
-            if (ImGui::Button("Browse...##v")) OpenFileDialog(PickTarget::ModelVert, filters, 2);
-
-            ImGui::InputText("Indices", cur.index, sizeof cur.index);
-            ImGui::SameLine();
-            if (ImGui::Button("Browse...##i")) OpenFileDialog(PickTarget::ModelIndex, filters, 2);
-        }
-
-        if (page > 0)
-            ImGui::DragFloat("Switch px", &cur.switch_px, 0.5f, 0.0f, 16384.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        if (chainDeleted) MissingRefMark("the LOD chain was deleted - the model is drawn with level 0 only");
+        else if (!chainSel.empty() && !mm->LodChainIdOf(chainSel))
+            MissingRefMark("LOD chain not found - the model is drawn with level 0 only; pick an existing chain to Recreate");
 
         static const AnchorShift kAnchors[] = {
             AnchorShift::Keep, AnchorShift::Center, AnchorShift::LBB, AnchorShift::RBB,
@@ -892,23 +837,89 @@ namespace {
         }
 
         const bool taken = NameTaken(ctx, nameBuf);
-        bool ready = nameBuf[0] != '\0' && !taken && pools.contains(poolSel);
-        for (uint32_t L = 0; L < level_count; ++L)
-            ready = ready && (levels[L].by_model ? static_cast<bool>(mm->ModelIdOf(levels[L].model)) : levels[L].vert[0] && levels[L].index[0]);
+        const bool ready = nameBuf[0] != '\0' && !taken && pools.contains(poolSel) && vertBuf[0] && indexBuf[0]
+            && (chainSel.empty() || mm->LodChainIdOf(chainSel));
         ImGui::BeginDisabled(!ready);
         if (ImGui::Button("Recreate", ImVec2(160, 0))) {
-            std::vector<ModelLodCmd> lods;
-            for (uint32_t L = 1; L < level_count; ++L) {
-                const LevelBuf& l = levels[L];
-                if (l.by_model) lods.push_back({ l.model, l.switch_px });
-                else            lods.push_back({ {}, l.switch_px, ModelLodPaths{ l.vert, l.index } });
-            }
-            cmd::Push<CommandId::UpsertModel>(ctx->GetInputManager(), nameBuf, levels[0].vert, levels[0].index,
-                                              static_cast<uint32_t>(anchorSel), g_sel.name, poolSel, std::move(lods));
+            cmd::Push<CommandId::UpsertModel>(ctx->GetInputManager(), nameBuf, vertBuf, indexBuf,
+                                              static_cast<uint32_t>(anchorSel), g_sel.name, poolSel, chainSel);
             g_sel.pending_name = nameBuf;
         }
         ImGui::EndDisabled();
         if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
+    }
+
+    void LodChainEditor(EngineContext* ctx)
+    {
+        struct LevelBuf { std::string model; float switch_px = 0.0f; };
+        static char                  nameBuf[128] = "";
+        static std::vector<LevelBuf> levels;
+        static std::string           syncedFor = "\x01";
+
+        ModelManager* mm = ctx->GetModelManager();
+        if (g_sel.name != syncedFor) {
+            syncedFor = g_sel.name;
+            std::snprintf(nameBuf, sizeof nameBuf, "%s", g_sel.name.c_str());
+            levels.clear();
+            // Sim переприсваивает уровни цепочки и удаляет её посреди кадра
+            // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
+            if (const LodChain* chain = g_sel.name.empty() ? nullptr : mm->GetLodChain(mm->LodChainIdOf(g_sel.name)))
+                for (const LodLevel& level : chain->levels) levels.push_back({ mm->ModelNameOf(level.model), level.switch_px });
+        }
+
+        ImGui::TextDisabled("LOD chain (create / edit)");
+        ImGui::InputText("Name", nameBuf, sizeof nameBuf);
+        ImGui::TextDisabled("Level 0 is the model that picks the chain.");
+
+        for (size_t i = 0; i < levels.size(); ++i) {
+            LevelBuf& level = levels[i];
+            ImGui::PushID(safe_size_i(i));
+            ImGui::SeparatorText(("Level " + std::to_string(i + 1)).c_str());
+            if (ImGui::BeginCombo("Model", level.model.empty() ? "(none)" : level.model.c_str())) {
+                for (int32_t m = 0; m < mm->Models().Count(); ++m) {
+                    const ModelCell& c = mm->Models().At(m);
+                    if (!c.object || (!g_show_internal && HasTag(c.object->tags, ResourceTag::System))) continue;
+                    if (ImGui::Selectable(c.name.c_str(), c.name == level.model)) level.model = c.name;
+                }
+                ImGui::EndCombo();
+            }
+            if (!mm->ModelIdOf(level.model)) MissingRefMark("no model - the level is not drawn");
+            if (mm->LevelCount(mm->ModelIdOf(level.model)) > 1)
+                ImGui::TextDisabled("its base geometry, own LOD chain is ignored");
+            ImGui::DragFloat("Switch px", &level.switch_px, 0.5f, 0.0f, 16384.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::PopID();
+        }
+
+        const bool full = levels.size() >= MAX_MODEL_LODS - 1;
+        ImGui::BeginDisabled(full);
+        if (ImGui::SmallButton("+")) levels.push_back({ {}, levels.empty() ? 128.0f : levels.back().switch_px * 0.5f });
+        ImGui::EndDisabled();
+        if (full && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("At most %u levels after level 0 (MAX_MODEL_LODS = %u)", MAX_MODEL_LODS - 1, MAX_MODEL_LODS);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(levels.empty());
+        if (ImGui::SmallButton("-")) levels.pop_back();
+        ImGui::EndDisabled();
+
+        const bool taken = NameTaken(ctx, nameBuf);
+        bool ready = nameBuf[0] != '\0' && !taken;
+        for (const LevelBuf& level : levels) ready = ready && static_cast<bool>(mm->ModelIdOf(level.model));
+        ImGui::BeginDisabled(!ready);
+        if (ImGui::Button("Recreate", ImVec2(160, 0))) {
+            std::vector<std::pair<ModelName, float>> sent;
+            for (const LevelBuf& level : levels) sent.emplace_back(level.model, level.switch_px);
+            cmd::Push<CommandId::UpsertLodChain>(ctx->GetInputManager(), nameBuf, g_sel.name, std::move(sent));
+            g_sel.pending_name = nameBuf;
+        }
+        ImGui::EndDisabled();
+        if (taken) { ImGui::SameLine(); ImGui::TextDisabled("(name taken)"); }
+        if (!g_sel.name.empty()) {
+            ImGui::SameLine();
+            if (DangerButton("Delete")) {
+                cmd::Push<CommandId::DeleteLodChain>(ctx->GetInputManager(), g_sel.name);
+                g_sel = Selection{};
+            }
+        }
     }
 
     // У sp, созданной из UI, push-констант нет: push и dispatch — это код.
@@ -1450,6 +1461,10 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
 
     case SelKind::Model:
         ModelEditor(ctx);
+        break;
+
+    case SelKind::LodChain:
+        LodChainEditor(ctx);
         break;
 
     case SelKind::Shader:

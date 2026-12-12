@@ -108,6 +108,12 @@ static bool HasGpuBuffers(const BufferData& data) {
     return std::all_of(data.buffers, data.buffers + bodies, [](const SDL_GPUBuffer* buffer) { return buffer != nullptr; });
 }
 
+// Удалённый ресурс отдаёт ячейке пустое имя: без пометки строка лога не скажет, о чём она.
+static std::string RefLabel(bool referenced, const std::string& name) {
+    if (!referenced) return "(none)";
+    return name.empty() ? "(deleted)" : "'" + name + "'";
+}
+
 ShaderBatchKey HashShaderBatchKey(const SDL_GPUGraphicsPipeline* pipeline) {
     return MixKey(reinterpret_cast<ShaderBatchKey>(pipeline));
 }
@@ -318,6 +324,10 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
         if (r >= recipe_counts.size() || recipe_counts[r] == 0) continue;
         const Recipe& recipe = recipes.At(RecipeId{ safe_u32t_i(r) });
         const ModelId root = recipe.model;
+        const ModelData* root_model = mdm->GetModel(root, true);
+        if (root_model && root_model->lod_chain && !mdm->GetLodChain(root_model->lod_chain))
+            Log::Warn("Model '{}': LOD chain {} not found - drawn with level 0 only.",
+                mdm->ModelNameOf(root), RefLabel(true, mdm->LodChainNameOf(root_model->lod_chain)));
         const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_LOD);
 
         // Ключ группы считается по рецепту до спуска. В него обязано входить всё, по чему спуск ниже
@@ -335,8 +345,12 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
             const ModelId model_id = mdm->LevelModel(root, lod);
             const ModelData* model = mdm->GetModel(model_id, true);
             if (!model) {
-                if (model_id)
-                    Log::Warn("Model '{}' not found - not drawn.", mdm->ModelNameOf(model_id));
+                const std::string missing = RefLabel(static_cast<bool>(model_id), mdm->ModelNameOf(model_id));
+                if (lod > 0)
+                    Log::Warn("Model '{}': level {} of LOD chain '{}': model {} not found - level not drawn.",
+                        mdm->ModelNameOf(root), lod, mdm->LodChainNameOf(root_model->lod_chain), missing);
+                else if (model_id)
+                    Log::Warn("Model {} not found - not drawn.", missing);
                 continue;
             }
             // Размещение позже этой сборки пересборку не взводит: модель появится с ближайшей.

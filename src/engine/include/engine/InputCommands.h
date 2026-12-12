@@ -49,16 +49,6 @@ struct FieldEditCmd {
 };
 template<> struct CommandPayload<CommandId::HideEntity>         { using type = FieldEditCmd; };
 
-struct ModelLodPaths {
-    std::string vertex_path;
-    std::string index_path;
-};
-struct ModelLodCmd {
-    std::string                  model;   // ссылка по имени; не читается, если заданы files
-    float                        switch_px = 0.0f;
-    std::optional<ModelLodPaths> files;
-};
-
 struct EntityModelCmd {
     uint32_t    entity;
     std::string model;
@@ -108,9 +98,19 @@ struct UpsertModelCmd {
     uint32_t    anchor = 0;
     std::string old_name;   // != name → переименование ячейки реестра
     std::string pool;
-    std::vector<ModelLodCmd> lods;
+    std::string lod_chain;
 };
 template<> struct CommandPayload<CommandId::UpsertModel> { using type = UpsertModelCmd; };
+
+struct UpsertLodChainCmd {
+    std::string name;
+    std::string old_name;
+    std::vector<std::pair<ModelName, float>> levels;
+};
+template<> struct CommandPayload<CommandId::UpsertLodChain> { using type = UpsertLodChainCmd; };
+
+struct LodChainNameCmd { std::string name; };
+template<> struct CommandPayload<CommandId::DeleteLodChain> { using type = LodChainNameCmd; };
 
 struct CreateMaterialCmd { std::string name; };
 template<> struct CommandPayload<CommandId::CreateMaterial> { using type = CreateMaterialCmd; };

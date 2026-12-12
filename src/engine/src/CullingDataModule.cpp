@@ -184,8 +184,7 @@ void CullingDataModule::FillModels(ModelManager* mm)
 {
     models.assign(model_ids.size(), CullModel{});
     for (size_t i = 0; i < model_ids.size(); ++i) {
-        const ModelData* root = mm->GetModel(model_ids[i]);
-        if (!root) continue;
+        if (!mm->GetModel(model_ids[i])) continue;
 
         // Сфера одна на все уровни: по ней же выбирается уровень, и тест видимости верен при любом.
         glm::vec4 sphere(0.0f, 0.0f, 0.0f, -1.0f);
@@ -198,7 +197,7 @@ void CullingDataModule::FillModels(ModelManager* mm)
 
         CullModel& entry = models[i];
         for (int c = 0; c < 4; ++c) entry.sphere[c] = sphere[c];
-        for (size_t L = 0; L < root->lods.size() && L + 1 < MAX_MODEL_LODS; ++L)
-            entry.switches[L] = root->lods[L].switch_px;
+        for (uint32_t L = 1; L < levels && L < MAX_MODEL_LODS; ++L)
+            entry.switches[L - 1] = mm->LevelSwitch(model_ids[i], L);
     }
 }

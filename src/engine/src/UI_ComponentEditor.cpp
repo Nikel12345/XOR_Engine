@@ -363,10 +363,17 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
     ImGui::TextUnformatted("LOD");
     ImGui::SameLine();
     StepArrows(lod, levels);
+    if (const ModelData* root = mdm->GetModel(rend.model[row], true);
+        root && root->lod_chain && !mdm->GetLodChain(root->lod_chain))
+        MissingRefMark("LOD chain not found - only level 0 is drawn, materials of other levels are kept");
     ImGui::PopID();
     storage->SetInt(lod_key, static_cast<int>(lod));
     const ModelId level_model = mdm->LevelModel(rend.model[row], lod);
-    if (lod > 0) ImGui::TextDisabled("%s", mdm->ModelNameOf(level_model).c_str());
+    const bool level_missing = rend.model[row] && !mdm->GetModel(level_model, true);
+    if (lod > 0 || level_missing) {
+        ImGui::TextDisabled("%s", lod > 0 ? mdm->ModelNameOf(level_model).c_str() : "level 0");
+        if (level_missing) MissingRefMark("model of this level not found - not drawn, its materials are kept");
+    }
 
     if (!t.live()) t.ctx->FitRenderableParts(rend, row);
 

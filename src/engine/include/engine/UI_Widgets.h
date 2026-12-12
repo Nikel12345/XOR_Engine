@@ -19,4 +19,6 @@ bool PlusTile(float size);
 
 bool DangerButton(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
 
+void MissingRefMark(const char* tooltip);
+
 }

@@ -130,4 +130,11 @@ bool DangerButton(const char* label, const ImVec2& size)
     return clicked;
 }
 
+void MissingRefMark(const char* tooltip)
+{
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "(!)");
+    ImGui::SetItemTooltip("%s", tooltip);
+}
+
 }

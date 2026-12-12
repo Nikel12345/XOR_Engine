@@ -152,6 +152,16 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                                        if (g_show_internal || !HasTag(m->tags, ResourceTag::System)) emit(name); } });
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("LOD")) {
+            tiles(SelKind::LodChain, true,
+                [&]{ g_sel = Selection{}; g_sel.kind = SelKind::LodChain; g_sel.name = ""; },
+                [&](auto&& emit) { const LodChainRegistry& reg = ctx->GetModelManager()->LodChains();
+                                   for (int32_t i = 0; i < reg.Count(); ++i) {
+                                       const LodChainCell& c = reg.At(i);
+                                       if (c.object && (g_show_internal || !HasTag(c.object->tags, ResourceTag::System))) emit(c.name);
+                                   } });
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("Shaders")) {
             tiles(SelKind::Shader, true,
                 [&]{ g_sel = Selection{}; g_sel.kind = SelKind::Shader; g_sel.name = ""; },

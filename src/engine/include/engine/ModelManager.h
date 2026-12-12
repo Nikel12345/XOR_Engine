@@ -22,11 +22,19 @@ struct SceneModelEntry {
 	std::string index_path;
 	AnchorShift anchor = AnchorShift::Keep;
 	std::string pool;
-	std::vector<ModelLod> lods;
+	LodChainId  lod_chain;
+};
+
+struct SceneLodChainEntry {
+	std::string           name;
+	std::vector<LodLevel> levels;
 };
 
 struct ModelCell { std::string name; std::unique_ptr<ModelData> object; };
 using ModelRegistry = ResourceRegistry<ModelCell, ModelId>;
+
+struct LodChainCell { std::string name; std::unique_ptr<LodChain> object; };
+using LodChainRegistry = ResourceRegistry<LodChainCell, LodChainId>;
 
 class ModelManager
 {
@@ -77,11 +85,22 @@ public:
 
 	bool CheckDirty() const;
 
-	// Уровень с files и пустым model загружается здесь же.
-	void SetModelLods(ModelId model, std::vector<ModelLod> lods);
+	LodChain* CreateLodChain(const std::string& name, std::vector<LodLevel> levels, ResourceTag tags = ResourceTag::None);
+	bool SetLodChainLevels(LodChainId id, std::vector<LodLevel> levels);
+	bool RenameLodChain(LodChainId id, const std::string& new_name);
+	bool DeleteLodChain(LodChainId id, NameSlot slot);
+	bool SetModelLodChain(ModelId model, LodChainId chain);
+	size_t LoadSceneLodChains(const std::vector<SceneLodChainEntry>& entries);
+	size_t ClearSceneLodChains();
+	const LodChain*         GetLodChain(LodChainId id) const              { return lod_chains.Get(id); }
+	LodChainId              LodChainIdOf(const std::string& name) const   { return lod_chains.Find(name); }
+	LodChainId              InternLodChain(const std::string& name)       { return lod_chains.Intern(name); }
+	const std::string&      LodChainNameOf(LodChainId id) const           { return lod_chains.NameOf(id); }
+	const LodChainRegistry& LodChains() const                             { return lod_chains; }
+
 	uint32_t LevelCount(ModelId model) const;
 	ModelId  LevelModel(ModelId model, uint32_t level) const;
-	static std::string LevelModelName(const std::string& model, size_t level) { return model + "#" + std::to_string(level); }
+	float    LevelSwitch(ModelId model, uint32_t level) const;
 	const ModelData* operator[](const std::string& name) const;
 	// Тихий резолв: промах не логируется. Нужен там, где промах законен или част — резолв на
 	// каждую сущность при сборке батчей. Кто ждёт модель наверняка, берёт operator[].
@@ -103,6 +122,7 @@ private:
 	const PoolResidency* _FindResidency(const GeometryPool* pool) const;
 
 	ModelRegistry models_data;
+	LodChainRegistry lod_chains;
 	std::unordered_map<std::string, std::unique_ptr<GeometryPool>> pools;
 	std::unordered_map<const GeometryPool*, std::unique_ptr<PoolResidency>> residency;
 	GeometryPool* default_pool = nullptr;

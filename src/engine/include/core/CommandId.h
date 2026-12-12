@@ -24,6 +24,8 @@ enum class CommandId : uint32_t {
     SetEntityTextureVariant,
     RenameMaterial,
     UpsertModel,
+    UpsertLodChain,
+    DeleteLodChain,
     DeleteShader,
     RecreateShader,
     UpsertVertexShader,

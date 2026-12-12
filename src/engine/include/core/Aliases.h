@@ -9,6 +9,7 @@ using BlitPassName = std::string;
 using SceneName = std::string;
 using MaterialName = std::string;
 using ModelName = std::string;
+using LodChainName = std::string;
 using AtlasName = std::string;
 using TextureName = std::string;
 using ShaderName = std::string;

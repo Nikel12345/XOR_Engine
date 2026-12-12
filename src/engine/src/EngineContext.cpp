@@ -345,21 +345,27 @@ void EngineContext::FitRenderableParts(Renderable& r, size_t row) const
 {
 	std::vector<MaterialSlot>& parts = r.materials[row];
 	std::array<std::vector<bool>, MAX_LOD> used;
-	size_t count = 0;
+	std::array<bool, MAX_LOD> known{};
+	const ModelData* root = model_manager->GetModel(r.model[row], true);
+	const bool chain_known = root && (!root->lod_chain || model_manager->GetLodChain(root->lod_chain));
 	const uint32_t levels = std::min(model_manager->LevelCount(r.model[row]), MAX_LOD);
-	for (uint32_t L = 0; L < levels; ++L) {
+	size_t count = 0;
+	for (uint32_t L = 0; L < MAX_LOD; ++L) {
+		if (L >= levels) { known[L] = chain_known; continue; }
 		const ModelData* m = model_manager->GetModel(model_manager->LevelModel(r.model[row], L), true);
 		if (!m) continue;
+		known[L] = true;
 		for (const SubMeshData& sm : m->submeshes) {
 			if (used[L].size() <= sm.material_index) used[L].resize(sm.material_index + 1, false);
 			used[L][sm.material_index] = true;
 		}
 		count = std::max(count, used[L].size());
 	}
+	if (!std::ranges::all_of(known, [](bool level_known) { return level_known; })) count = std::max(count, parts.size());
 	parts.resize(count);
 	for (size_t k = 0; k < count; ++k)
 		for (uint32_t L = 0; L < MAX_LOD; ++L)
-			if (k >= used[L].size() || !used[L][k]) parts[k].per_lod[L] = MaterialId{};
+			if (known[L] && (k >= used[L].size() || !used[L][k])) parts[k].per_lod[L] = MaterialId{};
 	r.recipe[row] = RecipeId{};
 }
 
@@ -398,20 +404,85 @@ bool EngineContext::DeleteModel(const ModelName& name, NameSlot slot)
 	return deleted;
 }
 
-void EngineContext::SetModelLods(const ModelName& name, std::vector<ModelLod> lods)
+static std::vector<LodLevel> LevelsByName(ModelManager* mm, const std::vector<std::pair<ModelName, float>>& levels)
 {
-	const ModelId id = model_manager->ModelIdOf(name);
-	if (!model_manager->GetModel(id, true)) {
-		Log::Warn("SetModelLods: model '{}' not found - LOD chain not set.", name);
+	std::vector<LodLevel> out;
+	out.reserve(levels.size());
+	for (const auto& [model, switch_px] : levels) out.push_back({ mm->InternModel(model), switch_px });
+	return out;
+}
+
+static auto ModelsOfChain(const ModelManager* mm, LodChainId chain)
+{
+	return [mm, chain](ModelId model) {
+		const ModelData* m = mm->GetModel(model, true);
+		return m && m->lod_chain == chain;
+	};
+}
+
+const LodChain* EngineContext::CreateLodChain(const LodChainName& name, const std::vector<std::pair<ModelName, float>>& levels,
+	ResourceTag tags)
+{
+	const bool existed = static_cast<bool>(model_manager->LodChainIdOf(name));
+	const LodChain* chain = model_manager->CreateLodChain(name, LevelsByName(model_manager, levels), tags);
+	if (chain && !existed) {
+		FitRenderablesOfModels(ModelsOfChain(model_manager, model_manager->LodChainIdOf(name)));
+		batch_builder->SetDirtyBatches(true);
+	}
+	return chain;
+}
+
+void EngineContext::UpsertLodChain(const LodChainName& name, const std::vector<std::pair<ModelName, float>>& levels,
+	const LodChainName& old_name)
+{
+	if (name.empty()) return;
+	const LodChainId edited = model_manager->LodChainIdOf(old_name);
+	if (const LodChainId taken = model_manager->LodChainIdOf(name); taken && taken != edited) {
+		Log::Warn("UpsertLodChain: '{}' is taken by another LOD chain - refused", name);
 		return;
 	}
-	model_manager->SetModelLods(id, std::move(lods));
-
-	object_manager->ForEachArchetype<Renderable>(object_manager->GetActiveScene(), [this, id](ComponentArray<Renderable>* arr) {
-		for (size_t i = 0; i < arr->data.size(); ++i)
-			if (arr->data.model[i] == id) FitRenderableParts(arr->data, i);
-	});
+	if (!edited) {
+		CreateLodChain(name, levels);
+		return;
+	}
+	if (!model_manager->SetLodChainLevels(edited, LevelsByName(model_manager, levels))) return;
+	model_manager->RenameLodChain(edited, name);
+	FitRenderablesOfModels(ModelsOfChain(model_manager, edited));
 	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::DeleteLodChain(const LodChainName& name)
+{
+	const LodChainId id = model_manager->LodChainIdOf(name);
+	if (!id) return;
+	std::vector<ModelId> users;
+	const ModelRegistry& models = model_manager->Models();
+	for (int32_t i = 0; i < models.Count(); ++i)
+		if (const ModelData* m = models.At(i).object.get(); m && m->lod_chain == id) users.push_back(ModelId{ i });
+	for (ModelId model : users) model_manager->SetModelLodChain(model, LodChainId{});
+	model_manager->DeleteLodChain(id, NameSlot::Release);
+
+	FitRenderablesOfModels([&users](ModelId model) { return std::ranges::find(users, model) != users.end(); });
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::SetModelLodChain(const ModelName& model, const LodChainName& chain)
+{
+	const ModelId id = model_manager->ModelIdOf(model);
+	if (!model_manager->SetModelLodChain(id, chain.empty() ? LodChainId{} : model_manager->InternLodChain(chain))) {
+		Log::Warn("SetModelLodChain: model '{}' not found - LOD chain not set.", model);
+		return;
+	}
+	FitRenderablesOfModels([id](ModelId m) { return m == id; });
+	batch_builder->SetDirtyBatches(true);
+}
+
+void EngineContext::FitRenderablesOfModels(const std::function<bool(ModelId)>& model_affected)
+{
+	object_manager->ForEachArchetype<Renderable>(object_manager->GetActiveScene(), [this, &model_affected](ComponentArray<Renderable>* arr) {
+		for (size_t i = 0; i < arr->data.size(); ++i)
+			if (model_affected(arr->data.model[i])) FitRenderableParts(arr->data, i);
+	});
 }
 
 void EngineContext::DeleteEntity(const SceneName& scene_name, Entity e)

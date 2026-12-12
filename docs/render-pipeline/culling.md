@@ -237,8 +237,9 @@ px = radius * proj[1][1] * (height/2) / w
 - **Отсеиваемый проход рисует программами с `out_pib`, проход без отсева — программами с PIB.**
   Расхождение — `Log::Warn` модуля на пересборке, а на GPU — чужие строки и чтение за концом буфера.
 - **`lod_count` группы — из дерева, сфера и пороги — из таблицы моделей.** Смена цепочки уровней
-  без пересборки дерева оставляет группе прежние уровни и команды, поэтому `UpsertModel` и
-  `EngineContext::SetModelLods` взводят пересборку.
+  без пересборки дерева оставляет группе прежние уровни и команды, поэтому `UpsertModel` и методы
+  цепочек `EngineContext` (`CreateLodChain`, `UpsertLodChain`, `DeleteLodChain`, `SetModelLodChain`)
+  взводят пересборку.
 - **`CullGroupLayout` и `CullModel` совпадают со своими HLSL-копиями байт в байт.**
 - **Обходы групп и команд в `CullingDataModule` совпадают с `DrawPopulation::Scatter`, нумерацией в
   конце `BatchBuilder::BuildRenderBatches` и `StoreIndirect`.**

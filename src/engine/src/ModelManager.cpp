@@ -350,38 +350,111 @@ bool ModelManager::MoveModel(ModelId from, ModelId to)
     return models_data.Move(from, to);
 }
 
-void ModelManager::SetModelLods(ModelId id, std::vector<ModelLod> lods)
+static bool LevelsFit(const std::string& chain, const std::vector<LodLevel>& levels)
 {
-    ModelData* m = models_data.Get(id);
-    if (!m) return;
-    if (lods.size() + 1 > MAX_MODEL_LODS) lods.resize(MAX_MODEL_LODS - 1);
-
-    for (size_t i = 0; i < lods.size(); ++i) {
-        ModelLod& lod = lods[i];
-        if (!lod.files || lod.model) continue;
-        const std::string level_name = LevelModelName(models_data.NameOf(id), i + 1);
-        lod.model = models_data.Intern(level_name);
-        if (ModelData* level = LoadModelFromFile(level_name, lod.files->vertex_path, lod.files->index_path, m->anchor, GetPool(m->pool_name)))
-            level->tags |= ResourceTag::System;
+    if (levels.size() > MAX_MODEL_LODS - 1) {
+        Log::Warn("LOD chain '{}': {} levels, at most {} - chain NOT set.", chain, levels.size(), MAX_MODEL_LODS - 1);
+        return false;
     }
+    for (size_t i = 0; i < levels.size(); ++i)
+        if (!levels[i].model) Log::Warn("LOD chain '{}': level {} has no model - it is not drawn.", chain, i + 1);
+    return true;
+}
 
-    const std::vector<ModelLod> old = std::exchange(m->lods, std::move(lods));
-    for (const ModelLod& lod : old)
-        if (lod.files && std::ranges::find(m->lods, lod.model, &ModelLod::model) == m->lods.end())
-            DeleteModel(lod.model, NameSlot::Release);
+LodChain* ModelManager::CreateLodChain(const std::string& name, std::vector<LodLevel> levels, ResourceTag tags)
+{
+    const LodChainId id = lod_chains.Intern(name);
+    if (!id) {
+        Log::Warn("LOD chain: empty name - chain NOT created.");
+        return nullptr;
+    }
+    if (LodChain* existing = lod_chains.Get(id)) {
+        Log::Warn("LOD chain '{}' already exists, returning existing chain.", name);
+        return existing;
+    }
+    if (!LevelsFit(name, levels)) return nullptr;
+
+    auto chain = std::make_unique<LodChain>();
+    chain->levels = std::move(levels);
+    chain->tags = tags;
+    LodChain* ptr = chain.get();
+    lod_chains.Put(id, std::move(chain));
+    return ptr;
+}
+
+bool ModelManager::SetLodChainLevels(LodChainId id, std::vector<LodLevel> levels)
+{
+    LodChain* chain = lod_chains.Get(id);
+    if (!chain || !LevelsFit(lod_chains.NameOf(id), levels)) return false;
+    chain->levels = std::move(levels);
+    return true;
+}
+
+bool ModelManager::RenameLodChain(LodChainId id, const std::string& new_name)
+{
+    if (!lod_chains.Get(id) || new_name.empty()) return false;
+    return lod_chains.Rename(id, new_name);
+}
+
+bool ModelManager::DeleteLodChain(LodChainId id, NameSlot slot)
+{
+    return slot == NameSlot::Release ? lod_chains.Drop(id) : lod_chains.Clear(id);
+}
+
+bool ModelManager::SetModelLodChain(ModelId model, LodChainId chain)
+{
+    ModelData* m = models_data.Get(model);
+    if (!m) return false;
+    m->lod_chain = chain;
+    return true;
+}
+
+size_t ModelManager::LoadSceneLodChains(const std::vector<SceneLodChainEntry>& entries)
+{
+    size_t loaded = 0;
+    for (const SceneLodChainEntry& e : entries) {
+        if (const LodChain* live = lod_chains.Get(lod_chains.Find(e.name));
+            live && HasTag(live->tags, ResourceTag::CodeOwned)) {
+            Log::Warn("LoadSceneLodChains: '{}' is code-owned - entry skipped", e.name);
+            continue;
+        }
+        DeleteLodChain(lod_chains.Find(e.name), NameSlot::Keep);
+        if (CreateLodChain(e.name, e.levels)) ++loaded;
+    }
+    return loaded;
+}
+
+size_t ModelManager::ClearSceneLodChains()
+{
+    size_t removed = 0;
+    for (int32_t i = 0; i < lod_chains.Count(); ++i) {
+        const LodChain* chain = lod_chains.At(i).object.get();
+        if (chain && !HasTag(chain->tags, ResourceTag::CodeOwned))
+            removed += DeleteLodChain(LodChainId{ i }, NameSlot::Release) ? 1 : 0;
+    }
+    return removed;
 }
 
 uint32_t ModelManager::LevelCount(ModelId id) const
 {
     const ModelData* m = models_data.Get(id);
-    return m ? 1u + static_cast<uint32_t>(m->lods.size()) : 1u;
+    const LodChain* chain = m ? lod_chains.Get(m->lod_chain) : nullptr;
+    return chain ? 1u + safe_u32(chain->levels.size()) : 1u;
 }
 
 ModelId ModelManager::LevelModel(ModelId id, uint32_t level) const
 {
     if (level == 0) return id;
     const ModelData* m = models_data.Get(id);
-    return (m && level - 1 < m->lods.size()) ? m->lods[level - 1].model : ModelId{};
+    const LodChain* chain = m ? lod_chains.Get(m->lod_chain) : nullptr;
+    return (chain && level - 1 < chain->levels.size()) ? chain->levels[level - 1].model : ModelId{};
+}
+
+float ModelManager::LevelSwitch(ModelId id, uint32_t level) const
+{
+    const ModelData* m = models_data.Get(id);
+    const LodChain* chain = m ? lod_chains.Get(m->lod_chain) : nullptr;
+    return (chain && level >= 1 && level - 1 < chain->levels.size()) ? chain->levels[level - 1].switch_px : 0.0f;
 }
 
 size_t ModelManager::ClearSceneModels()
@@ -412,7 +485,7 @@ size_t ModelManager::LoadSceneModels(const std::vector<SceneModelEntry>& entries
         // Битый файл стирает прежнюю геометрию: замена под тем же именем — это снос и создание.
         DeleteModel(models_data.Find(e.name), NameSlot::Keep);
         if (!CreateModel(e.name, e.vertex_path, e.index_path, e.anchor, pool)) continue;
-        if (!e.lods.empty()) SetModelLods(models_data.Find(e.name), e.lods);
+        SetModelLodChain(models_data.Find(e.name), e.lod_chain);
         ++loaded;
     }
     return loaded;

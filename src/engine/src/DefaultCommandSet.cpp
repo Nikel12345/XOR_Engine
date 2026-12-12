@@ -206,56 +206,39 @@ void DefaultCommandSet::SetModelCommands(InputManager& im)
 					Log::Warn("UpsertModel: '{}' is taken by another model - refused", c.name);
 					return;
 				}
-				const AnchorShift anchor = static_cast<AnchorShift>(c.anchor);
-				const std::string& created = edited ? c.old_name : c.name;
-
-				for (const ModelLodCmd& lod : c.lods)
-					if (!lod.files && lod.model != created && !mm->ModelIdOf(lod.model)) {
-						Log::Warn("UpsertModel '{}': no model '{}' for a LOD level - refused.", c.name, lod.model);
-						return;
-					}
-
-				std::vector<ModelId> drafts(c.lods.size());   // пустой id: уровень — ссылка
-				bool loaded = true;
-				for (size_t i = 0; loaded && i < c.lods.size(); ++i) {
-					const std::optional<ModelLodPaths>& files = c.lods[i].files;
-					if (!files) continue;
-					const std::string draft = ModelManager::LevelModelName(kDraftName, i + 1);
-					loaded = mm->CreateModel(draft, files->vertex_path, files->index_path, anchor, pool, ResourceTag::System) != nullptr;
-					drafts[i] = mm->ModelIdOf(draft);
+				const LodChainId chain = c.lod_chain.empty() ? LodChainId{} : mm->LodChainIdOf(c.lod_chain);
+				if (!c.lod_chain.empty() && !chain) {
+					Log::Warn("UpsertModel '{}': no LOD chain '{}' - refused.", c.name, c.lod_chain);
+					return;
 				}
-				if (!loaded || !mm->LoadModelFromFile(created, c.model_path, c.index_path, anchor, pool)) {
-					for (ModelId draft : drafts) mm->DeleteModel(draft, NameSlot::Keep);
+				const std::string& created = edited ? c.old_name : c.name;
+				if (!mm->LoadModelFromFile(created, c.model_path, c.index_path, static_cast<AnchorShift>(c.anchor), pool)) {
 					Log::Warn("UpsertModel '{}': not applied.", c.name);
 					return;
 				}
 
 				const ModelId id = mm->ModelIdOf(created);
-				std::vector<ModelLod> lods;
-				for (const ModelLodCmd& lod : c.lods)
-					lods.push_back({ lod.files ? ModelId{} : mm->ModelIdOf(lod.model), lod.switch_px });
-				// Раньше уровней: прежнее имя модели может совпасть с именем её уровня под новым.
 				mm->RenameModel(id, c.name);
-				for (size_t i = 0; i < c.lods.size(); ++i) {
-					if (!c.lods[i].files) continue;
-					lods[i].model = mm->InternModel(ModelManager::LevelModelName(c.name, i + 1));
-					lods[i].files = LodFiles{ c.lods[i].files->vertex_path, c.lods[i].files->index_path };
-					mm->MoveModel(drafts[i], lods[i].model);
-				}
-				mm->SetModelLods(id, std::move(lods));
-
-				auto draws = [mm, id](ModelId model) {
+				mm->SetModelLodChain(id, chain);
+				ctx->FitRenderablesOfModels([mm, id](ModelId model) {
 					for (uint32_t level = 0; level < mm->LevelCount(model); ++level)
 						if (mm->LevelModel(model, level) == id) return true;
 					return false;
-				};
-				ObjectManager* om = ctx->GetObjectManager();
-				om->ForEachArchetype<Renderable>(om->GetActiveScene(), [ctx, &draws](ComponentArray<Renderable>* arr) {
-					for (size_t i = 0; i < arr->data.size(); ++i)
-						if (draws(arr->data.model[i])) ctx->FitRenderableParts(arr->data, i);
 				});
 				ctx->GetBatchBuilder()->SetDirtyBatches(true);
 			}
+		});
+
+	cmd::Register<CommandId::UpsertLodChain>(im,
+		[](EngineContext* ctx, const UpsertLodChainCmd& c)
+		{
+			ctx->UpsertLodChain(c.name, c.levels, c.old_name);
+		});
+
+	cmd::Register<CommandId::DeleteLodChain>(im,
+		[](EngineContext* ctx, const LodChainNameCmd& c)
+		{
+			ctx->DeleteLodChain(c.name);
 		});
 }
 

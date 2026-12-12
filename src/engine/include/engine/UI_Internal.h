@@ -6,7 +6,7 @@
 
 namespace ui {
 
-enum class SelKind { None, Entity, Camera, Material, Texture, Model, Shader, Compute,
+enum class SelKind { None, Entity, Camera, Material, Texture, Model, LodChain, Shader, Compute,
                      Vsd, Fsd, Csd,
                      Pass,
                      UINode };

@@ -285,37 +285,40 @@ static void SaveModels(const std::string& dir, ModelManager* mm)
 	MutDoc d;
 	yyjson_mut_val* arr = d.Arr("models");
 	size_t saved = 0;
-	std::unordered_set<int32_t> levels;
-	for (int32_t mi = 0; mi < mm->Models().Count(); ++mi)
-		if (const ModelData* m = mm->Models().At(mi).object.get())
-			for (const ModelLod& lod : m->lods)
-				if (lod.files) levels.insert(lod.model.v);
 	for (int32_t mi = 0; mi < mm->Models().Count(); ++mi) {
 		const ModelCell& cell = mm->Models().At(mi);
 		const ModelData* m = cell.object.get();
 		const std::string& name = cell.name;
-		if (!m || HasTag(m->tags, ResourceTag::CodeOwned) || m->model_path.empty() || levels.count(mi)) continue;
+		if (!m || HasTag(m->tags, ResourceTag::CodeOwned) || m->model_path.empty()) continue;
 		yyjson_mut_val* e = yyjson_mut_arr_add_obj(d.doc, arr);
 		yyjson_mut_obj_add_strcpy(d.doc, e, "name",   name.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "vertex", m->model_path.c_str());
 		yyjson_mut_obj_add_strcpy(d.doc, e, "index",  m->index_path.c_str());
 		yyjson_mut_obj_add_int   (d.doc, e, "anchor", (int)m->anchor);
 		yyjson_mut_obj_add_strcpy(d.doc, e, "pool",   m->pool_name.c_str());
-		if (!m->lods.empty()) {
-			yyjson_mut_val* lods = yyjson_mut_obj_add_arr(d.doc, e, "lods");
-			for (const ModelLod& lod : m->lods) {
-				yyjson_mut_val* l = yyjson_mut_arr_add_obj(d.doc, lods);
-				if (lod.files) {
-					yyjson_mut_obj_add_strcpy(d.doc, l, "vertex", lod.files->vertex_path.c_str());
-					yyjson_mut_obj_add_strcpy(d.doc, l, "index",  lod.files->index_path.c_str());
-				}
-				else yyjson_mut_obj_add_strcpy(d.doc, l, "model", mm->ModelNameOf(lod.model).c_str());
-				yyjson_mut_obj_add_real(d.doc, l, "switch", lod.switch_px);
-			}
-		}
+		if (const std::string& chain = mm->LodChainNameOf(m->lod_chain); !chain.empty())
+			yyjson_mut_obj_add_strcpy(d.doc, e, "lod_chain", chain.c_str());
 		++saved;
 	}
+
+	yyjson_mut_val* chains = d.Arr("lod_chains");
+	size_t saved_chains = 0;
+	for (int32_t ci = 0; ci < mm->LodChains().Count(); ++ci) {
+		const LodChainCell& cell = mm->LodChains().At(ci);
+		const LodChain* chain = cell.object.get();
+		if (!chain || HasTag(chain->tags, ResourceTag::CodeOwned)) continue;
+		yyjson_mut_val* e = yyjson_mut_arr_add_obj(d.doc, chains);
+		yyjson_mut_obj_add_strcpy(d.doc, e, "name", cell.name.c_str());
+		yyjson_mut_val* levels = yyjson_mut_obj_add_arr(d.doc, e, "levels");
+		for (const LodLevel& level : chain->levels) {
+			yyjson_mut_val* l = yyjson_mut_arr_add_obj(d.doc, levels);
+			yyjson_mut_obj_add_strcpy(d.doc, l, "model", mm->ModelNameOf(level.model).c_str());
+			yyjson_mut_obj_add_real(d.doc, l, "switch", level.switch_px);
+		}
+		++saved_chains;
+	}
 	d.Write(dir, "models.json", "models", saved);
+	Log::Info("SaveScene: {} LOD chains -> models.json", saved_chains);
 }
 
 static void SaveShaders(const std::string& dir, ShaderManager* sm, ModelManager* mm, TextureManager* tm, BufferManager* bm, PassManager* pm)
@@ -523,25 +526,30 @@ static void LoadModels(const std::string& dir, ModelManager* mm)
 	ReadDoc d(dir, "models.json");
 	if (!d) return;
 
-	// Имена раньше уровней: ссылка на модель, записанную ниже, заняла бы ячейку не по порядку
-	// манифеста, и сохранение переставило бы записи.
+	// Имена раньше ссылок: ссылка на запись ниже заняла бы ячейку не по порядку манифеста, и
+	// сохранение переставило бы записи.
 	ForEachIn(d.root(), "models", [&](yyjson_val* m) { mm->InternModel(JsonStr(m, "name")); });
+	ForEachIn(d.root(), "lod_chains", [&](yyjson_val* c) { mm->InternLodChain(JsonStr(c, "name")); });
 
 	std::vector<SceneModelEntry> entries;
 	ForEachIn(d.root(), "models", [&](yyjson_val* m) {
-		SceneModelEntry entry{ JsonStr(m, "name"), JsonStr(m, "vertex"), JsonStr(m, "index"),
-		                       (AnchorShift)JsonInt(m, "anchor", 0), JsonStr(m, "pool") };
-		ForEachIn(m, "lods", [&](yyjson_val* l) {
-			ModelLod lod{ {}, static_cast<float>(yyjson_get_num(yyjson_obj_get(l, "switch"))) };
-			if (yyjson_obj_get(l, "model")) lod.model = mm->InternModel(JsonStr(l, "model"));
-			else                            lod.files = LodFiles{ JsonStr(l, "vertex"), JsonStr(l, "index") };
-			entry.lods.push_back(std::move(lod));
+		entries.push_back({ JsonStr(m, "name"), JsonStr(m, "vertex"), JsonStr(m, "index"),
+		                    (AnchorShift)JsonInt(m, "anchor", 0), JsonStr(m, "pool"),
+		                    mm->InternLodChain(JsonStr(m, "lod_chain")) });
+	});
+	std::vector<SceneLodChainEntry> chains;
+	ForEachIn(d.root(), "lod_chains", [&](yyjson_val* c) {
+		SceneLodChainEntry entry{ JsonStr(c, "name"), {} };
+		ForEachIn(c, "levels", [&](yyjson_val* l) {
+			entry.levels.push_back({ mm->InternModel(JsonStr(l, "model")),
+			                         static_cast<float>(yyjson_get_num(yyjson_obj_get(l, "switch"))) });
 		});
-		entries.push_back(std::move(entry));
+		chains.push_back(std::move(entry));
 	});
 
 	const size_t loaded = mm->LoadSceneModels(entries);
-	Log::Info("LoadScene: {}/{} models from manifest", loaded, entries.size());
+	const size_t loaded_chains = mm->LoadSceneLodChains(chains);
+	Log::Info("LoadScene: {}/{} models, {}/{} LOD chains from manifest", loaded, entries.size(), loaded_chains, chains.size());
 }
 
 template<class T>
@@ -693,8 +701,9 @@ void Engine::ClearScenes()
 	const size_t mat = material_manager->ClearSceneMaterials();
 	const size_t shd = shader_manager->ClearSceneShaders();
 	const size_t mdl = model_manager->ClearSceneModels();
+	const size_t chn = model_manager->ClearSceneLodChains();
 	const size_t tex = texture_manager->ClearSceneTextures();
-	Log::Info("ClearScenes: wiped {} materials, {} shader records, {} models, {} textures", mat, shd, mdl, tex);
+	Log::Info("ClearScenes: wiped {} materials, {} shader records, {} models, {} LOD chains, {} textures", mat, shd, mdl, chn, tex);
 	if (shd) {
 		engine_context->GetGpuContext()->SetDirtyGraphicsPipelines(true);
 		engine_context->GetGpuContext()->SetDirtyComputePipelines(true);

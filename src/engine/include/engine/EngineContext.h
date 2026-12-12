@@ -88,8 +88,6 @@ public:
 
 	void ChangeMaterial(Entity e, const MaterialName& material_name, uint32_t mat_index = 0, uint32_t lod = 0);
 
-	// После смены модели или её уровней: частей столько, сколько просит самая широкая модель уровней,
-	// а материал уровня у части, которую модель этого уровня не берёт, снимается.
 	void FitRenderableParts(Renderable& r, size_t row) const;
 
 	FontData* CreateFont(const std::string& name, const char* path, float px, bool sdf = false);
@@ -116,7 +114,14 @@ public:
 	}
 
 	bool DeleteModel(const ModelName& name, NameSlot slot = NameSlot::Release);
-	void SetModelLods(const ModelName& name, std::vector<ModelLod> lods);
+
+	const LodChain* CreateLodChain(const LodChainName& name, const std::vector<std::pair<ModelName, float>>& levels,
+		ResourceTag tags = ResourceTag::None);
+	void UpsertLodChain(const LodChainName& name, const std::vector<std::pair<ModelName, float>>& levels,
+		const LodChainName& old_name);
+	void DeleteLodChain(const LodChainName& name);
+	void SetModelLodChain(const ModelName& model, const LodChainName& chain);
+	void FitRenderablesOfModels(const std::function<bool(ModelId)>& model_affected);
 
 	void CreateGraphicsPipelines();
 	void CreateComputePipelines();

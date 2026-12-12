@@ -37,21 +37,19 @@ struct SubMeshData {
 // L/R = X min/max, B/T = Y min/max (Bottom/Top), B/F = Z min/max (Back/Front).
 enum class AnchorShift { Keep, Center, LBB, RBB, LTB, RTB, LBF, RBF, LTF, RTF };
 
-struct LodFiles {
-    std::string vertex_path;
-    std::string index_path;
+struct LodLevel {
+    ModelId model;
+    float   switch_px = 0.0f;
 };
 
-// Уровень детализации начиная с 1; уровень 0 — сама модель.
-struct ModelLod {
-    ModelId                 model;             // от неё берётся уровень 0, её собственная цепочка не читается
-    float                   switch_px = 0.0f;  // экранный радиус, ниже которого предыдущий уровень уступает этому
-    std::optional<LodFiles> files;             // есть: model — служебная модель из этих файлов, нет: ссылка
+struct LodChain {
+    std::vector<LodLevel> levels;
+    ResourceTag tags = ResourceTag::None;
 };
 
 struct ModelData {
     std::vector<SubMeshData> submeshes;
-    std::vector<ModelLod>    lods;
+    LodChainId               lod_chain;
     AnchorShift anchor = AnchorShift::Keep;
 
     std::string pool_name;
