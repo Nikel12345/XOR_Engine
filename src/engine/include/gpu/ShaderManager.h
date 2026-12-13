@@ -158,12 +158,12 @@ public:
 	}
 
 
-	void RegisterPushKind(const std::string& kind, PushFunc fn);
+	bool RegisterPushKind(const std::string& kind, PushFunc fn);
 	template<typename T, typename Fn> void RegisterPushKind(const std::string& kind, Fn&& fn) {
-		RegisterPushKind(kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
+		const bool registered = RegisterPushKind(kind, PushFunc([fn = std::forward<Fn>(fn)](const PushConstantBinder& b, const PushInput& in) {
 			fn(b, *static_cast<const T*>(in.pass_state));
 		}));
-		if (const PushKindId id = push_kinds.Find(kind)) push_state_structs.insert_or_assign(id, std::type_index(typeid(T)));
+		if (registered) push_state_structs.insert_or_assign(push_kinds.Find(kind), std::type_index(typeid(T)));
 	}
 
 	std::optional<PushInstructions> CollectPushInstructions(const std::string& sp_name, std::type_index pass_state_struct) const;

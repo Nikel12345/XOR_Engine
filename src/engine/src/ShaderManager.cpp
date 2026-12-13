@@ -453,14 +453,17 @@ std::optional<PushInstructions> ShaderManager::CollectComputePushInstructions(co
     return out;
 }
 
-void ShaderManager::RegisterPushKind(const std::string& kind, PushFunc fn)
+bool ShaderManager::RegisterPushKind(const std::string& kind, PushFunc fn)
 {
     const PushKindId id = push_kinds.Intern(kind);
-    if (push_kinds.Get(id))
-        Log::Warn("RegisterPushKind: '{}' already has a push function - replaced for every program with marker '//@push {}'",
+    if (push_kinds.Get(id)) {
+        Log::Warn("RegisterPushKind: '{}' already has a push function - the new one is not registered. To push other data "
+            "for marker '//@push {}', do not call the set that registers it (engine pushes: DefaultShaderProgramSet).",
             kind, kind);
+        return false;
+    }
     push_kinds.Put(id, std::make_unique<PushFunc>(std::move(fn)));
-    push_state_structs.erase(id);
+    return true;
 }
 
 ShaderManager::DispatchFunc ShaderManager::GetDispatchInstruction(const std::string& csp_name) const
