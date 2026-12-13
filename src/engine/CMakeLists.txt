@@ -230,7 +230,7 @@ set(ENGINE_STRUCTS_HDR
     include/engine/MaterialParams.h
     include/engine/ParamsSpec.h
     include/engine/ModelData.h
-    include/engine/PositionStructure.h
+    include/engine/DefaultPoolSet.h
     include/engine/LightStruct.h
 )
 set(ENGINE_DATAMODULES_SRC

@@ -37,7 +37,7 @@
 #include "ComponentSerializer.h"
 #include "BaseComponents.h"
 #include "ParamsSpec.h"
-#include "PositionStructure.h"
+#include "DefaultPoolSet.h"
 #include "DefaultCommandSet.h"
 #include "UI_ImGui.h"
 #include <bit>

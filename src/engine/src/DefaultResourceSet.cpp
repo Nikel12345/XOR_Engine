@@ -11,7 +11,7 @@
 #include "TextureData.h"
 #include "BatchBuilder.h"
 #include "TexturesPresets.h"
-#include "PositionStructure.h"
+#include "DefaultPoolSet.h"
 
 void DefaultResourceSet::CreateDefaultBuffers(BufferManager* bm)
 {

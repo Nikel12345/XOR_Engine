@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <typeindex>
-#include "PositionStructure.h"
+#include "GeometryPool.h"
 #include "ModelData.h"
 #include "ResourceRegistry.h"
 #include "CpuUploadBuffer.h"

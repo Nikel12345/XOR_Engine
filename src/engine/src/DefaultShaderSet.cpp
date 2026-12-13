@@ -5,7 +5,7 @@
 #include "TransformDataModule.h"
 #include "DefaultRenderPassSet.h"
 #include "DefaultResourceSet.h"
-#include "PositionStructure.h"
+#include "DefaultPoolSet.h"
 #include "EngineContext.h"
 #include "BufferManager.h"
 #include "ShaderData.h"

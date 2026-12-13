@@ -11,7 +11,6 @@
 #include "PipeManager.h"
 #include "PassManager.h"
 #include "BufferManager.h"
-#include "PositionStructure.h"
 #include "BatchBuilder.h"
 #include "EngineContext.h"
 #include "UI_Manager.h"

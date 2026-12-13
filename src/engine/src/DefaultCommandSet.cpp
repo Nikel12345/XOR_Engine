@@ -5,7 +5,6 @@
 #include "InputCommands.h"
 #include "EngineContext.h"
 #include "MaterialParams.h"
-#include "PositionStructure.h"
 #include "ShaderManager.h"
 #include "ModelManager.h"
 #include "UI_Manager.h"
