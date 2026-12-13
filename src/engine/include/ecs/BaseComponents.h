@@ -107,7 +107,7 @@ struct ParentProxy {
 };
 
 // Иерархия: родитель сущности лежит здесь, а её матрица ОТНОСИТЕЛЬНО него — в LocalMatrices,
-// разложенных column-major как есть (m12..m14 — трансляция). Каждый тик
+// с полями и порядком чисел как у Positions. Каждый тик
 // TransformHierarchySystem пишет Positions = матрица_родителя x эта.
 struct ParentComponent {
     Entity parent = kNoEntity;
@@ -119,19 +119,28 @@ struct GeneratedComponent {};
 
 struct LocalMatrices : SoAProxyAddable<LocalMatrices> {
     using soa_tag = void;
-    std::vector<float> m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15;
-    size_t size() const { return m0.size(); }
-    auto columns() { return std::tie(m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15); }
+    std::vector<float> scale_x, rot_xy, rot_xz, last_row_x,
+                       rot_yx, scale_y, rot_yz, last_row_y,
+                       rot_zx, rot_zy, scale_z, last_row_z,
+                       x, y, z, last_row_w;
+    size_t size() const { return x.size(); }
+    auto columns() {
+        return std::tie(scale_x, rot_xy, rot_xz, last_row_x, rot_yx, scale_y, rot_yz, last_row_y,
+                        rot_zx, rot_zy, scale_z, last_row_z, x, y, z, last_row_w);
+    }
 };
 struct LocalMatrixProxy16 {
-    float m[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+    float scale_x = 1, rot_xy = 0,  rot_xz = 0,  last_row_x = 0,
+          rot_yx = 0,  scale_y = 1, rot_yz = 0,  last_row_y = 0,
+          rot_zx = 0,  rot_zy = 0,  scale_z = 1, last_row_z = 0,
+          x = 0,       y = 0,       z = 0,       last_row_w = 1;
     using related_soa = LocalMatrices;
     template<class SoA>
     void emplace_to(SoA& soa) const {
-        soa.m0.push_back(m[0]);   soa.m1.push_back(m[1]);   soa.m2.push_back(m[2]);   soa.m3.push_back(m[3]);
-        soa.m4.push_back(m[4]);   soa.m5.push_back(m[5]);   soa.m6.push_back(m[6]);   soa.m7.push_back(m[7]);
-        soa.m8.push_back(m[8]);   soa.m9.push_back(m[9]);   soa.m10.push_back(m[10]); soa.m11.push_back(m[11]);
-        soa.m12.push_back(m[12]); soa.m13.push_back(m[13]); soa.m14.push_back(m[14]); soa.m15.push_back(m[15]);
+        soa.scale_x.push_back(scale_x); soa.rot_xy.push_back(rot_xy);   soa.rot_xz.push_back(rot_xz);   soa.last_row_x.push_back(last_row_x);
+        soa.rot_yx.push_back(rot_yx);   soa.scale_y.push_back(scale_y); soa.rot_yz.push_back(rot_yz);   soa.last_row_y.push_back(last_row_y);
+        soa.rot_zx.push_back(rot_zx);   soa.rot_zy.push_back(rot_zy);   soa.scale_z.push_back(scale_z); soa.last_row_z.push_back(last_row_z);
+        soa.x.push_back(x);             soa.y.push_back(y);             soa.z.push_back(z);             soa.last_row_w.push_back(last_row_w);
     }
 };
 

@@ -240,14 +240,15 @@ void RegisterBuiltinComponentSpecs()
     reg.Register({ .name = "LocalMatrix", .sig_type = typeid(LocalMatrices),
         .add_default = AddDefaultSoA<LocalMatrices, LocalMatrixProxy16>,
         .fields = {
-            FieldSpec::Num("m0",  F32, SOA_NUM(LocalMatrices, m0)).Group(FieldGroup::LocalMat4), FieldSpec::Num("m1",  F32, SOA_NUM(LocalMatrices, m1)),
-            FieldSpec::Num("m2",  F32, SOA_NUM(LocalMatrices, m2)),  FieldSpec::Num("m3",  F32, SOA_NUM(LocalMatrices, m3)),
-            FieldSpec::Num("m4",  F32, SOA_NUM(LocalMatrices, m4)),  FieldSpec::Num("m5",  F32, SOA_NUM(LocalMatrices, m5)),
-            FieldSpec::Num("m6",  F32, SOA_NUM(LocalMatrices, m6)),  FieldSpec::Num("m7",  F32, SOA_NUM(LocalMatrices, m7)),
-            FieldSpec::Num("m8",  F32, SOA_NUM(LocalMatrices, m8)),  FieldSpec::Num("m9",  F32, SOA_NUM(LocalMatrices, m9)),
-            FieldSpec::Num("m10", F32, SOA_NUM(LocalMatrices, m10)), FieldSpec::Num("m11", F32, SOA_NUM(LocalMatrices, m11)),
-            FieldSpec::Num("m12", F32, SOA_NUM(LocalMatrices, m12)), FieldSpec::Num("m13", F32, SOA_NUM(LocalMatrices, m13)),
-            FieldSpec::Num("m14", F32, SOA_NUM(LocalMatrices, m14)), FieldSpec::Num("m15", F32, SOA_NUM(LocalMatrices, m15)),
+            FieldSpec::Num("scale_x", F32, SOA_NUM(LocalMatrices, scale_x)).Group(FieldGroup::LocalMat4),
+            FieldSpec::Num("rot_xy", F32, SOA_NUM(LocalMatrices, rot_xy)), FieldSpec::Num("rot_xz", F32, SOA_NUM(LocalMatrices, rot_xz)),
+            FieldSpec::Num("last_row_x", F32, SOA_NUM(LocalMatrices, last_row_x)),
+            FieldSpec::Num("rot_yx", F32, SOA_NUM(LocalMatrices, rot_yx)), FieldSpec::Num("scale_y", F32, SOA_NUM(LocalMatrices, scale_y)),
+            FieldSpec::Num("rot_yz", F32, SOA_NUM(LocalMatrices, rot_yz)), FieldSpec::Num("last_row_y", F32, SOA_NUM(LocalMatrices, last_row_y)),
+            FieldSpec::Num("rot_zx", F32, SOA_NUM(LocalMatrices, rot_zx)), FieldSpec::Num("rot_zy", F32, SOA_NUM(LocalMatrices, rot_zy)),
+            FieldSpec::Num("scale_z", F32, SOA_NUM(LocalMatrices, scale_z)), FieldSpec::Num("last_row_z", F32, SOA_NUM(LocalMatrices, last_row_z)),
+            FieldSpec::Num("x", F32, SOA_NUM(LocalMatrices, x)), FieldSpec::Num("y", F32, SOA_NUM(LocalMatrices, y)),
+            FieldSpec::Num("z", F32, SOA_NUM(LocalMatrices, z)), FieldSpec::Num("last_row_w", F32, SOA_NUM(LocalMatrices, last_row_w)),
         } });
 
     // В файле лежит сквозной номер объекта (ref), настоящим id его делает проход 2 ObjectManager::LoadScene.

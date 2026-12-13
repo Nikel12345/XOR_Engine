@@ -366,11 +366,11 @@ void UI_Manager::EmitCaret(EngineContext* ctx, ObjectManager* object_manager, Sc
     SoAElement<LocalMatrices> local = object_manager->GetComponent<LocalMatrices>(scene, input->caret_entity);
     LocalMatrices& columns = local.container();
     const size_t   row     = local.i();
-    columns.m0[row]  = width / entry.layout_width;
-    columns.m5[row]  = line_height / entry.layout_height;
-    columns.m12[row] = (left + 0.5f * width) / entry.layout_width - 0.5f;
-    columns.m13[row] = 0.5f - (top + 0.5f * line_height) / entry.layout_height;
-    columns.m14[row] = (kCaretNdcZ - entry.ndc_z) * 0.5f * last_screen_height;
+    columns.scale_x[row] = width / entry.layout_width;
+    columns.scale_y[row] = line_height / entry.layout_height;
+    columns.x[row]       = (left + 0.5f * width) / entry.layout_width - 0.5f;
+    columns.y[row]       = 0.5f - (top + 0.5f * line_height) / entry.layout_height;
+    columns.z[row]       = (kCaretNdcZ - entry.ndc_z) * 0.5f * last_screen_height;
 
     UITextComponent& text = object_manager->GetComponent<UITextComponent>(scene, input->caret_entity);
     text.glyphs.assign(input->text.wrapped_glyphs.begin() + place.wrapped_index, input->text.wrapped_glyphs.end());

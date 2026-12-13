@@ -35,10 +35,10 @@ static void StorePositionMatrix(Positions& P, size_t i, const float* m)
 
 static void LoadLocalMatrix(const LocalMatrices& L, size_t i, float* m)
 {
-    m[0]  = L.m0[i];  m[1]  = L.m1[i];  m[2]  = L.m2[i];  m[3]  = L.m3[i];
-    m[4]  = L.m4[i];  m[5]  = L.m5[i];  m[6]  = L.m6[i];  m[7]  = L.m7[i];
-    m[8]  = L.m8[i];  m[9]  = L.m9[i];  m[10] = L.m10[i]; m[11] = L.m11[i];
-    m[12] = L.m12[i]; m[13] = L.m13[i]; m[14] = L.m14[i]; m[15] = L.m15[i];
+    m[0]  = L.scale_x[i]; m[1]  = L.rot_xy[i];  m[2]  = L.rot_xz[i];  m[3]  = L.last_row_x[i];
+    m[4]  = L.rot_yx[i];  m[5]  = L.scale_y[i]; m[6]  = L.rot_yz[i];  m[7]  = L.last_row_y[i];
+    m[8]  = L.rot_zx[i];  m[9]  = L.rot_zy[i];  m[10] = L.scale_z[i]; m[11] = L.last_row_z[i];
+    m[12] = L.x[i];       m[13] = L.y[i];       m[14] = L.z[i];       m[15] = L.last_row_w[i];
 }
 
 // lhs = lhs * rhs, column-major. Все четыре столбца lhs снимаются ДО первой записи: каждый
