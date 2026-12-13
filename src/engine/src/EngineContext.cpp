@@ -380,9 +380,10 @@ GeometryPool* EngineContext::CreateGeometryPool(const std::string& name, const G
 	return model_manager->CreateGeometryPool(gpu_ctx->GetBufferManager(), name, layout);
 }
 
-ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_path, const char* index_path, AnchorShift anchor, const std::string& pool_name)
+ModelData* EngineContext::CreateModel(const ModelName& name, const char* model_path, const char* index_path, AnchorShift anchor,
+	ResourceTag tags, const std::string& pool_name)
 {
-	ModelData* model = model_manager->CreateModel(name, model_path, index_path, anchor, pool_name);
+	ModelData* model = model_manager->CreateModel(name, model_path, index_path, anchor, pool_name, tags);
 	if (model) batch_builder->SetDirtyBatches(true);
 	return model;
 }

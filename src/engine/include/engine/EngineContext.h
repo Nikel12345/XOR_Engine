@@ -97,7 +97,7 @@ public:
 	GeometryPool* CreateGeometryPool(const std::string& name) { return CreateGeometryPool(name, GeometryPool::LayoutOf<V>()); }
 
 	ModelData* CreateModel(const ModelName& name, const char* model_path, const char* index_path,
-		AnchorShift anchor = AnchorShift::Keep, const std::string& pool_name = {});
+		AnchorShift anchor = AnchorShift::Keep, ResourceTag tags = ResourceTag::None, const std::string& pool_name = {});
 	ModelData* CreateModel(const ModelName& name, std::type_index vertex_type, ModelGeneratorFn generator,
 		AnchorShift anchor = AnchorShift::Keep, ResourceTag tags = ResourceTag::None, const std::string& pool_name = {});
 
