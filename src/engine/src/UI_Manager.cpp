@@ -222,7 +222,11 @@ void UI_Manager::Clear()
     dirty_bindings.clear();
     for (int32_t i = 0; i < variables.Count(); ++i)
         if (UIVar* var = variables.Get(UIVarId{ i })) {
-            var->elements.clear();
+            if (HasTag(var->tags, ResourceTag::CodeOwned)) {
+                std::erase_if(var->elements, [](const auto& element) { return !element.second.assigned; });
+                for (auto& [key, element] : var->elements) element.bindings.clear();
+            }
+            else var->elements.clear();
             var->declared = false;
         }
     document_path.clear();

@@ -16,6 +16,7 @@
 #include "ComponentStorage.h"
 #include "ResourceId.h"
 #include "ResourceRegistry.h"
+#include "ResourceTags.h"
 #include "UI_Document.h"
 #include "UI_Index.h"
 #include "UI_Interaction.h"
@@ -56,6 +57,7 @@ struct UIVar {
     std::string                      default_value;
     std::map<UIVarKey, UIVarElement> elements;
     bool                             declared = false;
+    ResourceTag                      tags     = ResourceTag::None;
 };
 
 struct UIVarCell { std::string name; std::unique_ptr<UIVar> object; };
@@ -126,7 +128,7 @@ public:
     bool HasUnsavedChanges() const { return unsaved_edits > 0; }
     void Reset();
 
-    UIVarId InternVar(const std::string& name);
+    UIVarId InternVar(const std::string& name, ResourceTag tags = ResourceTag::None);
     void    SetVar(UIVarId var, const UIVarKey& key, std::string_view value);
     void    SetVar(UIVarId var, std::string_view value) { SetVar(var, UIVarKey{}, value); }
     std::string GetVar(UIVarId var, const UIVarKey& key = {}) const;

@@ -321,10 +321,12 @@ void UI_Manager::ResolveScrollbarTargets()
     }
 }
 
-UIVarId UI_Manager::InternVar(const std::string& name)
+UIVarId UI_Manager::InternVar(const std::string& name, ResourceTag tags)
 {
     const UIVarId id = variables.Intern(name);
-    if (id && !variables.Get(id)) variables.Put(id, std::make_unique<UIVar>());
+    if (!id) return id;
+    if (!variables.Get(id)) variables.Put(id, std::make_unique<UIVar>());
+    variables.Get(id)->tags |= tags;
     return id;
 }
 
