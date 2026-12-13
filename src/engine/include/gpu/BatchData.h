@@ -5,12 +5,20 @@
 #include <unordered_map>
 #include <vector>
 #include <SDL3/SDL_gpu.h>
-#include "Aliases.h"
 #include "ResourceId.h"
 #include "RenderCommandData.h"
 
 struct BufferData;
 struct TextureAtlas;
+
+namespace BatchKeys {
+	using CommandBatchKey = uint64_t;
+	using TextureBatchKey = uint64_t;
+	using GpuResourceBatchKey = uint64_t;
+	using ShaderBatchKey = uint64_t;
+	using MatSpKey = uint64_t;
+	using InstanceGroupKey = uint64_t;
+};
 
 struct SubMeshDraw {
     uint32_t index_count = 0;

@@ -167,6 +167,9 @@ struct MaterialSlot {
 // секцию одинаково — только через эту функцию.
 inline uint32_t StateSection(uint32_t material_index, uint32_t /*L*/) { return material_index; }
 
+struct RecipeIdTag;
+using RecipeId = ResourceId<RecipeIdTag>;
+
 // recipe — кэш пары model + materials[i].per_lod, пустой пересчитывает DrawPopulation. Прямая запись
 // model или per_lod кэш не сбросит, и сущность продолжит рисоваться старым сочетанием: правка идёт
 // через EngineContext::ChangeModel/ChangeMaterial.

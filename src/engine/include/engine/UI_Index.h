@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <vector>
 
 template <class Tag>
 struct UIIndex {
@@ -17,3 +18,5 @@ using UINodeIndex    = UIIndex<UINodeIndexTag>;
 using UIElementIndex = UIIndex<UIElementIndexTag>;
 using UILoopIndex    = UIIndex<UILoopIndexTag>;
 using UIBindingIndex = UIIndex<UIBindingIndexTag>;
+
+using UIVarKey = std::vector<uint32_t>;
