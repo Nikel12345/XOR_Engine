@@ -236,7 +236,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             if (arch.get_array<UIComponent>()) continue;
             if (arch.entities.empty()) continue;
             ranges.push_back({ &arch, total });
-            total += static_cast<int>(arch.entities.size());
+            total += safe_size_i(arch.entities.size());
         }
         ImGui::Text("entities: %d", total);
 
@@ -250,7 +250,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
                 const EntRange* r = nullptr;
                 for (const EntRange& rr : ranges)
-                    if (row < rr.base + static_cast<int>(rr.arch->entities.size())) { r = &rr; break; }
+                    if (row < rr.base + safe_size_i(rr.arch->entities.size())) { r = &rr; break; }
                 if (!r) break;
                 Entity e = r->arch->entities[row - r->base];
                 char label[32];

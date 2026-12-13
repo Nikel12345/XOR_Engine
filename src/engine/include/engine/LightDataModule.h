@@ -5,6 +5,7 @@
 #include "LightStruct.h"
 #include "RenderSnapshot.h"
 #include "config.h"
+#include "Utils.h"
 
 struct UploadTask;
 struct SceneData;
@@ -29,7 +30,7 @@ public:
     void StoreLightCameras(BufferManager* bm, UploadTask* task, uint8_t slot) const;
 
     uint32_t AskNumLightCameras(uint8_t slot) const {
-        return static_cast<uint32_t>(snapshots[slot].cams.size());
+        return safe_u32(snapshots[slot].cams.size());
     }
     uint32_t AskNumLights(uint8_t slot) const { return snapshots[slot].num_lights; }
     const std::vector<RenderSnap::ShadowCam>& AskShadowCameras(uint8_t slot) const {

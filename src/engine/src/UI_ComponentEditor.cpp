@@ -91,7 +91,7 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
         if (gsize > 1 && i + gsize <= fs.size()) {
             const FieldSpec& f = fs[i];
             float v[16];
-            for (size_t k = 0; k < gsize; ++k) v[k] = (float)fs[i + k].get_num(arch, row);
+            for (size_t k = 0; k < gsize; ++k) v[k] = safe_d_f(fs[i + k].get_num(arch, row));
             bool changed = false;
 
             ImGui::BeginDisabled(ReadOnly(f));
@@ -138,7 +138,7 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
         const bool ro = ReadOnly(f);
         switch (f.kind) {
         case FieldKind::F32: {
-            float v = (float)f.get_num(arch, row);
+            float v = safe_d_f(f.get_num(arch, row));
             if (ro) { ImGui::LabelText(f.key, "%.3f", v); break; }
             if (ImGui::DragFloat(f.key, &v, f.speed, f.lo, f.hi, "%.3f",
                                  f.lo < f.hi ? ImGuiSliderFlags_AlwaysClamp : 0)) {
@@ -147,7 +147,7 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             break;
         }
         case FieldKind::Angle: {
-            float v = (float)f.get_num(arch, row);
+            float v = safe_d_f(f.get_num(arch, row));
             if (ro) { ImGui::LabelText(f.key, "%.1f deg", v * 57.2957795f); break; }
             const bool ranged = f.lo < f.hi;
             if (ImGui::SliderAngle(f.key, &v, ranged ? f.lo : -360.0f, ranged ? f.hi : 360.0f)) {
@@ -156,9 +156,9 @@ bool ui::DrawComponentFields(const EditTarget& target, const ComponentSpec& spec
             break;
         }
         case FieldKind::U32: {
-            int v = (int)f.get_num(arch, row);
+            int v = safe_d_i(f.get_num(arch, row));
             if (ro) { ImGui::LabelText(f.key, "%d", v); break; }
-            if (ImGui::DragInt(f.key, &v, f.speed < 1.0f ? 1.0f : f.speed, (int)f.lo, (int)f.hi, "%d",
+            if (ImGui::DragInt(f.key, &v, f.speed < 1.0f ? 1.0f : f.speed, safe_d_i(f.lo), safe_d_i(f.hi), "%d",
                                f.lo < f.hi ? ImGuiSliderFlags_AlwaysClamp : 0)) {
                 if (v < 0) v = 0;
                 put_num(i, v);
@@ -240,8 +240,8 @@ bool ui::DrawParamsFields(const ParamsSpec& spec, std::vector<uint8_t>& blob)
         }
         case ParamsFieldKind::U32: {
             auto* u = static_cast<uint32_t*>(p);
-            int v = static_cast<int>(*u);
-            if (ImGui::DragInt(label, &v, f.speed < 1.0f ? 1.0f : f.speed, (int)f.lo, (int)f.hi, "%d", flags)) {
+            int v = safe_u32t_i(*u);
+            if (ImGui::DragInt(label, &v, f.speed < 1.0f ? 1.0f : f.speed, safe_d_i(f.lo), safe_d_i(f.hi), "%d", flags)) {
                 *u = static_cast<uint32_t>(v < 0 ? 0 : v);
                 edited = true;
             }
@@ -355,7 +355,7 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
     const uint32_t levels = std::min(mdm->LevelCount(rend.model[row]), MAX_LOD);
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID lod_key = ImGui::GetID(static_cast<int>(t.entity));
-    uint32_t lod = std::min<uint32_t>(static_cast<uint32_t>(storage->GetInt(lod_key, 0)), levels - 1u);
+    uint32_t lod = std::min<uint32_t>(safe_i_u32(storage->GetInt(lod_key, 0)), levels - 1u);
     ImGui::PushID("lod");
     ImGui::TextUnformatted("LOD");
     ImGui::SameLine();
@@ -364,7 +364,7 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
         root && root->lod_chain && !mdm->GetLodChain(root->lod_chain))
         MissingRefMark("LOD chain not found - only level 0 is drawn, materials of other levels are kept");
     ImGui::PopID();
-    storage->SetInt(lod_key, static_cast<int>(lod));
+    storage->SetInt(lod_key, safe_u32t_i(lod));
     const ModelId level_model = mdm->LevelModel(rend.model[row], lod);
     const bool level_missing = rend.model[row] && !mdm->GetModel(level_model, true);
     if (lod > 0 || level_missing) {
@@ -377,7 +377,7 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
     MaterialManager* mmgr = t.ctx->GetMaterialManager();
     for (const uint32_t k : PartsOfModel(mdm, level_model)) {
         if (k >= parts.size()) continue;
-        ImGui::PushID(static_cast<int>(k));
+        ImGui::PushID(safe_u32t_i(k));
         const MaterialId sel_id = parts[k].per_lod[lod];
         const std::string sel = mmgr->MaterialNameOf(sel_id);
         char label[32];

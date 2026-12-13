@@ -367,7 +367,7 @@ namespace {
         for (size_t si = 0; si < mat->shader_programs.size(); ++si) {
             const SpBinding& binding = mat->shader_programs[si];
             const std::string spName = sm->ShaderProgramNameOf(binding.sp);
-            ImGui::PushID(static_cast<int>(si));
+            ImGui::PushID(safe_size_i(si));
 
             if (ImGui::SmallButton("x"))
                 cmd::Push<CommandId::RemoveMaterialShader>(im, matName, spName);
@@ -1106,7 +1106,7 @@ namespace {
         ImGui::PushID(label);
         ImGui::SeparatorText(label);
         int rm_at = -1;
-        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        for (int i = 0; i < safe_size_i(list.size()); ++i) {
             ImGui::PushID(i);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::BeginCombo("##buf", list[i].c_str())) {
@@ -1136,11 +1136,11 @@ namespace {
         ImGui::PushID("roles");
         ImGui::SeparatorText("Texture slots");
         auto used_elsewhere = [&](TextureSlotRole r, int self) {
-            for (int j = 0; j < static_cast<int>(list.size()); ++j) if (j != self && list[j] == r) return true;
+            for (int j = 0; j < safe_size_i(list.size()); ++j) if (j != self && list[j] == r) return true;
             return false;
         };
         int rm_at = -1;
-        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+        for (int i = 0; i < safe_size_i(list.size()); ++i) {
             ImGui::PushID(i);
             ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
             if (ImGui::BeginCombo("##role", TextureSlotRoleName(list[i], "Role"))) {
@@ -1340,7 +1340,7 @@ namespace {
 
         ImGui::SeparatorText("Vertex fields (row = shader input location)");
         int rm_at = -1;
-        for (int i = 0; i < static_cast<int>(fields.size()); ++i) {
+        for (int i = 0; i < safe_size_i(fields.size()); ++i) {
             ImGui::PushID(i);
             ImGui::Text("%d", i);
             ImGui::SameLine();

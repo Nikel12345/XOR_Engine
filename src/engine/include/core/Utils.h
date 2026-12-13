@@ -72,6 +72,13 @@ inline uint32_t safe_d_u32(double val) {
     return static_cast<uint32_t>(val);
 }
 
+inline int safe_d_i(double val) {
+    assert(std::isfinite(val));
+    assert(val >= static_cast<double>(std::numeric_limits<int>::min()));
+    assert(val <= static_cast<double>(std::numeric_limits<int>::max()));
+    return static_cast<int>(val);
+}
+
 inline std::streamsize safe_size_ss(size_t val) {
     assert(val <= static_cast<size_t>(std::numeric_limits<std::streamsize>::max()));
     return static_cast<std::streamsize>(val);
