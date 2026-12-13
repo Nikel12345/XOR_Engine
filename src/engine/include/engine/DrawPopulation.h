@@ -13,7 +13,7 @@ struct SceneData;
 
 struct Recipe {
     ModelId model;
-    std::vector<std::array<MaterialId, MAX_LOD>> parts;
+    std::vector<std::array<MaterialId, MAX_MODEL_LODS>> parts;
 };
 
 class RecipeRegistry {

@@ -329,7 +329,7 @@ void EngineContext::ChangeModel(Entity e, const ModelName& model_name)
 void EngineContext::ChangeMaterial(Entity e, const MaterialName& material_name, uint32_t mat_index, uint32_t lod)
 {
 	SceneData* scene = object_manager ? object_manager->GetActiveScene() : nullptr;
-	if (!scene || lod >= MAX_LOD || !object_manager->Has<Renderable>(scene, e)) return;
+	if (!scene || lod >= MAX_MODEL_LODS || !object_manager->Has<Renderable>(scene, e)) return;
 	SoAElement<Renderable> r = object_manager->GetComponent<Renderable>(scene, e);
 	auto& mats = r.container().materials[r.i()];
 	if (mat_index >= mats.size()) return;
@@ -344,13 +344,13 @@ void EngineContext::ChangeMaterial(Entity e, const MaterialName& material_name, 
 void EngineContext::FitRenderableParts(Renderable& r, size_t row) const
 {
 	std::vector<MaterialSlot>& parts = r.materials[row];
-	std::array<std::vector<bool>, MAX_LOD> used;
-	std::array<bool, MAX_LOD> known{};
+	std::array<std::vector<bool>, MAX_MODEL_LODS> used;
+	std::array<bool, MAX_MODEL_LODS> known{};
 	const ModelData* root = model_manager->GetModel(r.model[row], true);
 	const bool chain_known = root && (!root->lod_chain || model_manager->GetLodChain(root->lod_chain));
-	const uint32_t levels = std::min(model_manager->LevelCount(r.model[row]), MAX_LOD);
+	const uint32_t levels = std::min(model_manager->LevelCount(r.model[row]), MAX_MODEL_LODS);
 	size_t count = 0;
-	for (uint32_t L = 0; L < MAX_LOD; ++L) {
+	for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L) {
 		if (L >= levels) { known[L] = chain_known; continue; }
 		const ModelData* m = model_manager->GetModel(model_manager->LevelModel(r.model[row], L), true);
 		if (!m) continue;
@@ -364,12 +364,10 @@ void EngineContext::FitRenderableParts(Renderable& r, size_t row) const
 	if (!std::ranges::all_of(known, [](bool level_known) { return level_known; })) count = std::max(count, parts.size());
 	parts.resize(count);
 	for (size_t k = 0; k < count; ++k)
-		for (uint32_t L = 0; L < MAX_LOD; ++L)
+		for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L)
 			if (known[L] && (k >= used[L].size() || !used[L][k])) parts[k].per_lod[L] = MaterialId{};
 	r.recipe[row] = RecipeId{};
 }
-
-static_assert(MAX_LOD == MAX_MODEL_LODS);
 
 FontData* EngineContext::CreateFont(const std::string& name, const char* path, float px, bool sdf)
 {

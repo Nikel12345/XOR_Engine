@@ -14,7 +14,7 @@ static uint64_t HashRecipe(ModelId model, const std::vector<MaterialSlot>& parts
 {
     uint64_t key = MixRecipeWord(parts.size(), std::hash<ModelId>{}(model));
     for (const MaterialSlot& part : parts)
-        for (uint32_t L = 0; L < MAX_LOD; ++L)
+        for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L)
             key = MixRecipeWord(key, std::hash<MaterialId>{}(part.per_lod[L]));
     return key;
 }
@@ -23,7 +23,7 @@ static bool SameRecipe(const Recipe& recipe, ModelId model, const std::vector<Ma
 {
     if (recipe.model != model || recipe.parts.size() != parts.size()) return false;
     for (size_t k = 0; k < parts.size(); ++k)
-        for (uint32_t L = 0; L < MAX_LOD; ++L)
+        for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L)
             if (recipe.parts[k][L] != parts[k].per_lod[L]) return false;
     return true;
 }
@@ -39,7 +39,7 @@ RecipeId RecipeRegistry::Intern(ModelId model, const std::vector<MaterialSlot>& 
     recipe.model = model;
     recipe.parts.resize(parts.size());
     for (size_t k = 0; k < parts.size(); ++k)
-        for (uint32_t L = 0; L < MAX_LOD; ++L)
+        for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L)
             recipe.parts[k][L] = parts[k].per_lod[L];
 
     const RecipeId id{ safe_size_i(recipes.size() - 1) };

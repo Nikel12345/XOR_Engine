@@ -74,11 +74,11 @@ return [mtm, mdm](Archetype& arch, size_t count, sheaf::Writer& w, std::vector<s
     out.push_back(std::move(flg));
     out.push_back(std::move(mdl));
 
-    for (uint32_t L = 0; L < MAX_LOD; ++L) {
+    for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L) {
         sheaf::Column lod = column("mat_lod" + std::to_string(L), sheaf::Type::Str, sheaf::List | sheaf::Nullable, 0);
         bool any = false;
         for (size_t i = 0; i < count; ++i) {
-            const uint32_t n = std::min(mdm->LevelCount(r.model[i]), MAX_LOD);
+            const uint32_t n = std::min(mdm->LevelCount(r.model[i]), MAX_MODEL_LODS);
             lod.lengths.push_back(safe_u32(r.materials[i].size()));
             for (const MaterialSlot& part : r.materials[i]) {
                 const MaterialId m = L < n ? part.per_lod[L] : MaterialId{};
@@ -152,7 +152,7 @@ return [mtm, mdm](Archetype& arch, const sheaf::Component* comp, size_t count, s
     if (const sheaf::Column* c = column("model", sheaf::Type::Str, 0))
         for (size_t i = 0; i < count; ++i) rows[i].model = model(c->values[i]);
 
-    for (uint32_t L = 0; L < MAX_LOD; ++L) {
+    for (uint32_t L = 0; L < MAX_MODEL_LODS; ++L) {
         const sheaf::Column* c = column("mat_lod" + std::to_string(L), sheaf::Type::Str, sheaf::List | sheaf::Nullable);
         if (!c) continue;
         size_t k = 0;

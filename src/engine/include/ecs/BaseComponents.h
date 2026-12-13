@@ -1,6 +1,7 @@
 #pragma once
 #include "ComponentStorage.h"
 #include "ResourceId.h"
+#include "config.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -155,12 +156,10 @@ struct LocalOffsetProxy {
 
 enum class TextureSlotRole;
 
-inline constexpr uint32_t MAX_LOD = 4;
-
 // Индекс в Renderable::materials = SubMeshData::material_index сабмеша ЛЮБОГО уровня модели: модели
 // уровней обязаны договориться о номерах частей.
 struct MaterialSlot {
-    MaterialId                                        per_lod[MAX_LOD];   // пустой = часть на уровне не рисуется
+    MaterialId                                        per_lod[MAX_MODEL_LODS];   // пустой = часть на уровне не рисуется
     std::vector<std::pair<TextureSlotRole, uint32_t>> states;
 };
 
@@ -203,12 +202,12 @@ struct RenderableProxy {
 
     static RenderableProxy Lods(ModelId model, std::initializer_list<MaterialId> per_level, bool visible = true)
     {
-        assert(per_level.size() <= MAX_LOD);
+        assert(per_level.size() <= MAX_MODEL_LODS);
         RenderableProxy p;
         p.visible = visible;
         p.model = model;
         MaterialSlot s;
-        std::copy_n(per_level.begin(), std::min<size_t>(per_level.size(), MAX_LOD), s.per_lod);
+        std::copy_n(per_level.begin(), std::min<size_t>(per_level.size(), MAX_MODEL_LODS), s.per_lod);
         p.materials.push_back(std::move(s));
         return p;
     }

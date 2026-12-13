@@ -330,7 +330,7 @@ void BatchBuilder::BuildRenderBatches(PipeManager* pm, PassManager* pass_manager
         if (root_model && root_model->lod_chain && !mdm->GetLodChain(root_model->lod_chain))
             Log::Warn("Model '{}': LOD chain {} not found - drawn with level 0 only.",
                 mdm->ModelNameOf(root), RefLabel(true, mdm->LodChainNameOf(root_model->lod_chain)));
-        const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_LOD);
+        const uint32_t lod_count = std::min(mdm->LevelCount(root), MAX_MODEL_LODS);
 
         // Ключ группы считается по рецепту до спуска. В него обязано входить всё, по чему спуск ниже
         // выбирает команды: иначе рецепты с разными командами попадут в одну группу, и каждый

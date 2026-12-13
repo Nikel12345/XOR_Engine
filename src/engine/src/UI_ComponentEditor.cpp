@@ -352,7 +352,7 @@ void DrawRenderableSection(const EditTarget& t, Archetype& arch, size_t row)
 
     DrawModel(t, rend, row);
 
-    const uint32_t levels = std::min(mdm->LevelCount(rend.model[row]), MAX_LOD);
+    const uint32_t levels = std::min(mdm->LevelCount(rend.model[row]), MAX_MODEL_LODS);
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID lod_key = ImGui::GetID(static_cast<int>(t.entity));
     uint32_t lod = std::min<uint32_t>(safe_i_u32(storage->GetInt(lod_key, 0)), levels - 1u);
