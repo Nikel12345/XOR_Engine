@@ -131,6 +131,7 @@ public:
 
     UIVarId InternVar(const std::string& name);
     UIVarId InternVar(const std::string& name, std::string_view default_value, ResourceTag tags = ResourceTag::None);
+    UIVarId VarIdOf(std::string_view name) const { return variables.Find(name); }
     void    SetVar(UIVarId var, const UIVarKey& key, std::string_view value);
     void    SetVar(UIVarId var, std::string_view value) { SetVar(var, UIVarKey{}, value); }
     std::string GetVar(UIVarId var, const UIVarKey& key = {}) const;

@@ -43,6 +43,13 @@ public:
     // Идемпотентен, поэтому зовётся и явно, и из dtor. Явный вызов обязателен там, где после
     // цикла разрушается что-то, что держит sim-поток: игровой колбэк замкнут на объект игры.
     void Shutdown();
+
+    // 0 — без лимита: поток не досыпает до периода.
+    void     SetFpsLimit(uint32_t fps) { fps_limit.store(fps, std::memory_order_relaxed); }
+    void     SetUpsLimit(uint32_t ups) { ups_limit.store(ups, std::memory_order_relaxed); }
+    uint32_t FpsLimit() const { return fps_limit.load(std::memory_order_relaxed); }
+    uint32_t UpsLimit() const { return ups_limit.load(std::memory_order_relaxed); }
+
     AvgRateCounter* fps_counter = nullptr;
     AvgRateCounter* ups_counter = nullptr;
 private:
@@ -52,7 +59,9 @@ private:
     void RenderThread();
     void FenceThread();
 
-    std::atomic<bool> running{ false };
+    std::atomic<bool>     running{ false };
+    std::atomic<uint32_t> fps_limit{ 60 };
+    std::atomic<uint32_t> ups_limit{ 60 };
     SlotController* slot_controller = nullptr;
 
     GameIterCallback game_iter_callback;

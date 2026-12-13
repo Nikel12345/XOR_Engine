@@ -5,8 +5,6 @@
 
 // Без рендера слоты не освобождаются, и sim без пропуска кадров встал бы навсегда.
 static constexpr bool UPS_priority = false || DISABLE_RENDER;
-static constexpr bool FPS_NoLimit = false;
-static constexpr bool UPS_NoLimit = false;
 
 ThreadController::ThreadController(SlotController* slot_controller)
 {
@@ -107,9 +105,6 @@ void ThreadController::Shutdown()
         fence_thread.join();
 }
 
-const double TARGET_UPS = 1000.0 / 60.0;
-const double TARGET_FPS = 1000.0 / 60.0;
-
 void ThreadController::SimulationThread()
 {
     while (running.load())
@@ -142,18 +137,18 @@ void ThreadController::SimulationThread()
         ups_counter->end();
         PROF_FRAME(Sim);
 
-        if (UPS_NoLimit)
+        const uint32_t limit = ups_limit.load(std::memory_order_relaxed);
+        if (limit == 0)
         {
             continue;
         }
         auto frame_end = std::chrono::high_resolution_clock::now();
         double elapsed_ms = std::chrono::duration<double, std::milli>(frame_end - frame_start).count();
+        const double period_ms = 1000.0 / limit;
 
-        if (elapsed_ms < TARGET_UPS)
+        if (elapsed_ms < period_ms)
         {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds((int)(TARGET_UPS - elapsed_ms))
-            );
+            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(period_ms - elapsed_ms));
         }
     }
 }
@@ -225,7 +220,8 @@ void ThreadController::RenderThread()
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
 
-        if (FPS_NoLimit)
+        const uint32_t limit = fps_limit.load(std::memory_order_relaxed);
+        if (limit == 0)
         {
             continue;
         }
@@ -233,12 +229,11 @@ void ThreadController::RenderThread()
         double elapsed_ms = std::chrono::duration<double, std::milli>(
             frame_end - frame_start
         ).count();
+        const double period_ms = 1000.0 / limit;
 
-        if (elapsed_ms < TARGET_FPS)
+        if (elapsed_ms < period_ms)
         {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds((int)(TARGET_FPS - elapsed_ms))
-            );
+            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(period_ms - elapsed_ms));
         }
     }
 }

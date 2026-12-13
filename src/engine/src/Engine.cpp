@@ -221,6 +221,7 @@ void Engine::OnWindowResized(Sint32 window_w, Sint32 window_h)
 {
 	size_state.window_size.store(EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h)),
 	                              std::memory_order_release);
+	size_state.window_changed.store(true, std::memory_order_release);
 }
 
 bool Engine::InitPlatform(const EngineConfig& cfg)
@@ -278,8 +279,10 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	}
 	if (!SDL_SetGPUSwapchainParameters(dev, win, desired_comp, desired_mode))
 		Log::Warn("Failed to set swapchain parameters: {}", SDL_GetError());
-	else
+	else {
+		size_state.present_mode.store(desired_mode, std::memory_order_relaxed);
 		Log::Info("Swapchain set: comp={}, mode={}", static_cast<int>(desired_comp), static_cast<int>(desired_mode));
+	}
 
 	return true;
 }
@@ -288,6 +291,7 @@ Engine::Engine(const EngineConfig& cfg)
 {
 	if (!InitPlatform(cfg)) return;
 	size_state.window_size.store(EngineSizeState::Pack(cfg.width, cfg.height), std::memory_order_relaxed);
+	size_state.fullscreen.store((cfg.window_flags & SDL_WINDOW_FULLSCREEN) != 0, std::memory_order_relaxed);
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
 	buffer_manager = new BufferManager(dev);
@@ -302,6 +306,8 @@ Engine::Engine(const EngineConfig& cfg)
 	camera_manager = new CameraManager();
 	slot_controller = new SlotController();
 	thread_controller = new ThreadController(slot_controller);
+	thread_controller->SetFpsLimit(cfg.fps_limit);
+	thread_controller->SetUpsLimit(cfg.ups_limit);
 	material_manager = new MaterialManager();
 	input_manager = new InputManager();
 	texture_loader = new TextureLoader();
@@ -435,6 +441,10 @@ int Engine::Run()
 			}
 			if (event.type == SDL_EVENT_WINDOW_RESIZED)
 				OnWindowResized(event.window.data1, event.window.data2);
+			if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
+				size_state.fullscreen.store(event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN, std::memory_order_relaxed);
+				size_state.window_changed.store(true, std::memory_order_release);
+			}
 
 			input_manager->HandleEvent(event);
 		}

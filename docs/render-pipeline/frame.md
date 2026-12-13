@@ -28,6 +28,10 @@
   кроме ожидания и уборки, у них нет.
 - **Compute и Render — сами берут слот** (`WaitComputableSlot` / `WaitRenderableSlot`) и сами
   пишут команды.
+- **Simulation и Render держат темп.** После итерации поток досыпает до периода своего лимита:
+  sim — `UpsLimit`, render — `FpsLimit` у `ThreadController`. Начальные лимиты приходят из
+  `EngineConfig` (`ups_limit`, `fps_limit`, оба 60), `0` снимает лимит. Лимиты — атомики, их можно
+  менять на ходу сеттерами `SetUpsLimit` / `SetFpsLimit`.
 - **Compute свой фенс ждёт на месте**, внутри собственного вызова, и потому не имеет поля фенсов
   в слоте. Поле есть ровно у тех стадий, чей фенс отрабатывает **другой** поток: `prepare` только
   ставит задачи (ждёт Upload), `render` только пишет команды (ждёт Fence).
@@ -356,7 +360,6 @@ sim.
 | `DISABLE_RENDER` | `ThreadController.h` | не поднимать Render и Fence — замер подготовки без нагрузки рендера на память и PCIe |
 | `DISABLE_UPLOAD` | `ThreadController.h` | не поднимать Upload; prepare гоняет заливку без сабмита, слот прокручивается вручную |
 | `UPS_priority` | `ThreadController.cpp` | skip или lockstep (см. выше); при `DISABLE_RENDER` — всегда skip |
-| `FPS_NoLimit` / `UPS_NoLimit` | `ThreadController.cpp` | снять ограничение в 60 — иначе поток досыпает до целевого периода |
 
 Sim при диагностике не встаёт. Без рендера слоты не освобождаются, поэтому `DISABLE_RENDER` сам
 включает пропуск кадров: sim перезаписывает готовые, но не показанные кадры, и замер идёт

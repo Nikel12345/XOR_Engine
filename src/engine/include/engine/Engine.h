@@ -46,6 +46,11 @@ struct ImDrawData;
 
 struct EngineSizeState {
     std::atomic<uint64_t> window_size{ 0 };
+    std::atomic<bool>     fullscreen{ false };
+    // Окно изменилось снаружи: игрок, ОС или ответ на SDL_SetWindowSize. Ставит main по событиям окна.
+    std::atomic<bool>     window_changed{ false };
+    // Желаемый режим презентации; render сверяет его со своим применённым перед acquire.
+    std::atomic<SDL_GPUPresentMode> present_mode{ SDL_GPU_PRESENTMODE_VSYNC };
 
     static uint64_t Pack(uint32_t w, uint32_t h) { return (static_cast<uint64_t>(w) << 32) | h; }
     static uint32_t W(uint64_t v) { return static_cast<uint32_t>(v >> 32); }
@@ -64,6 +69,7 @@ struct EngineConfig {
     SDL_GPUPresentMode present_mode = SDL_GPU_PRESENTMODE_MAILBOX;
     SDL_GPUSwapchainComposition composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
     uint32_t fps_limit = 60;   // 0 — без лимита
+    uint32_t ups_limit = 60;   // 0 — без лимита
 #ifdef NDEBUG
     bool gpu_debug = false;
 #else
