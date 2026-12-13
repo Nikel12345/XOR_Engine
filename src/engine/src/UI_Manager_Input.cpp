@@ -151,7 +151,7 @@ void UI_Manager::PressAt(float window_x, float window_y, bool shift)
     for (const UITemplatePart& part : *text) {
         reference = std::get_if<UIVarReference>(&part);
         if (reference) break;
-        prefix += CharacterCount(PartValue(part, entry->instance));
+        prefix += CharacterCount(PartValue(part, entry->instance).value_or(std::string()));
     }
     if (!reference) return;
     focus.node        = press.node;

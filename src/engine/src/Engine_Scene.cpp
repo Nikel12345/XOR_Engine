@@ -783,6 +783,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 			if (ui_manager && std::filesystem::exists(ui_path)) ui_manager->Load(font_manager, ui_path);
 
 			engine_context->ExecuteSceneGenerators();
+			if (ui_manager) ui_manager->ReportVarsWithoutCode();
 		}
 	}
 
@@ -800,7 +801,7 @@ void Engine::LoadScene(const SceneName& scene_name, const std::string& scenes_ro
 void Engine::LoadUI()
 {
 	std::lock_guard<std::mutex> scene_guard(scene_swap_mutex);
-	if (ui_manager && !ui_path.empty()) ui_manager->Load(font_manager, ui_path);
+	if (ui_manager && !ui_path.empty() && ui_manager->Load(font_manager, ui_path)) ui_manager->ReportVarsWithoutCode();
 }
 
 void Engine::SaveUI()

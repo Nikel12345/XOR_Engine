@@ -90,9 +90,13 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
     }
 
     std::vector<std::string> errors;
-    std::vector<UIDocumentVar> vars = ReadUIVars(*document, path, errors);
-    for (UIDocumentVar& var : vars) var.id = InternVar(var.name);
-    std::vector<UIElement> loaded = LoadUIElements(*document, path, vars, font_manager, errors);
+    std::vector<UIVarUse>    var_uses;
+    const UIInternVar intern_var = [this](std::string_view name) {
+        const UIVarId id = variables.Intern(name);
+        if (id && !variables.Get(id)) variables.Put(id, std::make_unique<UIVar>());
+        return id;
+    };
+    std::vector<UIElement> loaded = LoadUIElements(*document, path, intern_var, font_manager, var_uses, errors);
     if (!errors.empty()) {
         for (const std::string& error : errors) Log::Warn("UI_Manager::Load: {}", error);
         return false;
@@ -100,11 +104,8 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
 
     // Стиль корня читает переменные — только после Clear, который сбрасывает их значения.
     Clear();
-    for (const UIDocumentVar& var : vars) {
-        UIVar* declared_var = variables.Get(var.id);
-        declared_var->default_value = var.default_value;
-        declared_var->declared      = true;
-    }
+    for (const UIVarUse& use : var_uses) variables.Get(use.id)->in_document = true;
+    document_var_uses = std::move(var_uses);
     const UIVarKey no_instance;
     const auto value_of = [this, &no_instance](const UITemplatePart& part) { return PartValue(part, no_instance); };
     const UIElementIndex root_element{ 0 };
@@ -130,15 +131,21 @@ bool UI_Manager::LoadSource(const FontManager* font_manager, const std::string& 
     return true;
 }
 
-std::string UI_Manager::PartValue(const UITemplatePart& part, const UIVarKey& instance) const
+std::optional<std::string> UI_Manager::PartValue(const UITemplatePart& part, const UIVarKey& instance) const
 {
     if (const std::string* literal = std::get_if<std::string>(&part)) return *literal;
-    if (const UIVarReference* reference = std::get_if<UIVarReference>(&part))
-        return GetVar(reference->var, ResolveUIKey(reference->key, instance));
+    if (const UIVarReference* reference = std::get_if<UIVarReference>(&part)) {
+        const UIVar* var = variables.Get(reference->var);
+        if (!var) return std::nullopt;
+        const auto element = var->elements.find(ResolveUIKey(reference->key, instance));
+        if (element != var->elements.end() && element->second.assigned) return element->second.value;
+        if (!var->created_by_code) return std::nullopt;
+        return var->default_value;
+    }
     if (const UILoopIndexReference* loop_index = std::get_if<UILoopIndexReference>(&part))
         return std::to_string(instance[loop_index->depth]);
     assert(false && "UI_Manager::PartValue: template part of unknown kind");
-    return {};
+    return std::nullopt;
 }
 
 UINodeIndex UI_Manager::MakeNode(UINodeIndex parent)
@@ -321,13 +328,52 @@ void UI_Manager::ResolveScrollbarTargets()
     }
 }
 
-UIVarId UI_Manager::InternVar(const std::string& name, ResourceTag tags)
+UIVarId UI_Manager::InternVar(const std::string& name)
 {
     const UIVarId id = variables.Intern(name);
     if (!id) return id;
     if (!variables.Get(id)) variables.Put(id, std::make_unique<UIVar>());
-    variables.Get(id)->tags |= tags;
+    UIVar& var = *variables.Get(id);
+    if (var.created_by_code) return id;
+    var.created_by_code = true;
+    for (const auto& [key, element] : var.elements)
+        if (!element.assigned) QueueBindings(element);
     return id;
+}
+
+UIVarId UI_Manager::InternVar(const std::string& name, std::string_view default_value, ResourceTag tags)
+{
+    const UIVarId id = InternVar(name);
+    if (!id) return id;
+    UIVar& var = *variables.Get(id);
+    var.tags |= tags;
+    if (var.default_value == default_value) return id;
+    var.default_value = default_value;
+    for (const auto& [key, element] : var.elements)
+        if (!element.assigned) QueueBindings(element);
+    return id;
+}
+
+void UI_Manager::QueueBindings(const UIVarElement& element)
+{
+    for (UIBindingIndex index : element.bindings) {
+        UIBinding& binding = bindings[index.value];
+        if (binding.queued) continue;
+        binding.queued = true;
+        dirty_bindings.push_back(index);
+    }
+}
+
+void UI_Manager::ReportVarsWithoutCode() const
+{
+    for (const UIVarUse& use : document_var_uses) {
+        const UIVar* var = variables.Get(use.id);
+        if (!var || var->created_by_code) continue;
+        const std::string& name = variables.NameOf(use.id);
+        if (reported_names.insert("code " + name).second)
+            Log::Warn("UI_Manager: {}:{}: variable '{}' is not created by code (InternVar) - it stays empty",
+                document_path, use.line, name);
+    }
 }
 
 std::string UI_Manager::GetVar(UIVarId id, const UIVarKey& key) const
@@ -352,24 +398,19 @@ void UI_Manager::SetVar(UIVarId id, const UIVarKey& key, std::string_view value)
             if (read_length == key.size()) break;
         }
         const std::string& name = variables.NameOf(id);
-        if ((!var->declared || read_length != key.size()) && reported_names.insert("var " + name).second) {
-            if (!var->declared)
-                Log::Warn("UI_Manager::SetVar: variable '{}' is not declared in '{}'", name, document_path);
+        if ((!var->in_document || read_length != key.size()) && reported_names.insert("var " + name).second) {
+            if (!var->in_document)
+                Log::Warn("UI_Manager::SetVar: variable '{}' is not used in '{}'", name, document_path);
             else
                 Log::Warn("UI_Manager::SetVar: '{}' is written with {} indices, '{}' reads it with {}",
                     name, key.size(), document_path, read_length);
         }
     }
-    const bool unchanged = (element.assigned ? element.value : var->default_value) == value;
+    const bool had_value = element.assigned || var->created_by_code;
+    const bool unchanged = had_value && (element.assigned ? element.value : var->default_value) == value;
     element.assigned = true;
     element.value    = value;
-    if (unchanged) return;
-    for (UIBindingIndex index : element.bindings) {
-        UIBinding& binding = bindings[index.value];
-        if (binding.queued) continue;
-        binding.queued = true;
-        dirty_bindings.push_back(index);
-    }
+    if (!unchanged) QueueBindings(element);
 }
 
 void UI_Manager::ApplyDirtyBindings(const FontManager* font_manager, std::mutex& structure_mutex)

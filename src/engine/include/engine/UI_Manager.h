@@ -56,8 +56,9 @@ struct UIVarElement {
 struct UIVar {
     std::string                      default_value;
     std::map<UIVarKey, UIVarElement> elements;
-    bool                             declared = false;
-    ResourceTag                      tags     = ResourceTag::None;
+    bool                             in_document     = false;
+    bool                             created_by_code = false;
+    ResourceTag                      tags            = ResourceTag::None;
 };
 
 struct UIVarCell { std::string name; std::unique_ptr<UIVar> object; };
@@ -128,7 +129,8 @@ public:
     bool HasUnsavedChanges() const { return unsaved_edits > 0; }
     void Reset();
 
-    UIVarId InternVar(const std::string& name, ResourceTag tags = ResourceTag::None);
+    UIVarId InternVar(const std::string& name);
+    UIVarId InternVar(const std::string& name, std::string_view default_value, ResourceTag tags = ResourceTag::None);
     void    SetVar(UIVarId var, const UIVarKey& key, std::string_view value);
     void    SetVar(UIVarId var, std::string_view value) { SetVar(var, UIVarKey{}, value); }
     std::string GetVar(UIVarId var, const UIVarKey& key = {}) const;
@@ -142,6 +144,7 @@ public:
     template <class Number> requires std::integral<Number> || std::floating_point<Number>
     void    SetVar(UIVarId var, Number value) { SetVar(var, UIVarKey{}, value); }
     void    OnClick(const std::string& node_id, UIClickFunc fn);
+    void    ReportVarsWithoutCode() const;
 
     void HandleInput(InputManager* input_manager, bool editor_has_mouse);
     void ExecuteClicks();
@@ -170,7 +173,8 @@ private:
     void SetNodeMaterial(UINodeIndex node, const std::string& material);
     void AppendSlotNodes(const std::vector<UISlot>& slots, std::vector<UINodeIndex>& out) const;
 
-    std::string         PartValue(const UITemplatePart& part, const UIVarKey& instance) const;
+    std::optional<std::string> PartValue(const UITemplatePart& part, const UIVarKey& instance) const;
+    void                QueueBindings(const UIVarElement& element);
     std::vector<UISlot> BuildItems(UIElementIndex element, UINodeIndex parent, const UIVarKey& instance, const FontManager* font_manager);
     void                BuildInstances(UILoopIndex loop, uint32_t count, const FontManager* font_manager);
     bool                ReadLoopCount(UILoopIndex loop, uint32_t& count) const;
@@ -225,6 +229,7 @@ private:
     std::vector<UIBindingIndex> dirty_bindings;
     std::string                 document_path;
     std::string                 document_source;
+    std::vector<UIVarUse>       document_var_uses;
     uint32_t                    unsaved_edits = 0;
     // mutable: пишет и константный FindNode.
     mutable std::set<std::string> reported_names;

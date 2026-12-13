@@ -227,9 +227,10 @@ void UI_Manager::Clear()
                 for (auto& [key, element] : var->elements) element.bindings.clear();
             }
             else var->elements.clear();
-            var->declared = false;
+            var->in_document = false;
         }
     document_path.clear();
+    document_var_uses.clear();
     reported_names.clear();
 }
 

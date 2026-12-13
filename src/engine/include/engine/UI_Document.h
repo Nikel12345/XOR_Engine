@@ -99,18 +99,18 @@ struct UIElement {
     std::vector<UIElementIndex>* Children() { return const_cast<std::vector<UIElementIndex>*>(std::as_const(*this).Children()); }
 };
 
-struct UIDocumentVar {
-    std::string name;
-    std::string default_value;
-    UIVarId     id;
+struct UIVarUse {
+    UIVarId  id;
+    uint32_t line = 0;
 };
 
-using UIValueOf = std::function<std::string(const UITemplatePart&)>;
+// nullopt — у переменной нет значения: код её не заводил, и никто не записал.
+using UIValueOf   = std::function<std::optional<std::string>(const UITemplatePart&)>;
+using UIInternVar = std::function<UIVarId(std::string_view)>;
 
-std::vector<UIDocumentVar> ReadUIVars(const UIMarkupDocument& document, const std::string& path, std::vector<std::string>& errors);
 std::vector<UIElement>     LoadUIElements(const UIMarkupDocument& document, const std::string& path,
-                                          const std::vector<UIDocumentVar>& vars, const FontManager* font_manager,
-                                          std::vector<std::string>& errors);
+                                          const UIInternVar& intern_var, const FontManager* font_manager,
+                                          std::vector<UIVarUse>& var_uses, std::vector<std::string>& errors);
 std::string                PatchUISource(const std::string& source, const std::vector<UIElement>& elements);
 
 bool             HasUIVars(const std::vector<UITemplatePart>& parts);

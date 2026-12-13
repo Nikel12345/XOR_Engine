@@ -85,7 +85,18 @@ static uint32_t BoundPropertiesOf(const std::vector<UIDeclaration>& declarations
 std::string RenderUITemplate(const std::vector<UITemplatePart>& parts, const UIValueOf& value_of)
 {
     std::string out;
-    for (const UITemplatePart& part : parts) out += value_of(part);
+    for (const UITemplatePart& part : parts) out += value_of(part).value_or(std::string());
+    return out;
+}
+
+static std::optional<std::string> RenderValuedTemplate(const std::vector<UITemplatePart>& parts, const UIValueOf& value_of)
+{
+    std::string out;
+    for (const UITemplatePart& part : parts) {
+        const std::optional<std::string> value = value_of(part);
+        if (!value) return std::nullopt;
+        out += *value;
+    }
     return out;
 }
 
@@ -94,13 +105,14 @@ UIDeclaredValues RenderUIDeclarations(const std::vector<UIDeclaration>& declarat
 {
     UIDeclaredValues values;
     for (const UIDeclaration& declaration : declarations) {
-        const std::string value = RenderUITemplate(declaration.value, value_of);
+        const std::optional<std::string> value = RenderValuedTemplate(declaration.value, value_of);
+        if (!value) continue;
         // Разбор пишет в поле до проверки диапазона: неверное значение применяется к копии.
         UIDeclaredValues candidate = values;
-        if (ApplyUIDeclaration(declaration.property, value, candidate) == UIDeclarationResult::Applied)
+        if (ApplyUIDeclaration(declaration.property, *value, candidate) == UIDeclarationResult::Applied)
             values = std::move(candidate);
         else
-            Log::Warn("UI_Manager: {}:{}: invalid value '{}' for '{}'", path, declaration.line, value,
+            Log::Warn("UI_Manager: {}:{}: invalid value '{}' for '{}'", path, declaration.line, *value,
                     declaration.property);
     }
     return values;
@@ -132,9 +144,10 @@ bool ReadUILoopCount(const UIElement& element, const UIValueOf& value_of, const 
 {
     const UILoopElement* loop = std::get_if<UILoopElement>(&element.kind);
     if (!loop) return false;
-    const std::string value = RenderUITemplate(loop->count, value_of);
-    if (ParseUnsigned(value, count)) return true;
-    Log::Warn("UI_Manager: {}:{}: invalid loop count '{}'", path, element.line, value);
+    const std::optional<std::string> value = RenderValuedTemplate(loop->count, value_of);
+    if (!value) { count = 0; return true; }
+    if (ParseUnsigned(*value, count)) return true;
+    Log::Warn("UI_Manager: {}:{}: invalid loop count '{}'", path, element.line, *value);
     return false;
 }
 
@@ -144,20 +157,27 @@ static void AddError(std::vector<std::string>& errors, const std::string& path, 
 }
 
 struct UILoadState {
-    const std::string&                path;
-    const UIMarkupDocument&           document;
-    const FontManager*                font_manager;
-    const std::vector<UIDocumentVar>& vars;
-    std::vector<std::string>&         errors;
-    std::vector<UIElement>            elements;
-    std::vector<std::string>          loop_indices;
+    const std::string&                            path;
+    const UIMarkupDocument&                       document;
+    const FontManager*                            font_manager;
+    const UIInternVar&                            intern_var;
+    std::vector<UIVarUse>&                        var_uses;
+    std::vector<std::string>&                     errors;
+    std::vector<UIElement>                        elements;
+    std::vector<std::string>                      loop_indices;
+    std::vector<std::string>                      var_names;
+    std::vector<std::pair<std::string, uint32_t>> loop_index_lines;
 
     void Error(uint32_t line, const std::string& message) { AddError(errors, path, line, message); }
 
-    const UIDocumentVar* FindVar(std::string_view name) const
+    UIVarId UseVar(std::string_view name, uint32_t line)
     {
-        for (const UIDocumentVar& var : vars) if (var.name == name) return &var;
-        return nullptr;
+        const UIVarId id = intern_var(name);
+        if (std::ranges::none_of(var_uses, [id](const UIVarUse& use) { return use.id == id; })) {
+            var_uses.push_back({ id, line });
+            var_names.emplace_back(name);
+        }
+        return id;
     }
 
     std::optional<UILoopIndexReference> FindLoopIndex(std::string_view name) const
@@ -167,17 +187,14 @@ struct UILoadState {
         return std::nullopt;
     }
 
-    std::string ValueOf(const UITemplatePart& part) const
+    // Значения переменных при загрузке неизвестны: код может завести переменную позже.
+    std::optional<std::string> ValueOf(const UITemplatePart& part) const
     {
         if (const std::string* literal = std::get_if<std::string>(&part)) return *literal;
-        if (const UIVarReference* reference = std::get_if<UIVarReference>(&part)) {
-            for (const UIDocumentVar& var : vars)
-                if (var.id == reference->var) return var.default_value;
-            return {};
-        }
+        if (std::holds_alternative<UIVarReference>(part)) return std::nullopt;
         if (std::holds_alternative<UILoopIndexReference>(part)) return "0";
         assert(false && "UILoadState::ValueOf: template part of unknown kind");
-        return {};
+        return std::nullopt;
     }
 };
 
@@ -191,8 +208,6 @@ static bool ParseReference(UILoadState& state, std::string_view text, uint32_t l
     if (!IsVarName(name)) return fail("'" + source + "' must start with a variable or a loop index");
     text.remove_prefix(name.size());
     const std::optional<UILoopIndexReference> loop_index = state.FindLoopIndex(name);
-    const UIDocumentVar* var = loop_index ? nullptr : state.FindVar(name);
-    if (!loop_index && !var) return fail("variable '" + std::string(name) + "' is not declared with <var>");
 
     std::vector<UIKeyIndex> key;
     for (text = TrimSpaces(text); !text.empty(); text = TrimSpaces(text)) {
@@ -214,7 +229,7 @@ static bool ParseReference(UILoadState& state, std::string_view text, uint32_t l
         part = *loop_index;
     }
     else
-        part = UIVarReference{ var->id, std::move(key) };
+        part = UIVarReference{ state.UseVar(name, line), std::move(key) };
     return true;
 }
 
@@ -255,14 +270,11 @@ static bool ParseLoopHeader(UILoadState& state, const UIMarkupNode& markup, std:
     }
 
     index_name = name;
-    if (index_name != "_" && state.FindVar(index_name)) {
-        state.Error(markup.line, "loop index '" + index_name + "' hides variable '" + index_name + "'");
-        return false;
-    }
     if (state.FindLoopIndex(index_name)) {
         state.Error(markup.line, "loop index '" + index_name + "' hides the index of an outer loop");
         return false;
     }
+    if (index_name != "_") state.loop_index_lines.emplace_back(index_name, markup.line);
 
     const std::string_view operand = TrimSpaces(rest.substr(1, rest.size() - 2));
     count.clear();
@@ -296,16 +308,17 @@ static void LoadDeclarations(UILoadState& state, const UIMarkupNode& markup, UIE
         }
         material_bound = material_bound || (substituted && entry.property == "material");
 
+        // У подстановки здесь сверяется только имя свойства: значение проверяет постройка дерева.
         const std::string value = RenderUITemplate(entry.value, value_of);
-        switch (ApplyUIDeclaration(entry.property, value, values)) {
+        UIDeclaredValues unchecked;
+        switch (ApplyUIDeclaration(entry.property, value, substituted ? unchecked : values)) {
             case UIDeclarationResult::Applied:
                 break;
             case UIDeclarationResult::UnknownProperty:
                 state.Error(declaration->line, "unknown property '" + entry.property + "'");
                 break;
             case UIDeclarationResult::InvalidValue:
-                state.Error(declaration->line, "invalid value '" + value + "' for '" + entry.property + "'" +
-                                               (substituted ? " from '" + declaration->value + "'" : ""));
+                if (!substituted) state.Error(declaration->line, "invalid value '" + value + "' for '" + entry.property + "'");
                 break;
         }
     }
@@ -327,8 +340,7 @@ static void LoadElement(UILoadState& state, const UIMarkupNode& markup, UIElemen
     }
     else if (markup.tag == "for") { LoadLoop(state, markup, parent); return; }
     else if (markup.tag == "var") {
-        if (!std::holds_alternative<UIRootElement>(state.elements[parent.value].kind))
-            state.Error(markup.line, "<var> belongs directly in <ui>");
+        state.Error(markup.line, "<var> is not supported: variables are created in code with InternVar");
         return;
     }
     else if (markup.tag == "br") { state.Error(markup.line, "<br/> belongs in <text> or <input>"); return; }
@@ -373,7 +385,7 @@ static void LoadElement(UILoadState& state, const UIMarkupNode& markup, UIElemen
             state.Error(markup.line, "<" + markup.tag + "> needs font-family");
         else if (!state.font_manager->FontIdOf(values.font_family))
             state.Error(markup.line, "font '" + values.font_family + "' is not created");
-        if (values.material.empty()) state.Error(markup.line, "<" + markup.tag + "> needs material");
+        if (values.material.empty() && !material_bound) state.Error(markup.line, "<" + markup.tag + "> needs material");
         if (values.quad.empty())     state.Error(markup.line, "<" + markup.tag + "> needs quad");
     }
     else if ((markup.tag == "box" || scrollbar) && (!values.material.empty() || material_bound) && values.quad.empty())
@@ -415,12 +427,7 @@ static void LoadLoop(UILoadState& state, const UIMarkupNode& markup, UIElementIn
 {
     UILoopElement loop;
     std::string index_name;
-    if (ParseLoopHeader(state, markup, index_name, loop.count)) {
-        const std::string count = RenderUITemplate(loop.count, [&state](const UITemplatePart& part) { return state.ValueOf(part); });
-        uint32_t number = 0;
-        if (!ParseUnsigned(count, number))
-            state.Error(markup.line, "invalid loop count '" + count + "' from '" + markup.header + "'");
-    }
+    ParseLoopHeader(state, markup, index_name, loop.count);
 
     const UIElementIndex index{ safe_u32(state.elements.size()) };
     AddChildElement(state, parent, index);
@@ -491,10 +498,12 @@ static void LinkScrollbars(UILoadState& state)
             state.Error(element.line, "'" + id + "' repeats in a <for> the scrollbar is outside of: which copy it scrolls is unclear");
             continue;
         }
-        const UIStyle    style = RenderUIDeclarations(list_element.Style()->declarations, value_of, state.path).style;
-        const bool       vertical = scrollbar->axis == UIAxis::Y;
-        const std::string axis_name = vertical ? "y" : "x";
-        if (!(vertical ? style.ScrollsY() : style.ScrollsX())) {
+        const UIElementStyle& list_style = *list_element.Style();
+        const bool            vertical = scrollbar->axis == UIAxis::Y;
+        const std::string     axis_name = vertical ? "y" : "x";
+        const bool            overflow_bound = list_style.bound_properties & UIPropertyBit(vertical ? UIProperty::OverflowY : UIProperty::OverflowX);
+        const UIStyle         style = RenderUIDeclarations(list_style.declarations, value_of, state.path).style;
+        if (!overflow_bound && !(vertical ? style.ScrollsY() : style.ScrollsX())) {
             state.Error(element.line, "'" + id + "' does not scroll along " + axis_name + ": overflow-" + axis_name +
                                       " is neither scroll nor auto");
             continue;
@@ -503,40 +512,15 @@ static void LinkScrollbars(UILoadState& state)
     }
 }
 
-std::vector<UIDocumentVar> ReadUIVars(const UIMarkupDocument& document, const std::string& path, std::vector<std::string>& errors)
-{
-    std::vector<UIDocumentVar> vars;
-    for (const UIMarkupNode& element : document.root.children) {
-        if (element.tag != "var") continue;
-        for (const UIMarkupAttribute& attribute : element.attributes)
-            if (attribute.name != "name" && attribute.name != "default")
-                AddError(errors, path, attribute.line, "attribute '" + attribute.name + "' is not supported on <var>");
-        if (!element.children.empty()) AddError(errors, path, element.line, "<var> holds nothing: the value goes in default");
-
-        const UIMarkupAttribute* name = element.Attribute("name");
-        if (!name) { AddError(errors, path, element.line, "<var> needs name"); continue; }
-        if (!IsVarName(name->value)) {
-            AddError(errors, path, name->line,
-                     "variable name '" + name->value + "' must be letters, digits and _, not starting with a digit");
-            continue;
-        }
-        if (std::ranges::any_of(vars, [name](const UIDocumentVar& var) { return var.name == name->value; })) {
-            AddError(errors, path, name->line, "variable '" + name->value + "' is declared twice");
-            continue;
-        }
-        UIDocumentVar& var = vars.emplace_back();
-        var.name = name->value;
-        if (const UIMarkupAttribute* default_value = element.Attribute("default")) var.default_value = default_value->value;
-    }
-    return vars;
-}
-
 std::vector<UIElement> LoadUIElements(const UIMarkupDocument& document, const std::string& path,
-                                      const std::vector<UIDocumentVar>& vars, const FontManager* font_manager,
-                                      std::vector<std::string>& errors)
+                                      const UIInternVar& intern_var, const FontManager* font_manager,
+                                      std::vector<UIVarUse>& var_uses, std::vector<std::string>& errors)
 {
-    UILoadState state{ path, document, font_manager, vars, errors };
+    UILoadState state{ path, document, font_manager, intern_var, var_uses, errors };
     LoadElement(state, document.root, {});
+    for (const auto& [index_name, line] : state.loop_index_lines)
+        if (std::ranges::find(state.var_names, index_name) != state.var_names.end())
+            state.Error(line, "loop index '" + index_name + "' hides variable '" + index_name + "'");
     if (errors.empty()) LinkScrollbars(state);
     return std::move(state.elements);
 }
