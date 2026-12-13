@@ -351,6 +351,7 @@ Engine::Engine(const EngineConfig& cfg)
 
 	UI_ImGui::Init(win, dev);
 	DefaultResourceSet::SetDefaultResources(engine_context);
+	DefaultResourceSet::SetDefaultSettings(engine_context, cfg);
 	DefaultShaderProgramSet::SetDefaultShaders(engine_context, light_data_module);
 	DefaultShaderProgramSet::SetCullingPrograms(engine_context, culling_data_module);
 	DefaultShaderProgramSet::SetBloomPrograms(engine_context);

@@ -12,6 +12,8 @@
 #include "BatchBuilder.h"
 #include "TexturesPresets.h"
 #include "DefaultPoolSet.h"
+#include "Engine.h"
+#include "UI_Manager.h"
 
 void DefaultResourceSet::CreateDefaultBuffers(BufferManager* bm)
 {
@@ -235,4 +237,26 @@ void DefaultResourceSet::SetDefaultResources(EngineContext* ctx)
 				idx.push_back(a); idx.push_back(a + row);
 			}
 	}, AnchorShift::Keep, ResourceTag::CodeOwned | ResourceTag::Default | ResourceTag::System);
+}
+
+const char* DefaultSettingsNames::PresentModeName(SDL_GPUPresentMode mode)
+{
+    switch (mode) {
+    case SDL_GPU_PRESENTMODE_VSYNC:     return "vsync";
+    case SDL_GPU_PRESENTMODE_IMMEDIATE: return "immediate";
+    case SDL_GPU_PRESENTMODE_MAILBOX:   return "mailbox";
+    }
+    return "";
+}
+
+void DefaultResourceSet::SetDefaultSettings(EngineContext* ctx, const EngineConfig& cfg)
+{
+    using namespace DefaultSettingsNames;
+    UI_Manager* ui = ctx->GetUIManager();
+    const ResourceTag tags = ResourceTag::CodeOwned | ResourceTag::System | ResourceTag::Default;
+    ui->InternVar(FPS_LIMIT,     std::to_string(cfg.fps_limit), tags);
+    ui->InternVar(PRESENT_MODE,  PresentModeName(cfg.present_mode), tags);
+    ui->InternVar(WINDOW_WIDTH,  std::to_string(cfg.width), tags);
+    ui->InternVar(WINDOW_HEIGHT, std::to_string(cfg.height), tags);
+    ui->InternVar(FULLSCREEN,    (cfg.window_flags & SDL_WINDOW_FULLSCREEN) ? "on" : "off", tags);
 }

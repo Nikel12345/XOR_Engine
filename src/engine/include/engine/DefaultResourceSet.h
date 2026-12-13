@@ -1,8 +1,10 @@
 ﻿#pragma once
+#include <SDL3/SDL_gpu.h>
 
 class EngineContext;
 class BufferManager;
 class TextureManager;
+struct EngineConfig;
 
 namespace DefaultBuffersNames {
 	inline constexpr const char* DEFAULT_TRANSFORM_BUFFER = "DefaultTransformBuffer";
@@ -46,9 +48,21 @@ namespace DefaultAtlasNames {
 	inline constexpr const char* TEXT_ATLAS = "TextAtlas";
 };
 
+// Переменные UI с настройками движка для игрока; значения — словами, которые подставляются в ui.html.
+namespace DefaultSettingsNames {
+	inline constexpr const char* FPS_LIMIT     = "engine_fps_limit";       // число, 0 — без лимита
+	inline constexpr const char* PRESENT_MODE  = "engine_present_mode";    // vsync / mailbox / immediate
+	inline constexpr const char* WINDOW_WIDTH  = "engine_window_width";
+	inline constexpr const char* WINDOW_HEIGHT = "engine_window_height";
+	inline constexpr const char* FULLSCREEN    = "engine_fullscreen";      // on / off
+
+	const char* PresentModeName(SDL_GPUPresentMode mode);
+};
+
 namespace DefaultResourceSet
 {
     void SetDefaultResources(EngineContext* ctx);
+    void SetDefaultSettings(EngineContext* ctx, const EngineConfig& cfg);
     void CreateDefaultBuffers(BufferManager* bm);
     void CreateDefaultTextureResources(TextureManager* tm);
 }
