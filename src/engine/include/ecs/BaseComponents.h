@@ -82,13 +82,6 @@ struct PositionProxy16 {
 
 };
 
-struct Positions16 {
-    float scale_x = 1, rot_xy = 0,  rot_xz = 0,  last_row_x = 0,
-          rot_yx = 0,  scale_y = 1, rot_yz = 0,  last_row_y = 0,
-          rot_zx = 0,  rot_zy = 0,  scale_z = 1, last_row_z = 0,
-          x = 0,       y = 0,       z = 0,       last_row_w = 1;
-};
-
 struct Parents : SoAProxyAddable<Parents> {
     using soa_tag = void;
     std::vector<Entity> parent;
