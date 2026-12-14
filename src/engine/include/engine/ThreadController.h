@@ -9,7 +9,7 @@ class SlotController;
 
 // ── ДИАГНОСТИКА контеншена store (разбор 2026-07-05): отключают фазы конвейера, чтобы
 //    замерить время store в профайлере без нагрузки рендера/аплоада на память и PCIe.
-//    В UPS_priority sim продолжает готовить кадры (frame skip переиспользует неотрисованные
+//    При frame_skip sim продолжает готовить кадры (frame skip переиспользует неотрисованные
 //    слоты), так что `DefaultTransformBuffer .store` меряется непрерывно. В норме ОБА false.
 //      DISABLE_RENDER — не стартовать render+fence потоки (нет рендер-GPU-работы);
 //      DISABLE_UPLOAD — не стартовать upload; PrepareFunc гоняет store БЕЗ submit на GPU
@@ -26,7 +26,7 @@ public:
     using RenderCallback = std::function<bool(uint8_t slot)>;
     using FenceCallback = std::function<void(uint8_t slot)>;
 
-    explicit ThreadController(SlotController* slot_controller);
+    ThreadController(SlotController* slot_controller, bool frame_skip);
     ~ThreadController();
 
     ThreadController(const ThreadController&) = delete;
@@ -62,6 +62,7 @@ private:
     std::atomic<bool>     running{ false };
     std::atomic<uint32_t> fps_limit{ 60 };
     std::atomic<uint32_t> ups_limit{ 60 };
+    bool                  frame_skip = false;
     SlotController* slot_controller = nullptr;
 
     GameIterCallback game_iter_callback;

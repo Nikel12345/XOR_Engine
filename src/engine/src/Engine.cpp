@@ -403,7 +403,7 @@ Engine::Engine(const EngineConfig& cfg)
 	object_manager = new ObjectManager();
 	camera_manager = new CameraManager();
 	slot_controller = new SlotController();
-	thread_controller = new ThreadController(slot_controller);
+	thread_controller = new ThreadController(slot_controller, cfg.frame_skip);
 	thread_controller->SetFpsLimit(cfg.fps_limit);
 	thread_controller->SetUpsLimit(cfg.ups_limit);
 	material_manager = new MaterialManager();

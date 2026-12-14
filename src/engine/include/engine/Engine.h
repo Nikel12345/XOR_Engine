@@ -91,6 +91,7 @@ struct EngineConfig {
     SDL_GPUSwapchainComposition composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
     uint32_t fps_limit = 60;   // 0 — без лимита
     uint32_t ups_limit = 60;   // 0 — без лимита
+    bool frame_skip = false;   // false — lockstep: sim ждёт показа каждого кадра, true — skip
 #ifdef NDEBUG
     bool gpu_debug = false;
 #else

@@ -3,12 +3,11 @@
 #include "SlotController.h"
 #include "EngineProfiler.h"
 
-// Без рендера слоты не освобождаются, и sim без пропуска кадров встал бы навсегда.
-static constexpr bool UPS_priority = false || DISABLE_RENDER;
-
-ThreadController::ThreadController(SlotController* slot_controller)
+ThreadController::ThreadController(SlotController* slot_controller, bool frame_skip)
 {
     this->slot_controller = slot_controller;
+    // Без рендера слоты не освобождаются, и sim без пропуска кадров встал бы навсегда.
+    this->frame_skip = frame_skip || DISABLE_RENDER;
     fps_counter = new AvgRateCounter("FPS", 20);
     ups_counter = new AvgRateCounter("UPS", 20);
 }
@@ -116,10 +115,10 @@ void ThreadController::SimulationThread()
         uint8_t slot;
         {
             PROF_SCOPE(Sim, "slot_wait (waiting for a free slot)");
-            slot = slot_controller->GetFreeSlotIndex(UPS_priority);
-            if (!UPS_priority and slot == INVALID_SLOT)
+            slot = slot_controller->GetFreeSlotIndex(frame_skip);
+            if (!frame_skip and slot == INVALID_SLOT)
             {
-                slot = slot_controller->WaitFreeSlotIndex(UPS_priority);
+                slot = slot_controller->WaitFreeSlotIndex(frame_skip);
             }
         }
 
@@ -186,7 +185,7 @@ void ThreadController::ComputeThread()
 {
     while (running.load())
     {
-        uint8_t slot = slot_controller->WaitComputableSlot(UPS_priority);
+        uint8_t slot = slot_controller->WaitComputableSlot(frame_skip);
         if (slot == INVALID_SLOT)   // останов
             break;
 
@@ -205,7 +204,7 @@ void ThreadController::RenderThread()
     {
         auto frame_start = std::chrono::high_resolution_clock::now();
 
-        uint8_t slot = slot_controller->WaitRenderableSlot(UPS_priority);
+        uint8_t slot = slot_controller->WaitRenderableSlot(frame_skip);
         if (slot == INVALID_SLOT)   // останов
             break;
         fps_counter->start();

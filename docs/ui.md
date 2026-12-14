@@ -240,7 +240,7 @@ ctx->GetUIManager()->SetVar(hp, player.hp);                        // кажды
 
 | переменная | с чем сверяется | как применяется |
 |---|---|---|
-| `engine_fps_limit` | `ThreadController::FpsLimit` | `SetFpsLimit`, render досыпает до нового периода со следующего кадра |
+| `engine_fps_limit` | `ThreadController::FpsLimit` | `SetFpsLimit`, render досыпает до нового периода со следующего кадра. В lockstep (`EngineConfig::frame_skip = false`, по умолчанию) лимит ниже `ups_limit` замедляет и игру: sim ждёт показа каждого кадра ([`render-pipeline/frame.md`](render-pipeline/frame.md), «Выбор кадра: skip или lockstep») |
 | `engine_present_mode` | желаемый режим в `EngineSizeState` | дрейн проверяет режим по маске поддерживаемых окном режимов и пишет желаемый режим, render выставляет его свопчейну перед следующим кадром |
 | размер окна, `engine_fullscreen` | невыполненное поручение окну, без него — размер и режим окна в `EngineSizeState` | поручение в ящик `EngineSizeState::window_request`, main выполняет его на ближайшей итерации цикла событий |
 
