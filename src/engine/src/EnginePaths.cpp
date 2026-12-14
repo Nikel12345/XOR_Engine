@@ -7,3 +7,8 @@ std::string EnginePath(std::string_view rel)
     path += rel;
     return path;
 }
+
+std::string UserPath(std::string_view rel)
+{
+    return std::string(rel);
+}

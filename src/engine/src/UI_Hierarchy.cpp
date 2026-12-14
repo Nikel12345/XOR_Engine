@@ -29,7 +29,7 @@ namespace {
     {
         g_scene_dirs.clear();
         std::error_code ec;
-        for (const auto& e : std::filesystem::directory_iterator(kScenesRoot, ec)) {
+        for (const auto& e : std::filesystem::directory_iterator(UserPath(kScenesRoot), ec)) {
             if (e.is_directory(ec)) g_scene_dirs.push_back(e.path().filename().string());
         }
         std::sort(g_scene_dirs.begin(), g_scene_dirs.end());
@@ -186,7 +186,7 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
         ImGui::SameLine();
         ImGui::BeginDisabled(g_new_scene_name[0] == '\0');
         if (ImGui::SmallButton("Save##new_scene")) {
-            cmd::Push<CommandId::SaveScene>(im, std::string(g_new_scene_name), kScenesRoot);
+            cmd::Push<CommandId::SaveScene>(im, std::string(g_new_scene_name), UserPath(kScenesRoot));
             g_scene_dirs_time = -1.0;
         }
         ImGui::EndDisabled();
@@ -197,11 +197,11 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
             ImGui::SameLine();
             ImGui::BeginDisabled(name != active);
             if (ImGui::SmallButton("Save"))
-                cmd::Push<CommandId::SaveScene>(im, name, kScenesRoot);
+                cmd::Push<CommandId::SaveScene>(im, name, UserPath(kScenesRoot));
             ImGui::EndDisabled();
             ImGui::SameLine();
             if (ImGui::SmallButton("Load"))
-                cmd::Push<CommandId::LoadScene>(im, name, kScenesRoot);
+                cmd::Push<CommandId::LoadScene>(im, name, UserPath(kScenesRoot));
             ImGui::PopID();
         }
     }

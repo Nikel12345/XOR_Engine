@@ -5,6 +5,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
 #include "ImGuizmo.h"
+#include "EnginePaths.h"
 #include <filesystem>
 
 namespace ui {
@@ -18,7 +19,7 @@ void UI_ImGui::Init(SDL_Window* win, SDL_GPUDevice* dev)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    static const std::string ini_path = std::string(SDL_GetBasePath()) + "imgui.ini";
+    static const std::string ini_path = UserPath("config/imgui.ini");
     io.IniFilename = ini_path.c_str();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigNavCaptureKeyboard = false;

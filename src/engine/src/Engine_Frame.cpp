@@ -47,6 +47,7 @@ void Engine::TickFunc()
 		LightSystem::Tick(object_manager, scene);
 		transform_hierarchy->Tick(object_manager, scene);
 	}
+	ui_manager->SaveSettings();
 }
 
 void Engine::PrepareFunc(uint8_t slot)

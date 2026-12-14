@@ -53,12 +53,30 @@ struct UIVarElement {
     std::vector<UIBindingIndex> bindings;
 };
 
+enum class UIVarFlag : uint32_t {
+    None    = 0,
+    // Настройка игрока: значение без индексов пишется в файл настроек и в следующем запуске заменяет умолчание.
+    Setting = 1u << 0,
+};
+
+constexpr UIVarFlag operator|(UIVarFlag a, UIVarFlag b)
+{
+    return static_cast<UIVarFlag>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
+}
+constexpr UIVarFlag& operator|=(UIVarFlag& a, UIVarFlag b) { a = a | b; return a; }
+
+constexpr bool HasFlag(UIVarFlag flags, UIVarFlag f)
+{
+    return (static_cast<uint32_t>(flags) & static_cast<uint32_t>(f)) != 0;
+}
+
 struct UIVar {
     std::string                      default_value;
     std::map<UIVarKey, UIVarElement> elements;
     bool                             in_document     = false;
     bool                             created_by_code = false;
     ResourceTag                      tags            = ResourceTag::None;
+    UIVarFlag                        flags           = UIVarFlag::None;
 };
 
 struct UIVarCell { std::string name; std::unique_ptr<UIVar> object; };
@@ -130,7 +148,8 @@ public:
     void Reset();
 
     UIVarId InternVar(const std::string& name);
-    UIVarId InternVar(const std::string& name, std::string_view default_value, ResourceTag tags = ResourceTag::None);
+    UIVarId InternVar(const std::string& name, std::string_view default_value, ResourceTag tags = ResourceTag::None,
+                      UIVarFlag flags = UIVarFlag::None);
     UIVarId VarIdOf(std::string_view name) const { return variables.Find(name); }
     void    SetVar(UIVarId var, const UIVarKey& key, std::string_view value);
     void    SetVar(UIVarId var, std::string_view value) { SetVar(var, UIVarKey{}, value); }
@@ -146,6 +165,10 @@ public:
     void    SetVar(UIVarId var, Number value) { SetVar(var, UIVarKey{}, value); }
     void    OnClick(const std::string& node_id, UIClickFunc fn);
     void    ReportVarsWithoutCode() const;
+    // Звать до того, как код заведёт настройки: InternVar с Setting берёт значение из прочитанного файла.
+    void    LoadSettings(const std::string& path);
+    // Пишет файл, только если значение настройки разошлось с ним.
+    void    SaveSettings();
 
     void HandleInput(InputManager* input_manager, bool editor_has_mouse);
     void ExecuteClicks();
@@ -234,6 +257,9 @@ private:
     uint32_t                    unsaved_edits = 0;
     // mutable: пишет и константный FindNode.
     mutable std::set<std::string> reported_names;
+    std::string                        settings_path;
+    // Содержимое файла настроек. Строки, которые в этом запуске никто не завёл, пишутся обратно как есть.
+    std::map<std::string, std::string> saved_settings;
 
     std::unordered_map<std::string, UIClickFunc> click_instructions;
     std::vector<UIClick>                         pending_clicks;

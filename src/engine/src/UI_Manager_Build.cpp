@@ -3,6 +3,7 @@
 #include "UI_Markup.h"
 #include "FontManager.h"
 #include <yoga/Yoga.h>
+#include "yyjson.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -341,17 +342,78 @@ UIVarId UI_Manager::InternVar(const std::string& name)
     return id;
 }
 
-UIVarId UI_Manager::InternVar(const std::string& name, std::string_view default_value, ResourceTag tags)
+UIVarId UI_Manager::InternVar(const std::string& name, std::string_view default_value, ResourceTag tags, UIVarFlag flags)
 {
     const UIVarId id = InternVar(name);
     if (!id) return id;
     UIVar& var = *variables.Get(id);
     var.tags |= tags;
-    if (var.default_value == default_value) return id;
-    var.default_value = default_value;
-    for (const auto& [key, element] : var.elements)
-        if (!element.assigned) QueueBindings(element);
+    const bool becomes_setting = HasFlag(flags, UIVarFlag::Setting) && !HasFlag(var.flags, UIVarFlag::Setting);
+    var.flags |= flags;
+    if (var.default_value != default_value) {
+        var.default_value = default_value;
+        for (const auto& [key, element] : var.elements)
+            if (!element.assigned) QueueBindings(element);
+    }
+    if (becomes_setting) {
+        if (!HasTag(var.tags, ResourceTag::CodeOwned))
+            Log::Warn("UI_Manager::InternVar: setting '{}' is not CodeOwned - loading a scene resets it to the default", name);
+        if (const auto saved = saved_settings.find(name); saved != saved_settings.end())
+            SetVar(id, saved->second);
+    }
     return id;
+}
+
+void UI_Manager::LoadSettings(const std::string& path)
+{
+    settings_path = path;
+    if (!std::filesystem::exists(path)) return;
+    yyjson_read_err error;
+    yyjson_doc* doc  = yyjson_read_file(path.c_str(), 0, nullptr, &error);
+    yyjson_val* root = doc ? yyjson_doc_get_root(doc) : nullptr;
+    if (!yyjson_is_obj(root)) {
+        Log::Warn("UI_Manager::LoadSettings: '{}' is not a json object ({}) - settings start from defaults and the file will be rewritten",
+            path, doc ? "root is not an object" : error.msg);
+        yyjson_doc_free(doc);
+        return;
+    }
+    size_t index, count;
+    yyjson_val *key, *value;
+    yyjson_obj_foreach(root, index, count, key, value) {
+        if (yyjson_is_str(value)) saved_settings[yyjson_get_str(key)] = yyjson_get_str(value);
+        else Log::Warn("UI_Manager::LoadSettings: '{}': value of '{}' is not a string - skipped", path, yyjson_get_str(key));
+    }
+    yyjson_doc_free(doc);
+}
+
+void UI_Manager::SaveSettings()
+{
+    if (settings_path.empty()) return;
+    bool changed = false;
+    for (int32_t i = 0; i < variables.Count(); ++i) {
+        const UIVar* var = variables.Get(UIVarId{ i });
+        if (!var || !HasFlag(var->flags, UIVarFlag::Setting)) continue;
+        std::string value = GetVar(UIVarId{ i });
+        const auto [saved, inserted] = saved_settings.try_emplace(variables.NameOf(UIVarId{ i }), value);
+        if (!inserted) {
+            if (saved->second == value) continue;
+            saved->second = std::move(value);
+        }
+        changed = true;
+    }
+    if (!changed) return;
+
+    yyjson_mut_doc* doc  = yyjson_mut_doc_new(nullptr);
+    yyjson_mut_val* root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    for (const auto& [name, value] : saved_settings)
+        yyjson_mut_obj_add_strncpy(doc, root, name.c_str(), value.data(), value.size());
+    size_t length = 0;
+    char*  text   = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &length);
+    yyjson_mut_doc_free(doc);
+    if (!text || !WriteTextFile(settings_path, std::string(text, length)))
+        Log::Warn("UI_Manager::SaveSettings: cannot write '{}'", settings_path);
+    free(text);
 }
 
 void UI_Manager::QueueBindings(const UIVarElement& element)

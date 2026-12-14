@@ -253,10 +253,11 @@ void DefaultResourceSet::SetDefaultSettings(EngineContext* ctx, const EngineConf
 {
     using namespace DefaultSettingsNames;
     UI_Manager* ui = ctx->GetUIManager();
-    const ResourceTag tags = ResourceTag::CodeOwned | ResourceTag::System | ResourceTag::Default;
-    ui->InternVar(FPS_LIMIT,     std::to_string(cfg.fps_limit), tags);
-    ui->InternVar(PRESENT_MODE,  PresentModeName(cfg.present_mode), tags);
-    ui->InternVar(WINDOW_WIDTH,  std::to_string(cfg.width), tags);
-    ui->InternVar(WINDOW_HEIGHT, std::to_string(cfg.height), tags);
-    ui->InternVar(FULLSCREEN,    (cfg.window_flags & SDL_WINDOW_FULLSCREEN) ? "on" : "off", tags);
+    const ResourceTag tags    = ResourceTag::CodeOwned | ResourceTag::System | ResourceTag::Default;
+    const UIVarFlag   setting = UIVarFlag::Setting;
+    ui->InternVar(FPS_LIMIT,     std::to_string(cfg.fps_limit), tags, setting);
+    ui->InternVar(PRESENT_MODE,  PresentModeName(cfg.present_mode), tags, setting);
+    ui->InternVar(WINDOW_WIDTH,  std::to_string(cfg.width), tags, setting);
+    ui->InternVar(WINDOW_HEIGHT, std::to_string(cfg.height), tags, setting);
+    ui->InternVar(FULLSCREEN,    (cfg.window_flags & SDL_WINDOW_FULLSCREEN) ? "on" : "off", tags, setting);
 }

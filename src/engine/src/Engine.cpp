@@ -42,6 +42,7 @@
 #include "UI_ImGui.h"
 #include <bit>
 #include <charconv>
+#include <filesystem>
 #include <optional>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
@@ -453,8 +454,14 @@ Engine::Engine(const EngineConfig& cfg)
 	);
 	thread_controller->SetFenceCallback([this](uint8_t slot) {this->FenceFunc(slot); });
 
+	std::error_code config_error;
+	std::filesystem::create_directories(UserPath("config"), config_error);
+	if (config_error)
+		Log::Warn("Engine: cannot create '{}': {} - editor layout and player settings will not be saved",
+			UserPath("config"), config_error.message());
 	UI_ImGui::Init(win, dev);
 	DefaultResourceSet::SetDefaultResources(engine_context);
+	ui_manager->LoadSettings(UserPath("config/settings.json"));
 	DefaultResourceSet::SetDefaultSettings(engine_context, cfg);
 	DefaultShaderProgramSet::SetDefaultShaders(engine_context, light_data_module);
 	DefaultShaderProgramSet::SetCullingPrograms(engine_context, culling_data_module);
