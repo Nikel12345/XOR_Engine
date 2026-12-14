@@ -389,7 +389,12 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 Engine::Engine(const EngineConfig& cfg)
 {
 	if (!InitPlatform(cfg)) return;
-	size_state.window.store(EngineSizeState::Pack(cfg.width, cfg.height, (cfg.window_flags & SDL_WINDOW_FULLSCREEN) != 0),
+	// Окно, открывшееся не размером cfg (полноэкранный старт), иначе дало бы на событиях создания CHANGED, и
+	// первый тик переписал бы фактом настройки окна, прочитанные из файла.
+	int window_w = 0, window_h = 0;
+	SDL_GetWindowSize(win, &window_w, &window_h);
+	size_state.window.store(EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h),
+	                                              (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0),
 	                        std::memory_order_relaxed);
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
