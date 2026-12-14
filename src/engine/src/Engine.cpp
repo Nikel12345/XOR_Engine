@@ -542,7 +542,7 @@ int Engine::Run()
 	running.store(true, std::memory_order_relaxed);
 	while (running.load(std::memory_order_relaxed)) {
 		SDL_Event event;
-		while (SDL_PollEvent(&event)) {
+		for (bool has_event = SDL_WaitEventTimeout(&event, 16); has_event; has_event = SDL_PollEvent(&event)) {
 			UI_ImGui::ProcessEvent(event);
 
 			if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT) {
@@ -578,7 +578,6 @@ int Engine::Run()
 				std::memory_order_release, std::memory_order_relaxed);
 		}
 		UpdateTextInput();
-		SDL_Delay(16);
 	}
 
 	thread_controller->Shutdown();
