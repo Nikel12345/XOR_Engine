@@ -398,8 +398,9 @@ void UI_Manager::SetVar(UIVarId id, const UIVarKey& key, std::string_view value)
             if (read_length == key.size()) break;
         }
         const std::string& name = variables.NameOf(id);
-        if ((!var->in_document || read_length != key.size()) && reported_names.insert("var " + name).second) {
-            if (!var->in_document)
+        const bool unused = !var->in_document && !HasTag(var->tags, ResourceTag::CodeOwned);
+        if ((unused || read_length != key.size()) && reported_names.insert("var " + name).second) {
+            if (unused)
                 Log::Warn("UI_Manager::SetVar: variable '{}' is not used in '{}'", name, document_path);
             else
                 Log::Warn("UI_Manager::SetVar: '{}' is written with {} indices, '{}' reads it with {}",

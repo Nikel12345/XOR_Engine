@@ -45,19 +45,40 @@ struct PrepassTimingReport;
 struct ImDrawData;
 
 struct EngineSizeState {
-    std::atomic<uint64_t> window_size{ 0 };
-    std::atomic<bool>     fullscreen{ false };
-    // Окно изменилось снаружи: игрок, ОС или ответ на SDL_SetWindowSize. Ставит main по событиям окна.
-    std::atomic<bool>     window_changed{ false };
+    // Размер, полноэкранность и CHANGED в одном слове. Прочитанные порознь, они дают дрейну новый размер
+    // без CHANGED, и дрейн отправляет окну старый размер: ресайз игрока откатывается.
+    std::atomic<uint64_t> window{ 0 };
+    // Поручение окну от дрейна: Pack с SET_SIZE и SET_FULLSCREEN, 0 — пусто. Пишет дрейн, новое заменяет
+    // старое; main выполняет и очищает.
+    std::atomic<uint64_t> window_request{ 0 };
     // Желаемый режим презентации; render сверяет его со своим применённым перед acquire.
     std::atomic<SDL_GPUPresentMode> present_mode{ SDL_GPU_PRESENTMODE_VSYNC };
+    // Режимы, которые поддерживает окно: бит 1 << SDL_GPUPresentMode. Поверхность опрашивают только
+    // InitPlatform до старта потоков и render: опрос с другого потока, совпавший с пересозданием
+    // свопчейна, нарушает внешнюю синхронизацию поверхности Vulkan.
+    std::atomic<uint32_t>           supported_present_modes{ 0 };
+    // Поддержка могла смениться: окно переехало на другой монитор (ставит main) или режим не встал
+    // (ставит render). Снимает render, опросив поверхность заново.
+    std::atomic<bool>               present_modes_stale{ false };
 
-    static uint64_t Pack(uint32_t w, uint32_t h) { return (static_cast<uint64_t>(w) << 32) | h; }
-    static uint32_t W(uint64_t v) { return static_cast<uint32_t>(v >> 32); }
-    static uint32_t H(uint64_t v) { return static_cast<uint32_t>(v & 0xFFFFFFFFu); }
+    // Ширина и высота — по 30 бит: ширина в битах 32–61, высота в 0–29.
+    static constexpr uint32_t MAX_SIZE       = (1u << 30) - 1;
+    static constexpr uint64_t SET_SIZE       = 1ull << 30;
+    static constexpr uint64_t FULLSCREEN     = 1ull << 31;
+    static constexpr uint64_t SET_FULLSCREEN = 1ull << 62;
+    // Окно разошлось с переменными окна: игрок, ОС или поручение, которое окно не приняло в точности.
+    // Ставит main (OnWindowChanged), снимает дрейн.
+    static constexpr uint64_t CHANGED        = 1ull << 63;
 
-    float WindowW() const { return static_cast<float>(W(window_size.load(std::memory_order_relaxed))); }
-    float WindowH() const { return static_cast<float>(H(window_size.load(std::memory_order_relaxed))); }
+    static uint64_t Pack(uint32_t w, uint32_t h, bool fullscreen) {
+        return (static_cast<uint64_t>(w) << 32) | h | (fullscreen ? FULLSCREEN : 0);
+    }
+    static uint32_t W(uint64_t v) { return static_cast<uint32_t>((v >> 32) & MAX_SIZE); }
+    static uint32_t H(uint64_t v) { return static_cast<uint32_t>(v & MAX_SIZE); }
+    static bool     Fullscreen(uint64_t v) { return (v & FULLSCREEN) != 0; }
+
+    float WindowW() const { return static_cast<float>(W(window.load(std::memory_order_relaxed))); }
+    float WindowH() const { return static_cast<float>(H(window.load(std::memory_order_relaxed))); }
 };
 
 struct EngineConfig {
@@ -148,8 +169,6 @@ public:
     float GetWindowWidth()  const { return size_state.WindowW(); }
     float GetWindowHeight() const { return size_state.WindowH(); }
 
-    // Звать с MAIN-потока. Публикует размер окна, и только его: таргеты пересоздаст гейт RenderFunc.
-    void OnWindowResized(Sint32 window_w, Sint32 window_h);
     ~Engine();
 
 private:
@@ -160,6 +179,10 @@ private:
     void UpdateTextInput();
 
     bool InitPlatform(const EngineConfig& cfg);
+    void DrainSettings();
+    // Звать с MAIN-потока. Публикует размер и полноэкранность окна, и только их: таргеты пересоздаст
+    // гейт RenderFunc. CHANGED — если окно разошлось с shown, тем, что уже показывают переменные окна.
+    void OnWindowChanged(uint64_t shown);
 
     void PrepareFuncPrepassUndepended(uint8_t idx);
     void PrepareFuncPrepassDepended(uint8_t idx);
@@ -176,6 +199,9 @@ private:
     SDL_Window* win = nullptr;
     bool        text_input_was_wanted = false;
     SDL_GPUDevice* dev = nullptr;
+    // Параметры свопчейна, выставленные в SDL: обратно SDL их не отдаёт. После InitPlatform — только render.
+    SDL_GPUSwapchainComposition swapchain_composition  = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+    SDL_GPUPresentMode          swapchain_present_mode = SDL_GPU_PRESENTMODE_VSYNC;
     QueueManager* queue_manager = nullptr;
     TransferManager* transfer_manager = nullptr;
     BufferManager* buffer_manager = nullptr;

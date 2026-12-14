@@ -18,6 +18,7 @@
 #include "CameraManager.h"
 #include "CameraStruct.h"
 #include "DefaultRenderPassSet.h"
+#include "DefaultResourceSet.h"
 #include "UI_ImGui.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -33,6 +34,7 @@ void Engine::TickFunc()
 	ui_manager->ExecuteClicks();
 	input_manager->ExecuteCommands(engine_context);
 	game_iterate();
+	DrainSettings();
 
 	{
 		PROF_SCOPE(Sim, " ui_emit");
@@ -301,6 +303,27 @@ bool Engine::RenderFunc(uint8_t slot)
 	// Ранний выход по свопчейну Pop не выполнит — стек чистит Frame() на границе итерации.
 	const size_t prof_render_cpu = Prof::Render().Push("render_cpu (RenderFunc: recording+submit)");
 	auto t_frame = Prof::Clock::now();
+
+	if (size_state.present_modes_stale.exchange(false, std::memory_order_relaxed)) {
+		uint32_t supported_present_modes = 0;
+		for (SDL_GPUPresentMode mode : { SDL_GPU_PRESENTMODE_VSYNC, SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX })
+			if (SDL_WindowSupportsGPUPresentMode(dev, win, mode)) supported_present_modes |= 1u << mode;
+		size_state.supported_present_modes.store(supported_present_modes, std::memory_order_relaxed);
+	}
+
+	// Отказ режим не откатывает: повтор каждый кадр давал бы Warn на кадр. Если отказ — по поддержке (она
+	// сменилась после опроса маски), SDL остался на старом режиме, а переменная до следующей смены
+	// показывает новый.
+	const SDL_GPUPresentMode present_mode = size_state.present_mode.load(std::memory_order_relaxed);
+	if (present_mode != swapchain_present_mode) {
+		if (!SDL_SetGPUSwapchainParameters(dev, win, swapchain_composition, present_mode)) {
+			Log::Warn("Engine::RenderFunc: present mode '{}' is not applied: {}",
+				DefaultSettingsNames::PresentModeName(present_mode), SDL_GetError());
+			size_state.present_modes_stale.store(true, std::memory_order_relaxed);
+		}
+		swapchain_present_mode = present_mode;
+	}
+
 	RenderCommandBuffer cb = queue_manager->GetRenderQueue().AcquireCommandBuffer();
 
 	Uint32 w = 0, h = 0;

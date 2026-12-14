@@ -41,6 +41,8 @@
 #include "DefaultCommandSet.h"
 #include "UI_ImGui.h"
 #include <bit>
+#include <charconv>
+#include <optional>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 
@@ -217,11 +219,100 @@ static void RegisterResourceComponentSpecs(MaterialManager* mtm, ModelManager* m
 		.custom_save = MakeSaveRenderable(mtm, mdm), .custom_load = MakeLoadRenderable(mtm, mdm) });
 }
 
-void Engine::OnWindowResized(Sint32 window_w, Sint32 window_h)
+void Engine::OnWindowChanged(uint64_t shown)
 {
-	size_state.window_size.store(EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h)),
-	                              std::memory_order_release);
-	size_state.window_changed.store(true, std::memory_order_release);
+	int window_w = 0, window_h = 0;
+	SDL_GetWindowSize(win, &window_w, &window_h);
+	const bool     fullscreen = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
+	const uint64_t window     = EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h), fullscreen);
+	size_state.window.store(window | (window != shown ? EngineSizeState::CHANGED : 0), std::memory_order_relaxed);
+}
+
+void Engine::DrainSettings()
+{
+	using namespace DefaultSettingsNames;
+	const UIVarId fps_var        = ui_manager->VarIdOf(FPS_LIMIT);
+	const UIVarId present_var    = ui_manager->VarIdOf(PRESENT_MODE);
+	const UIVarId width_var      = ui_manager->VarIdOf(WINDOW_WIDTH);
+	const UIVarId height_var     = ui_manager->VarIdOf(WINDOW_HEIGHT);
+	const UIVarId fullscreen_var = ui_manager->VarIdOf(FULLSCREEN);
+	const auto read_number = [](const std::string& text, auto& number) {
+		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+		return error == std::errc{} && end == text.data() + text.size();
+	};
+
+	const uint32_t    fps_limit = thread_controller->FpsLimit();
+	const std::string fps_text  = ui_manager->GetVar(fps_var);
+	uint32_t fps = 0;
+	if (!read_number(fps_text, fps)) {
+		Log::Warn("Engine::DrainSettings: {} '{}' is not a number - keeping {}", FPS_LIMIT, fps_text, fps_limit);
+		ui_manager->SetVar(fps_var, fps_limit);
+	}
+	else if (fps != fps_limit) thread_controller->SetFpsLimit(fps);
+
+	const SDL_GPUPresentMode present_mode = size_state.present_mode.load(std::memory_order_relaxed);
+	const std::string        present_text = ui_manager->GetVar(present_var);
+	if (present_text != PresentModeName(present_mode)) {
+		std::optional<SDL_GPUPresentMode> wanted;
+		for (SDL_GPUPresentMode mode : { SDL_GPU_PRESENTMODE_VSYNC, SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX })
+			if (present_text == PresentModeName(mode)) wanted = mode;
+		if (wanted && (size_state.supported_present_modes.load(std::memory_order_relaxed) & (1u << *wanted)))
+			size_state.present_mode.store(*wanted, std::memory_order_relaxed);
+		else {
+			Log::Warn("Engine::DrainSettings: {} '{}' is not available - keeping '{}'",
+				PRESENT_MODE, present_text, PresentModeName(present_mode));
+			ui_manager->SetVar(present_var, PresentModeName(present_mode));
+		}
+	}
+
+	// Пока поручение не выполнено, окно ещё старое или изменено наполовину: переменные сверяются с поручением,
+	// а CHANGED ждёт, пока main не очистит ящик.
+	const uint64_t request = size_state.window_request.load(std::memory_order_acquire);
+	const uint64_t window  = request ? 0 : size_state.window.fetch_and(~EngineSizeState::CHANGED, std::memory_order_relaxed);
+	if (window & EngineSizeState::CHANGED) {
+		ui_manager->SetVar(width_var,  EngineSizeState::W(window));
+		ui_manager->SetVar(height_var, EngineSizeState::H(window));
+		ui_manager->SetVar(fullscreen_var, EngineSizeState::Fullscreen(window) ? "on" : "off");
+		return;
+	}
+
+	const uint64_t target            = request ? request : window;
+	const uint32_t target_w          = EngineSizeState::W(target);
+	const uint32_t target_h          = EngineSizeState::H(target);
+	const bool     target_fullscreen = EngineSizeState::Fullscreen(target);
+
+	bool              fullscreen      = target_fullscreen;
+	const std::string fullscreen_text = ui_manager->GetVar(fullscreen_var);
+	if (fullscreen_text == "on" || fullscreen_text == "off") fullscreen = fullscreen_text == "on";
+	else {
+		Log::Warn("Engine::DrainSettings: {} '{}' is neither 'on' nor 'off' - keeping '{}'",
+			FULLSCREEN, fullscreen_text, target_fullscreen ? "on" : "off");
+		ui_manager->SetVar(fullscreen_var, target_fullscreen ? "on" : "off");
+	}
+
+	const std::string width_text  = ui_manager->GetVar(width_var);
+	const std::string height_text = ui_manager->GetVar(height_var);
+	uint32_t width = 0, height = 0;
+	if (!read_number(width_text, width) || !read_number(height_text, height) || width == 0 || height == 0
+		|| width > EngineSizeState::MAX_SIZE || height > EngineSizeState::MAX_SIZE) {
+		Log::Warn("Engine::DrainSettings: window size '{}' x '{}' is not two numbers from 1 to {} - keeping {} x {}",
+			width_text, height_text, EngineSizeState::MAX_SIZE, target_w, target_h);
+		ui_manager->SetVar(width_var,  target_w);
+		ui_manager->SetVar(height_var, target_h);
+		width  = target_w;
+		height = target_h;
+	}
+
+	if (width == target_w && height == target_h && fullscreen == target_fullscreen) return;
+	// Биты заменённого поручения переходят в новое: main мог успеть его выполнить, и без них возврат к
+	// прежнему значению до окна не дошёл бы.
+	uint64_t new_request = EngineSizeState::Pack(width, height, fullscreen)
+	                     | (request & (EngineSizeState::SET_SIZE | EngineSizeState::SET_FULLSCREEN));
+	// Против поручения, не против окна: пока ящик не пуст, переменные размера не знают о ресайзе игрока, и
+	// сверка с окном откатила бы его.
+	if (width != target_w || height != target_h) new_request |= EngineSizeState::SET_SIZE;
+	if (fullscreen != target_fullscreen)          new_request |= EngineSizeState::SET_FULLSCREEN;
+	size_state.window_request.store(new_request, std::memory_order_relaxed);
 }
 
 bool Engine::InitPlatform(const EngineConfig& cfg)
@@ -267,9 +358,14 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	}
 	SDL_SetGPUAllowedFramesInFlight(dev, BUFFERING_LEVEL);
 
+	uint32_t supported_present_modes = 0;
+	for (SDL_GPUPresentMode mode : { SDL_GPU_PRESENTMODE_VSYNC, SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX })
+		if (SDL_WindowSupportsGPUPresentMode(dev, win, mode)) supported_present_modes |= 1u << mode;
+	size_state.supported_present_modes.store(supported_present_modes, std::memory_order_relaxed);
+
 	SDL_GPUPresentMode desired_mode = cfg.present_mode;
 	SDL_GPUSwapchainComposition desired_comp = cfg.composition;
-	if (!SDL_WindowSupportsGPUPresentMode(dev, win, desired_mode)) {
+	if (!(supported_present_modes & (1u << desired_mode))) {
 		Log::Warn("Present mode {} not supported - falling back to VSYNC", (int)desired_mode);
 		desired_mode = SDL_GPU_PRESENTMODE_VSYNC;
 	}
@@ -280,6 +376,8 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	if (!SDL_SetGPUSwapchainParameters(dev, win, desired_comp, desired_mode))
 		Log::Warn("Failed to set swapchain parameters: {}", SDL_GetError());
 	else {
+		swapchain_composition  = desired_comp;
+		swapchain_present_mode = desired_mode;
 		size_state.present_mode.store(desired_mode, std::memory_order_relaxed);
 		Log::Info("Swapchain set: comp={}, mode={}", static_cast<int>(desired_comp), static_cast<int>(desired_mode));
 	}
@@ -290,8 +388,8 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 Engine::Engine(const EngineConfig& cfg)
 {
 	if (!InitPlatform(cfg)) return;
-	size_state.window_size.store(EngineSizeState::Pack(cfg.width, cfg.height), std::memory_order_relaxed);
-	size_state.fullscreen.store((cfg.window_flags & SDL_WINDOW_FULLSCREEN) != 0, std::memory_order_relaxed);
+	size_state.window.store(EngineSizeState::Pack(cfg.width, cfg.height, (cfg.window_flags & SDL_WINDOW_FULLSCREEN) != 0),
+	                        std::memory_order_relaxed);
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
 	buffer_manager = new BufferManager(dev);
@@ -439,14 +537,33 @@ int Engine::Run()
 				running.store(false, std::memory_order_relaxed);
 				break;
 			}
-			if (event.type == SDL_EVENT_WINDOW_RESIZED)
-				OnWindowResized(event.window.data1, event.window.data2);
-			if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
-				size_state.fullscreen.store(event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN, std::memory_order_relaxed);
-				size_state.window_changed.store(true, std::memory_order_release);
-			}
+			// Слово с неснятым CHANGED не равно никакому окну, и флаг остаётся; эхо выполненного поручения
+			// совпадает со словом и флага не ставит.
+			if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN
+				|| event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN)
+				OnWindowChanged(size_state.window.load(std::memory_order_relaxed));
+			if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
+				size_state.present_modes_stale.store(true, std::memory_order_relaxed);
 
 			input_manager->HandleEvent(event);
+		}
+
+		uint64_t window_request = size_state.window_request.load(std::memory_order_relaxed);
+		if (window_request) {
+			if (window_request & EngineSizeState::SET_FULLSCREEN)
+				SDL_SetWindowFullscreen(win, EngineSizeState::Fullscreen(window_request));
+			if (window_request & EngineSizeState::SET_SIZE)
+				SDL_SetWindowSize(win, safe_u32t_i(EngineSizeState::W(window_request)),
+				                       safe_u32t_i(EngineSizeState::H(window_request)));
+			SDL_SyncWindow(win);
+			// Не принятое окном поручение события не даёт: без этой публикации с CHANGED переменные так и
+			// разошлись бы с окном, и дрейн ставил бы поручение каждый тик.
+			OnWindowChanged(window_request & ~(EngineSizeState::SET_SIZE | EngineSizeState::SET_FULLSCREEN));
+			// Очищать только после публикации: дрейн, увидев пустой ящик, сверяет переменные с окном и до
+			// публикации увидел бы старое окно и поставил бы поручение заново. Не прошёл CAS — дрейн положил
+			// новое поручение, оно выполнится на следующей итерации.
+			size_state.window_request.compare_exchange_strong(window_request, 0,
+				std::memory_order_release, std::memory_order_relaxed);
 		}
 		UpdateTextInput();
 		SDL_Delay(16);
