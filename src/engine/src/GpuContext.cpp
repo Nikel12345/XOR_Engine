@@ -57,26 +57,26 @@ void GpuContext::CreateComputePipelines()
 	dirty_compute_pipelines = false;
 }
 
-void GpuContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {
-	shader_manager->CreateFragmentShader(name, path, pass_manager, tags, defines);
+const FragmentShaderData* GpuContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {
+	return shader_manager->CreateFragmentShader(name, path, tags, defines);
 }
 
-void GpuContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name, const GeometryPool* pool,
+const VertexShaderData* GpuContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name, const GeometryPool* pool,
 	const std::vector<VertexFieldName>& fields, ResourceTag tags, const ShaderDefines& defines) {
-	shader_manager->CreateVertexShader(name, hlsl_path, pool_name, pool, fields, pass_manager, tags, defines);
+	return shader_manager->CreateVertexShader(name, hlsl_path, pool_name, pool, fields, tags, defines);
 }
 
-void GpuContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name, const GeometryPool* pool,
+const VertexShaderData* GpuContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name, const GeometryPool* pool,
 	const std::vector<VertexFieldName>& fields, const std::vector<std::string>& pushes, ResourceTag tags) {
-	shader_manager->CreateVertexShaderFromSPV(name, spv_path, pool_name, pool, fields, pushes, pass_manager, tags);
+	return shader_manager->CreateVertexShaderFromSPV(name, spv_path, pool_name, pool, fields, pushes, tags);
 }
 
-void GpuContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags) {
-	shader_manager->CreateFragmentShaderFromSPV(name, spv_path, pushes, pass_manager, tags);
+const FragmentShaderData* GpuContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags) {
+	return shader_manager->CreateFragmentShaderFromSPV(name, spv_path, pushes, tags);
 }
 
-void GpuContext::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags) {
-	shader_manager->CreateComputeShaderFromSPV(name, spv_path, pushes, tags);
+const ComputeShaderData* GpuContext::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, const std::vector<std::string>& pushes, ResourceTag tags) {
+	return shader_manager->CreateComputeShaderFromSPV(name, spv_path, pushes, tags);
 }
 
 ShaderProgram* GpuContext::CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
@@ -91,8 +91,8 @@ ShaderProgram* GpuContext::CreateShaderProgram(const std::string& name, const Sh
 	return sp;
 }
 
-void GpuContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
-	shader_manager->CreateComputeShader(name, hlsl_path, tags, defines);
+const ComputeShaderData* GpuContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
+	return shader_manager->CreateComputeShader(name, hlsl_path, tags, defines);
 }
 
 ComputeShaderProgram* GpuContext::CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,

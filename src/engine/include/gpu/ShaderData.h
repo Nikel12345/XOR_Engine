@@ -103,7 +103,6 @@ struct ComputeShaderProgram {
     std::vector<AtlasId> texture_sampler_ids;
 
     ComputePassId compute_pass_id;
-    std::shared_ptr<SDL_GPUComputePipeline> pipeline;
     ResourceTag tags = ResourceTag::None;
     std::string debug_name;
 };

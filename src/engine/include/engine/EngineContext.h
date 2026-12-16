@@ -155,19 +155,19 @@ public:
 	bool WantCaptureMouse() const;
 	bool WantCaptureKeyboard() const;
 
-	void CreateFragmentShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
-	void CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
+	const FragmentShaderData* CreateFragmentShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
+	const VertexShaderData* CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
 		std::initializer_list<VertexFieldName> fields, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
-	void CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
+	const VertexShaderData* CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
 		std::initializer_list<VertexFieldName> fields, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
-	void CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
-	void CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
+	const FragmentShaderData* CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
+	const ComputeShaderData* CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags = ResourceTag::None);
 	ShaderProgram* CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
 		const std::string& vs_name, std::initializer_list<BufferDataName> vertex_shader_buffers,
 		const std::string& fs_name, std::initializer_list<BufferDataName> fragment_shader_buffers,
 		std::initializer_list<TextureSlotRole> texture_slots, ResourceTag tags = ResourceTag::None);
 
-	void CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
+	const ComputeShaderData* CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags = ResourceTag::None, const ShaderDefines& defines = {});
 	ComputeShaderProgram* CreateComputeShaderProgram(const std::string& name,
 		const std::string& cs_name,
 		std::initializer_list<BufferDataName> rw_storage_buffers,

@@ -615,28 +615,28 @@ void EngineContext::RequestUploads()
 }
 
 // tags ставятся здесь, после создания: промах Get*Shader законен — компиляция могла не пройти.
-void EngineContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateFragmentShader(name, path, tags, defines);
+const FragmentShaderData* EngineContext::CreateFragmentShader(const std::string& name, const char* path, ResourceTag tags, const ShaderDefines& defines) {
+	return gpu_ctx->CreateFragmentShader(name, path, tags, defines);
 }
 
-void EngineContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
+const VertexShaderData* EngineContext::CreateVertexShader(const std::string& name, const char* hlsl_path, const std::string& pool_name,
 	std::initializer_list<VertexFieldName> fields, ResourceTag tags, const ShaderDefines& defines) {
 	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
-	gpu_ctx->CreateVertexShader(name, hlsl_path, pool, model_manager->GetPool(pool), fields, tags, defines);
+	return gpu_ctx->CreateVertexShader(name, hlsl_path, pool, model_manager->GetPool(pool), fields, tags, defines);
 }
 
-void EngineContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
+const VertexShaderData* EngineContext::CreateVertexShaderFromSPV(const std::string& name, const char* spv_path, const std::string& pool_name,
 	std::initializer_list<VertexFieldName> fields, std::initializer_list<std::string> pushes, ResourceTag tags) {
 	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
-	gpu_ctx->CreateVertexShaderFromSPV(name, spv_path, pool, model_manager->GetPool(pool), fields, pushes, tags);
+	return gpu_ctx->CreateVertexShaderFromSPV(name, spv_path, pool, model_manager->GetPool(pool), fields, pushes, tags);
 }
 
-void EngineContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
-	gpu_ctx->CreateFragmentShaderFromSPV(name, spv_path, pushes, tags);
+const FragmentShaderData* EngineContext::CreateFragmentShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
+	return gpu_ctx->CreateFragmentShaderFromSPV(name, spv_path, pushes, tags);
 }
 
-void EngineContext::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
-	gpu_ctx->CreateComputeShaderFromSPV(name, spv_path, pushes, tags);
+const ComputeShaderData* EngineContext::CreateComputeShaderFromSPV(const std::string& name, const char* spv_path, std::initializer_list<std::string> pushes, ResourceTag tags) {
+	return gpu_ctx->CreateComputeShaderFromSPV(name, spv_path, pushes, tags);
 }
 
 ShaderProgram* EngineContext::CreateShaderProgram(const std::string& name, const ShaderProgramDescription& spd, const RenderPassName& associated_pass_name,
@@ -648,8 +648,8 @@ ShaderProgram* EngineContext::CreateShaderProgram(const std::string& name, const
 	return sp;
 }
 
-void EngineContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
-	gpu_ctx->CreateComputeShader(name, hlsl_path, tags, defines);
+const ComputeShaderData* EngineContext::CreateComputeShader(const std::string& name, const char* hlsl_path, ResourceTag tags, const ShaderDefines& defines) {
+	return gpu_ctx->CreateComputeShader(name, hlsl_path, tags, defines);
 }
 
 ComputeShaderProgram* EngineContext::CreateComputeShaderProgram(const std::string& name, const std::string& cs_name,
@@ -716,8 +716,8 @@ void EngineContext::UpsertVertexShader(const std::string& name, const std::strin
 	const VertexShaderData* prev = shader_manager->GetVertexShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
 	const std::string pool = model_manager->PoolNameOrDefault(pool_name);
-	if (!shader_manager->CreateVertexShader(prev ? old_name : name, path.c_str(), pool, model_manager->GetPool(pool),
-		fields, GetPassManager(), keep, defines)) {
+	if (!shader_manager->CreateVertexShader(prev ? kDraftName : name, path.c_str(), pool, model_manager->GetPool(pool), fields, keep, defines)
+		|| (prev && !shader_manager->MoveVertexShader(shader_manager->VertexShaders().Find(kDraftName), edited, GetPassManager()))) {
 		Log::Warn("UpsertVertexShader '{}': not applied.", name);
 		return;
 	}
@@ -736,7 +736,8 @@ void EngineContext::UpsertFragmentShader(const std::string& name, const std::str
 	}
 	const FragmentShaderData* prev = shader_manager->GetFragmentShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-	if (!shader_manager->CreateFragmentShader(prev ? old_name : name, path.c_str(), GetPassManager(), keep, defines)) {
+	if (!shader_manager->CreateFragmentShader(prev ? kDraftName : name, path.c_str(), keep, defines)
+		|| (prev && !shader_manager->MoveFragmentShader(shader_manager->FragmentShaders().Find(kDraftName), edited, GetPassManager()))) {
 		Log::Warn("UpsertFragmentShader '{}': not applied.", name);
 		return;
 	}
@@ -755,15 +756,12 @@ void EngineContext::UpsertComputeShader(const std::string& name, const std::stri
 	}
 	const ComputeShaderData* prev = shader_manager->GetComputeShader(edited);
 	const ResourceTag keep = prev ? prev->tags : ResourceTag::None;
-	if (!shader_manager->CreateComputeShader(prev ? old_name : name, path.c_str(), keep, defines)) {
+	if (!shader_manager->CreateComputeShader(prev ? kDraftName : name, path.c_str(), keep, defines)
+		|| (prev && !shader_manager->MoveComputeShader(shader_manager->ComputeShaders().Find(kDraftName), edited))) {
 		Log::Warn("UpsertComputeShader '{}': not applied.", name);
 		return;
 	}
 	shader_manager->RenameComputeShader(edited, name);
-	const ComputeShaderId cs_id = shader_manager->ComputeShaders().Find(name);
-	for (int32_t i = 0; i < shader_manager->ComputePrograms().Count(); ++i)
-		if (ComputeShaderProgram* csp = shader_manager->ComputePrograms().At(i).object.get(); csp && csp->cs_id == cs_id)
-			csp->pipeline.reset();
 	gpu_ctx->SetDirtyComputePipelines(true);
 	batch_builder->SetDirtyComputeBatches(true);
 }

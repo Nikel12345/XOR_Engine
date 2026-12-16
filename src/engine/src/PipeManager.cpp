@@ -26,6 +26,15 @@ size_t GraphicsPipelineKeyHash::operator()(const GraphicsPipelineKey& k) const
     return h;
 }
 
+size_t ComputePipelineKeyHash::operator()(const ComputePipelineKey& k) const
+{
+    uint64_t h = 0;
+    auto mix = [&h](uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
+    mix(std::hash<ComputeShaderId>{}(k.cs_id));
+    mix(reinterpret_cast<uintptr_t>(k.csd));
+    return h;
+}
+
 PipeManager::PipeManager(SDL_GPUDevice* dev, SDL_Window* win) {
     this->win = win;
     this->dev = dev;
@@ -60,12 +69,30 @@ void PipeManager::CreateGraphicsPipelines(const ShaderProgramRegistry& shader_pr
     graphics_pipelines = std::move(live);
 }
 
-void PipeManager::CreateComputePipelines(ComputeProgramRegistry& compute_shader_programs, ShaderManager* sm)
+void PipeManager::CreateComputePipelines(const ComputeProgramRegistry& compute_shader_programs, ShaderManager* sm)
 {
+    decltype(compute_pipelines) live;
     for (int32_t i = 0; i < compute_shader_programs.Count(); ++i) {
         const ComputeProgramCell& cell = compute_shader_programs.At(i);
-        if (cell.object) GetOrCreateComputePipeline(cell.object.get(), sm);
+        if (!cell.object) continue;
+
+        std::optional<ComputePipelineKey> key = MakeComputePipelineKey(*cell.object, sm);
+        if (!key) {
+            Log::Warn("Compute pipeline for program '{}': cs '{}' not found", cell.name, sm->ComputeShaders().NameOf(cell.object->cs_id));
+            continue;
+        }
+        if (live.count(*key)) continue;
+
+        auto built = compute_pipelines.find(*key);
+        std::shared_ptr<SDL_GPUComputePipeline> pipe =
+            built != compute_pipelines.end() ? built->second : CreateComputePipeline(*key);
+        if (!pipe) {
+            Log::Warn("Failed to create compute pipeline for program: {}", cell.name);
+            continue;
+        }
+        live.emplace(*key, std::move(pipe));
     }
+    compute_pipelines = std::move(live);
 }
 
 std::optional<GraphicsPipelineKey> PipeManager::MakeGraphicsPipelineKey(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager) const
@@ -166,15 +193,18 @@ std::shared_ptr<SDL_GPUGraphicsPipeline> PipeManager::CreateGraphicsPipeline(con
     });
 }
 
-std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetOrCreateComputePipeline(ComputeShaderProgram* sp, ShaderManager* sm)
+std::optional<ComputePipelineKey> PipeManager::MakeComputePipelineKey(const ComputeShaderProgram& csp, ShaderManager* sm) const
 {
-    if (sp->pipeline) return sp->pipeline;
+    ComputePipelineKey key;
+    key.cs_id = csp.cs_id;
+    key.csd   = sm->GetComputeShader(csp.cs_id);
+    if (!key.csd) return std::nullopt;
+    return key;
+}
 
-    ComputeShaderData* csd = sm->GetComputeShader(sp->cs_id);   // cs из реестра
-    if (!csd) {
-        Log::Warn("Compute pipeline '{}': cs '{}' not found in registry", sp->debug_name, sm->ComputeShaders().NameOf(sp->cs_id));
-        return {};
-    }
+std::shared_ptr<SDL_GPUComputePipeline> PipeManager::CreateComputePipeline(const ComputePipelineKey& key)
+{
+    const ComputeShaderData* csd = key.csd;
 
     SDL_GPUComputePipelineCreateInfo ci;
     SDL_zero(ci);
@@ -199,15 +229,14 @@ std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetOrCreateComputePipeline(
 
     SDL_GPUComputePipeline* pipeline = SDL_CreateGPUComputePipeline(dev, &ci);
     if (!pipeline) {
-        Log::Warn("Failed to create compute pipeline '{}': {}", sp->debug_name, SDL_GetError());
+        Log::Warn("Compute pipeline creation failed: {}", SDL_GetError());
         return {};
     }
 
     SDL_GPUDevice* device = dev;
-    sp->pipeline = std::shared_ptr<SDL_GPUComputePipeline>(pipeline, [device](SDL_GPUComputePipeline* p) {
+    return std::shared_ptr<SDL_GPUComputePipeline>(pipeline, [device](SDL_GPUComputePipeline* p) {
         SDL_ReleaseGPUComputePipeline(device, p);
     });
-    return sp->pipeline;
 }
 
 SDL_GPUColorTargetDescription PipeManager::MakeNoColorTarget() {
@@ -216,10 +245,13 @@ SDL_GPUColorTargetDescription PipeManager::MakeNoColorTarget() {
 	return ctd;
 }
 
-std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetComputePipeline(ComputeShaderProgram* sp, bool no_log)
+std::shared_ptr<SDL_GPUComputePipeline> PipeManager::GetComputePipeline(const ComputeShaderProgram& csp, ShaderManager* sm, bool no_log) const
 {
-    if (!sp->pipeline && !no_log) Log::Warn("Compute pipeline of program '{}' not found.", sp->debug_name);
-    return sp->pipeline;
+    std::optional<ComputePipelineKey> key = MakeComputePipelineKey(csp, sm);
+    auto it = key ? compute_pipelines.find(*key) : compute_pipelines.end();
+    if (it != compute_pipelines.end()) return it->second;
+    if (!no_log) Log::Warn("Compute pipeline of program '{}' not found.", csp.debug_name);
+    return {};
 }
 
 

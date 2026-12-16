@@ -185,7 +185,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
                 if (ImGui::BeginTabItem("Shaders")) {
                     tiles(SelKind::Shader, true,
                         [&]{ g_sel = Selection{ .kind = SelKind::Shader }; },
-                        [&](auto&& emit) { ShaderProgramRegistry& reg = ctx->GetShaderManager()->ShaderPrograms();
+                        [&](auto&& emit) { const ShaderProgramRegistry& reg = ctx->GetShaderManager()->ShaderPrograms();
                                            for (int32_t i = 0; i < reg.Count(); ++i) {
                                                const ShaderProgramCell& c = reg.At(i);
                                                if (ShownInLists(c)) emit(c.name);
@@ -196,7 +196,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
             case SelKind::Compute:
                 if (ImGui::BeginTabItem("Compute")) {
                     tiles(SelKind::Compute, false, []{},
-                        [&](auto&& emit) { ComputeProgramRegistry& reg = ctx->GetShaderManager()->ComputePrograms();
+                        [&](auto&& emit) { const ComputeProgramRegistry& reg = ctx->GetShaderManager()->ComputePrograms();
                                            for (int32_t i = 0; i < reg.Count(); ++i) {
                                                const ComputeProgramCell& c = reg.At(i);
                                                if (ShownInLists(c)) emit(c.name);

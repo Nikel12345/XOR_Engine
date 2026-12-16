@@ -479,7 +479,7 @@ namespace {
         }
 
         if (ImGui::BeginCombo("+ Shader", "(add)")) {
-            ShaderProgramRegistry& spreg = sm->ShaderPrograms();
+            const ShaderProgramRegistry& spreg = sm->ShaderPrograms();
             for (int32_t i = 0; i < spreg.Count(); ++i) {
                 const ShaderProgramCell& spc = spreg.At(i);
                 if (!ShownInLists(spc)) continue;

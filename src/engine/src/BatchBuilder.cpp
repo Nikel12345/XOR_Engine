@@ -520,7 +520,7 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
 
     for (int32_t ci = 0; ci < sm->ComputePrograms().Count(); ++ci) {
         const ComputeProgramCell& cell = sm->ComputePrograms().At(ci);
-        ComputeShaderProgram* sp = cell.object.get();
+        const ComputeShaderProgram* sp = cell.object.get();
         if (!sp) continue;
         const ComputePassStep* pass = pass_manager->GetComputePassStep(sp->compute_pass_id);
         const ComputeShaderData* shader = sm->GetComputeShader(sp->cs_id);
@@ -536,7 +536,7 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
         dispatch.threadcount_x = shader->threadcount_x;
         dispatch.threadcount_y = shader->threadcount_y;
         dispatch.threadcount_z = shader->threadcount_z;
-        dispatch.pipeline = pm->GetComputePipeline(sp, true);
+        dispatch.pipeline = pm->GetComputePipeline(*sp, sm, true);
         if (!dispatch.pipeline) missing += " pipeline";
         for (BufferId id : sp->rw_storage_buffer_ids) {
             BufferData* data = bm->GetBufferData(id);

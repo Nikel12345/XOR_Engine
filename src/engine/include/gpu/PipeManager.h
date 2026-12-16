@@ -29,26 +29,40 @@ struct GraphicsPipelineKeyHash {
 	size_t operator()(const GraphicsPipelineKey& k) const;
 };
 
+// Та же пара «id + адрес», что у графического ключа, с той же граблей.
+struct ComputePipelineKey {
+	ComputeShaderId          cs_id;
+	const ComputeShaderData* csd = nullptr;
+
+	bool operator==(const ComputePipelineKey&) const = default;
+};
+
+struct ComputePipelineKeyHash {
+	size_t operator()(const ComputePipelineKey& k) const;
+};
+
 class PipeManager
 {
 public:
 	PipeManager(SDL_GPUDevice* device, SDL_Window* win);
 	void CreateGraphicsPipelines(const ShaderProgramRegistry& shader_programs, ShaderManager* sm, PassManager* pass_manager);
-	void CreateComputePipelines(ComputeProgramRegistry& compute_shader_programs, ShaderManager* sm);
+	void CreateComputePipelines(const ComputeProgramRegistry& compute_shader_programs, ShaderManager* sm);
 
 	SDL_GPUColorTargetDescription MakeNoColorTarget();
 
 	std::shared_ptr<SDL_GPUGraphicsPipeline> GetGraphicsPipeline(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager, bool no_log = false) const;
-	std::shared_ptr<SDL_GPUComputePipeline> GetComputePipeline(ComputeShaderProgram* sp, bool no_log = false);
+	std::shared_ptr<SDL_GPUComputePipeline> GetComputePipeline(const ComputeShaderProgram& csp, ShaderManager* sm, bool no_log = false) const;
 
 	SDL_GPUDepthStencilTargetInfo depthTargetInfo{};
 
 private:
 	std::optional<GraphicsPipelineKey> MakeGraphicsPipelineKey(const ShaderProgram& sp, ShaderManager* sm, PassManager* pass_manager) const;
 	std::shared_ptr<SDL_GPUGraphicsPipeline> CreateGraphicsPipeline(const GraphicsPipelineKey& key);
-	std::shared_ptr<SDL_GPUComputePipeline> GetOrCreateComputePipeline(ComputeShaderProgram* sp, ShaderManager* sm);
+	std::optional<ComputePipelineKey> MakeComputePipelineKey(const ComputeShaderProgram& csp, ShaderManager* sm) const;
+	std::shared_ptr<SDL_GPUComputePipeline> CreateComputePipeline(const ComputePipelineKey& key);
 
 	std::unordered_map<GraphicsPipelineKey, std::shared_ptr<SDL_GPUGraphicsPipeline>, GraphicsPipelineKeyHash> graphics_pipelines;
+	std::unordered_map<ComputePipelineKey, std::shared_ptr<SDL_GPUComputePipeline>, ComputePipelineKeyHash> compute_pipelines;
 
 	SDL_Window* win;
 	SDL_GPUDevice* dev;
