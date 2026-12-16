@@ -183,6 +183,12 @@ ComputeShaderProgram* ShaderManager::CreateComputeShaderProgram(const std::strin
     for (const ComputeRWTextureBindingParametr& b : rw_storage_textures) {
         const AtlasId atlas = atlas_id(b.texture_atlas, "rw");
         if (!atlas) return nullptr;
+        const SDL_GPUTextureCreateInfo& tci = tm->GetTextureAtlas(atlas)->tci;
+        if (b.mip_level >= tci.num_levels || b.layer >= tci.layer_count_or_depth) {
+            Log::Warn("CreateComputeShaderProgram '{}': rw atlas '{}' has {} mips and {} layers, program asks mip {} layer {} - program NOT created.",
+                name, b.texture_atlas, tci.num_levels, tci.layer_count_or_depth, b.mip_level, b.layer);
+            return nullptr;
+        }
         result->rw_storage_textures.push_back({ atlas, b.mip_level, b.layer, b.need_simultaneous });
     }
 
@@ -312,6 +318,11 @@ bool ShaderManager::ShaderProgramFits(const std::string& sp_name, const ShaderPr
     fits &= BindsDeclared(sp_name, "fragment storage buffers", f.resources.num_storage_buffers, sp.fragment_shader_buffer_ids.size());
     const size_t fragment_samplers = pass->global_texture_bindings.size() + sp.required_slots.size();
     fits &= BindsDeclared(sp_name, "fragment samplers (pass global textures + texture slots)", f.resources.num_samplers, fragment_samplers);
+    if (sp.required_slots.size() > MAX_SLOTS) {
+        Log::Warn("Program '{}': {} texture slots, the slot layout holds at most MAX_SLOTS = {}.",
+            sp_name, sp.required_slots.size(), MAX_SLOTS);
+        fits = false;
+    }
     fits &= BindsDeclared(sp_name, "fragment storage textures (graphics binds none; next to combined samplers a SamplerState "
         "without [[vk::combinedImageSampler]] turns its texture into one)", f.resources.num_storage_textures, 0);
 

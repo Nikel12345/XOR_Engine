@@ -33,7 +33,7 @@ PipeManager::PipeManager(SDL_GPUDevice* dev, SDL_Window* win) {
 
 // Форматы таргетов прохода входят в ключ: перенастройка прохода без взвода флага пересборки
 // пайплайнов оставит его программы без пайплайна.
-void PipeManager::CreateGraphicsPiplenes(const ShaderProgramRegistry& shader_programs, ShaderManager* sm, PassManager* pass_manager)
+void PipeManager::CreateGraphicsPipelines(const ShaderProgramRegistry& shader_programs, ShaderManager* sm, PassManager* pass_manager)
 {
     decltype(graphics_pipelines) live;
     for (int32_t i = 0; i < shader_programs.Count(); ++i) {

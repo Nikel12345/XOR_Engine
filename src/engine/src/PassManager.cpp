@@ -237,7 +237,10 @@ void PassManager::BlitPassStandardBody(SDL_GPUCommandBuffer* cb, BlitPassStep& b
 
 	SDL_GPUTexture* src_tex = bp.src->texture_binding.texture;
 	SDL_GPUTexture* dst_tex = bp.dst->texture_binding.texture;
-	if (!src_tex || !dst_tex) return;
+	if (!src_tex)
+		Log::Error("BlitPassStandardBody: source atlas of blit pass '{}' has no GPU texture", bp.debug_name);
+	if (!dst_tex)
+		Log::Error("BlitPassStandardBody: destination atlas of blit pass '{}' has no GPU texture", bp.debug_name);
 	if (bp.src->tci.width == 0 || bp.src->tci.height == 0 || bp.dst->tci.width == 0 || bp.dst->tci.height == 0) return;
 
 	SDL_GPUBlitInfo bi{};
@@ -339,6 +342,10 @@ void PassManager::ComputePassStandardBody(SDL_GPUCommandBuffer* cb, ComputePassS
 		SDL_GPUComputePass* cmp = SDL_BeginGPUComputePass(cb,
 			rw_textures.data(), safe_u32(rw_textures.size()),
 			storage_buffer_bindings.data(), safe_u32(storage_buffer_bindings.size()));
+		if (!cmp) {
+			Log::Warn("ComputePassStandardBody: compute pass '{}' failed to begin: {}", compute_step->debug_name, SDL_GetError());
+			continue;
+		}
 
 		SDL_BindGPUComputePipeline(cmp, dispatch.pipeline.get());
 		if (!dispatch.texture_binding.empty()) {

@@ -33,7 +33,7 @@ class PipeManager
 {
 public:
 	PipeManager(SDL_GPUDevice* device, SDL_Window* win);
-	void CreateGraphicsPiplenes(const ShaderProgramRegistry& shader_programs, ShaderManager* sm, PassManager* pass_manager);
+	void CreateGraphicsPipelines(const ShaderProgramRegistry& shader_programs, ShaderManager* sm, PassManager* pass_manager);
 	void CreateComputePipelines(ComputeProgramRegistry& compute_shader_programs, ShaderManager* sm);
 
 	SDL_GPUColorTargetDescription MakeNoColorTarget();

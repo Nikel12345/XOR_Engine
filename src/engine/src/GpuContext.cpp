@@ -43,7 +43,7 @@ void GpuContext::CreateGraphicsPipelines()
 	}
 
 	auto& shader_programs = shader_manager->ShaderPrograms();
-	pipe_manager->CreateGraphicsPiplenes(shader_programs, shader_manager, pass_manager);
+	pipe_manager->CreateGraphicsPipelines(shader_programs, shader_manager, pass_manager);
 	dirty_graphics_pipelines = false;
 }
 

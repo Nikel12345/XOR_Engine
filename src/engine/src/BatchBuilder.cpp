@@ -551,18 +551,23 @@ void BatchBuilder::BuildComputeBatches(PassManager* pass_manager, PipeManager* p
             else if (!HasGpuBuffers(*data)) missing += " GPU buffer of ro buffer '" + bm->BufferNameOf(id) + "'";
         }
         for (const ComputeRWTextureBinding& target : sp->rw_storage_textures) {
-            dispatch.rw_storage_textures.push_back({ tm->GetTextureAtlas(target.texture_atlas), target.mip_level, target.layer });
-            if (!dispatch.rw_storage_textures.back().atlas) missing += " rw atlas '" + tm->AtlasNameOf(target.texture_atlas) + "'";
+            TextureAtlas* atlas = tm->GetTextureAtlas(target.texture_atlas);
+            dispatch.rw_storage_textures.push_back({ atlas, target.mip_level, target.layer });
+            if (!atlas) missing += " rw atlas '" + tm->AtlasNameOf(target.texture_atlas) + "'";
+            else if (!atlas->texture_binding.texture) missing += " GPU texture of rw atlas '" + tm->AtlasNameOf(target.texture_atlas) + "'";
         }
         for (AtlasId id : sp->ro_storage_texture_ids) {
-            dispatch.ro_storage_textures.push_back(tm->GetTextureAtlas(id));
-            if (!dispatch.ro_storage_textures.back()) missing += " ro atlas '" + tm->AtlasNameOf(id) + "'";
+            TextureAtlas* atlas = tm->GetTextureAtlas(id);
+            dispatch.ro_storage_textures.push_back(atlas);
+            if (!atlas) missing += " ro atlas '" + tm->AtlasNameOf(id) + "'";
+            else if (!atlas->texture_binding.texture) missing += " GPU texture of ro atlas '" + tm->AtlasNameOf(id) + "'";
         }
         for (AtlasId id : sp->texture_sampler_ids) {
             TextureAtlas* atlas = tm->GetTextureAtlas(id);
             dispatch.texture_binding.push_back(atlas);
-            if (!atlas) missing += " sampler atlas '" + tm->AtlasNameOf(id) + "'";
-            else if (!atlas->texture_binding.sampler) missing += " sampler of atlas '" + tm->AtlasNameOf(id) + "'";
+            if (!atlas) { missing += " sampler atlas '" + tm->AtlasNameOf(id) + "'"; continue; }
+            if (!atlas->texture_binding.texture) missing += " GPU texture of sampler atlas '" + tm->AtlasNameOf(id) + "'";
+            if (!atlas->texture_binding.sampler) missing += " sampler of atlas '" + tm->AtlasNameOf(id) + "'";
         }
         if (!missing.empty()) Log::Warn("Compute program '{}': dispatch is off, not found:{}", cell.name, missing);
 
