@@ -49,10 +49,8 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 
 	FontData fd;
 	fd.ttf  = ttf;
-	fd.px   = px;
 	fd.sdf  = sdf;
 	fd.line_height = TTF_GetFontHeight(ttf);
-	fd.atlas = atlas;
 	for (int32_t i = 0; i < fonts_.Count(); ++i)
 		if (const FontData* created = fonts_.At(i).object.get()) fd.first_code += safe_u32(created->glyphs.size());
 

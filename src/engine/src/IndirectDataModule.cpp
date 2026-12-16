@@ -29,8 +29,7 @@ uint32_t IndirectDataModule::CalculateIndirectSize(const PassRegions& regions, u
 {
 	if (revision == last_revision[slot] && SameRegions(regions, last_regions[slot])) return 0;
 
-	total_size = regions.total_commands * safe_u32(sizeof(SDL_GPUIndexedIndirectDrawCommand));
-	return total_size;
+	return regions.total_commands * safe_u32(sizeof(SDL_GPUIndexedIndirectDrawCommand));
 }
 
 void IndirectDataModule::StoreIndirect(BufferManager* bm, const std::vector<PassBatches>& passes, const std::vector<GroupRange>& ranges,

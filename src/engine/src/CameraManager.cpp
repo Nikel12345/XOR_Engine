@@ -10,6 +10,12 @@ Camera* CameraManager::CreateCamera(float width, float height, float fov_y, floa
     return camera;
 }
 
+Camera* CameraManager::GetCamera(int index)
+{
+    if (index < 0 || index >= CameraCount()) return nullptr;
+    return &cameras[safe_i_u32(index)];
+}
+
 void CameraManager::SetActiveCamera(int index)
 {
     if (index < 0 || index >= safe_size_i(cameras.size())) {

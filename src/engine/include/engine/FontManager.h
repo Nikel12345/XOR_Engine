@@ -11,7 +11,6 @@
 struct TTF_Font;
 class TextureManager;
 class BufferManager;
-struct TextureAtlas;
 struct UploadTask;
 
 // Один растеризованный глиф в глиф-атласе. Всё об атлас-ячейке — в handle (единый источник):
@@ -45,10 +44,8 @@ inline constexpr uint32_t UI_LINE_BREAK_CODE = 0xFFFFFFFEu;
 // как TextureHandle*/Material* (заголовок фасада не тянет FontManager.h).
 struct FontData {
 	TTF_Font*     ttf = nullptr;         // владелец — FontManager (TTF_CloseFont в его dtor)
-	float         px  = 0.0f;
 	bool          sdf = false;
 	int           line_height = 0;
-	TextureAtlas* atlas = nullptr;        // владелец — TextureManager
 
 	std::vector<GlyphInfo>                  glyphs;
 	std::unordered_map<uint32_t, uint32_t>  cp_to_index;

@@ -48,8 +48,7 @@ cbuffer TextureUVLBlock : register(b0, space3) {
     TextureData   textures[MAX_UVL_BLOCKS];
 };
 //@push material_params
-cbuffer MaterialBlock   : register(b1, space3) { float4 bg_color; float4 text_color; float4 text_params; };
-// text_params.x = text_height (доля высоты ректа под строку), .y = text_anchor (0=верх..1=низ).
+cbuffer MaterialBlock   : register(b1, space3) { float4 bg_color; float4 text_color; };
 
 // ПЕРЕКЛЮЧЕНИЕ вариантов — opt-in по TEXTURE_VARIANTS (ставит Engine своим ui_fs). Без него
 // шейдер собирается без обоих буферов и показывает ДЕФОЛТ слота: адресация через base остаётся

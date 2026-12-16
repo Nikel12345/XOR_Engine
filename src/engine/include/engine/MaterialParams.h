@@ -26,11 +26,8 @@ struct alignas(16) UIMaterialParams
 {
     float bg_color[4]   = { 1.0f, 1.0f, 1.0f, 1.0f };
     float text_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float text_height   = 1.0f;   // доля высоты ректа под строку
-    float text_anchor   = 0.0f;   // 0 = верх, 0.5 = центр, 1 = низ
-    float _pad[2]       = { 0.0f, 0.0f };
 };
-static_assert(sizeof(UIMaterialParams) == 48,
+static_assert(sizeof(UIMaterialParams) == 32,
               "MaterialBlock должен быть кратен 16 байтам (cbuffer-выравнивание)");
 
 struct alignas(16) UINineSliceMaterialParams

@@ -495,7 +495,7 @@ namespace {
 
     void InspectCamera(Camera* cam)
     {
-        if (!cam) { ImGui::TextUnformatted("No active camera."); return; }
+        if (!cam) { ImGui::TextUnformatted("No such camera."); return; }
         glm::vec3 pos = cam->GetPosition();
         glm::vec3 tgt = cam->GetTarget();
         if (ImGui::DragFloat3("Cam Position", &pos.x, 0.05f))
@@ -1454,7 +1454,9 @@ void UI_ImGui::DrawInspector(EngineContext* ctx)
         break;
 
     case SelKind::Camera:
-        InspectCamera(ctx->GetCameraManager()->GetActiveCamera());
+        // Поиск по номеру читает карту блоков deque, которую переносит камера, созданная на sim
+        // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
+        InspectCamera(ctx->GetCameraManager()->GetCamera(g_sel.index));
         break;
 
     case SelKind::Material:

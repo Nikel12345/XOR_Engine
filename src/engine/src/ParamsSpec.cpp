@@ -133,8 +133,6 @@ void RegisterBuiltinMaterialParamsSpecs()
     reg.Register(MakeParamsSpec<UIMaterialParams>("UI", {
         ParamsFieldSpec::Num(PARAMS_FIELD(UIMaterialParams, bg_color),    K::Color4).Label("BG Color"),
         ParamsFieldSpec::Num(PARAMS_FIELD(UIMaterialParams, text_color),  K::Color4).Label("Text Color"),
-        ParamsFieldSpec::Num(PARAMS_FIELD(UIMaterialParams, text_height), K::F32, 0, 1).Label("Text Height"),
-        ParamsFieldSpec::Num(PARAMS_FIELD(UIMaterialParams, text_anchor), K::F32, 0, 1).Label("Text Anchor (0=top,1=bot)"),
     }));
 
     reg.Register(MakeParamsSpec<UINineSliceMaterialParams>("UINineSlice", {

@@ -19,5 +19,4 @@ public:
 private:
 	uint64_t last_revision[BUFFERING_LEVEL];
 	std::vector<PassRegions> last_regions;
-	uint32_t total_size = 0;
 };

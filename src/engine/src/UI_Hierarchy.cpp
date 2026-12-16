@@ -6,6 +6,7 @@
 #include "imgui.h"
 #include "ObjectManager.h"
 #include "EngineContext.h"
+#include "CameraManager.h"
 #include "InputManager.h"
 #include "InputCommands.h"
 #include "ComponentSerializer.h"
@@ -325,10 +326,18 @@ void UI_ImGui::DrawHierarchy(EngineContext* ctx)
 
     if (ImGui::CollapsingHeader("Cameras"))
     {
-        bool selected = (g_sel.kind == SelKind::Camera);
-        if (ImGui::Selectable("Camera 0", selected)) {
-            if (selected) g_sel = Selection{};
-            else g_sel = Selection{ .kind = SelKind::Camera, .index = 0 };
+        CameraManager* cm = ctx->GetCameraManager();
+        // Камера, созданная на sim, переносит карту блоков deque посреди обхода
+        // (WARNINGS.md, «Панель держит ссылку в живое состояние»).
+        const int count = cm->CameraCount();
+        const Camera* active = count > 0 ? cm->GetActiveCamera() : nullptr;
+        for (int i = 0; i < count; ++i) {
+            char label[32]; snprintf(label, sizeof(label), "Camera %d%s", i, cm->GetCamera(i) == active ? " (active)" : "");
+            bool selected = (g_sel.kind == SelKind::Camera && g_sel.index == i);
+            if (ImGui::Selectable(label, selected)) {
+                if (selected) g_sel = Selection{};
+                else g_sel = Selection{ .kind = SelKind::Camera, .index = i };
+            }
         }
     }
 
