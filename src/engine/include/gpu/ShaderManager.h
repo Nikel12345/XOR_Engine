@@ -78,10 +78,6 @@ public:
 	FragmentShaderData* GetFragmentShader(const std::string& name);
 	ComputeShaderData*  GetComputeShader(const std::string& name);
 
-	VertexShaderId   InternVertexShader(const std::string& name)   { return vertex_shaders.Intern(name); }
-	FragmentShaderId InternFragmentShader(const std::string& name) { return fragment_shaders.Intern(name); }
-	ComputeShaderId  InternComputeShader(const std::string& name)  { return compute_shaders.Intern(name); }
-
 	const VertexShaderRegistry&   VertexShaders() const   { return vertex_shaders; }
 	const FragmentShaderRegistry& FragmentShaders() const { return fragment_shaders; }
 	const ComputeShaderRegistry&  ComputeShaders() const  { return compute_shaders; }
