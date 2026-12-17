@@ -31,7 +31,7 @@ struct CameraData
 StructuredBuffer<CameraData> Camera : register(t2, space0);
 
 // Per-instance данные (alpha/flags). Индексируются ТЕМ ЖЕ row, что и матрица.
-// Дублирует struct InstanceData в BaseComponents.h.
+// Дублирует struct InstanceData в InstanceDataModule.cpp.
 struct InstanceData { float alpha; uint flags; };
 StructuredBuffer<InstanceData> InstanceDataBlock : register(t3, space0);
 

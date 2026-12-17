@@ -45,7 +45,9 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 
 	TTF_Font* ttf = TTF_OpenFont(path, px);
 	if (!ttf) { Log::Warn("FontManager::CreateFont: TTF_OpenFont('{}') failed: {}", path, SDL_GetError()); return nullptr; }
-	if (sdf) TTF_SetFontSDF(ttf, true);   // SDF — resolution-independence; шейдер интерпретирует альфу как SDF
+	// SDF-шрифт кладёт в атлас поле расстояний, а UIGlyphCoverage (ui/glyph_text.hlsli) читает его
+	// как покрытие: края глифов расплываются в градиент поля.
+	if (sdf) TTF_SetFontSDF(ttf, true);
 
 	FontData fd;
 	fd.ttf  = ttf;
@@ -78,7 +80,6 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 						dst[static_cast<size_t>(y) * width + x] = row[x * 4 + 3];   // альфа BGRA (index 3) → R
 				}
 				SDL_DestroySurface(bgra);
-				// имена глиф-текстур с "__" (движковая инфраструктура; в textures.json не пишутся)
 				g.handle = tm->CreateTexture("glyph_" + name + "_" + std::to_string(cp),
 				                             font_atlas, static_cast<uint32_t>(s->w), static_cast<uint32_t>(s->h),
 				                             r8);

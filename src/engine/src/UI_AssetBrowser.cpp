@@ -20,7 +20,7 @@ void UI_ImGui::DrawAssetBrowser(EngineContext* ctx)
     ImGui::SetNextWindowBgAlpha(kPanelBgAlpha);
     ImGui::Begin("Assets");
 
-    ImGui::Checkbox("Show internal (_)", &g_show_internal);
+    ImGui::Checkbox("Show internal", &g_show_internal);
     ImGui::Separator();
 
     const float tile = 64.0f, pad = 8.0f;

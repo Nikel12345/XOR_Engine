@@ -13,7 +13,7 @@
 #endif
 
 struct Light {
-    float4 position_radius;   // xyz = позиция; w = радиус источника (НЕ используется)
+    float4 position_radius;   // xyz = позиция; w = радиус источника (не читается), у directional — число каскадов
     float4 direction_angle;   // xyz = направление конуса; w = tan(полуугла)
     float4 color_power;       // rgb = цвет; a = мощность
     int4   light_info;        // x = тип; y = cameraOffset; z = asfloat(maxRange)

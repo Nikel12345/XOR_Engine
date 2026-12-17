@@ -13,13 +13,14 @@
 менеджеры **параметрами** в листовой метод, и тот их не сохраняет:
 
 ```cpp
-FontHandle* EngineContext::CreateFont(const std::string& name, const char* path, int px) {
-    return font_manager->CreateFont(texture_manager, buffer_manager, name, path, px);
+FontData* EngineContext::CreateFont(const std::string& name, const char* path, float px, bool sdf) {
+    return font_manager->CreateFont(texture_manager, name, path, px, sdf);
 }
 ```
 
-Так же устроены `CreateTextureFromFile`, `CreateMaterial` и дефолт-сеты (`DefaultUpdateSet`/
-`DefaultShaderSet` берут `EngineContext*` и достают менеджеры через `ctx->GetXxxManager()`).
+Так же устроены `CreateTextureFromFile`, `CreateMaterial` и дефолт-сеты: `DefaultUpdateSet` берёт
+`EngineContext&`, `DefaultShaderProgramSet` — `EngineContext*`, и менеджеры они достают из контекста
+(`ctx.GetXxxManager()`).
 
 ## Ресурс меняется через `EngineContext`
 

@@ -9,8 +9,7 @@
 #include "main_pass/math.hlsl"   // unpackUnorm2x16
 #include "sparse_rank.hlsli"     // SPARSE_CHANNEL: тот же механизм, что у канала состояний
 
-// Покрытие глифа: сэмпл __TextAtlas (R8) по UVL глифа и локальной координате внутри его ячейки.
-// glyphUvl = TextureData.data (x=packed offset, y=packed scale, z=layer, w=advance-биты — не тут).
+// glyphUvl — запись GlyphUVL (x=packed offset, y=packed scale, z=layer, w=advance-биты — не тут).
 float UIGlyphCoverage(Texture2DArray<float> atlas, SamplerState samp, uint4 glyphUvl, float2 local) {
     if (glyphUvl.y == 0u) return 0.0;   // пустой глиф (пробел): нулевой scale → ничего не рисуем
     float2 off = unpackUnorm2x16(glyphUvl.x);

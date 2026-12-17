@@ -38,7 +38,6 @@ void DefaultCommandSet::SetEntityCommands(InputManager& im)
 			ctx->ChangeMaterial(c.entity, c.material, c.mat_index, c.lod);
 		});
 
-	// Энтити здесь не трогаем: их пересоздаст ближайший Emit по dirty, который взводит NudgeNode.
 	cmd::Register<CommandId::NudgeUINode>(im,
 		[](EngineContext* ctx, const UINodeNudgeCmd& c)
 		{

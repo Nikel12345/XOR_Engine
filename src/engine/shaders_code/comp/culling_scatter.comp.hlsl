@@ -48,7 +48,7 @@ cbuffer ScatterParams : register(b0, space2) {
 };
 
 // Радиус сферы в пикселях. w клипа = dot(vp[3], p); proj[1][1] — вертикальный фокус.
-// Вызывать для сфер перед камерой: иначе w <= 0.
+// Центр за камерой (w <= 0) зажимается к 1e-4 и даёт огромный радиус: такая сфера берёт уровень 0.
 float ScreenRadiusPx(float4x4 vp, float4x4 proj, float3 center, float radius)
 {
     float w = dot(vp[3], float4(center, 1.0));

@@ -58,7 +58,7 @@ using FontRegistry = ResourceRegistry<FontCell, FontId>;
 
 // FontManager — растеризация шрифтов в глиф-атлас. РЕСУРСНЫЙ менеджер (не покадровый модуль:
 // растеризация однократна, как загрузка текстуры/модели). НЕ владеет другими менеджерами —
-// TextureManager/BufferManager приходят ПАРАМЕТРАМИ из EngineContext::CreateFont (см. CLAUDE.md).
+// TextureManager приходит ПАРАМЕТРОМ из EngineContext::CreateFont (см. CLAUDE.md).
 // TTF_Init/Quit живут в его ctor/dtor.
 class FontManager {
 public:

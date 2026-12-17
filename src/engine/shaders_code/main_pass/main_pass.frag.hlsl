@@ -8,8 +8,7 @@ Texture2DArray<float>     u_shadowDepthArray  : register(t0, space2);
 [[vk::combinedImageSampler]]
 SamplerComparisonState    u_shadowSampler     : register(s0, space2);
 
-// Env-кубмапа — глобалка пасса (как тень), слот 1. Заливается движком из skybox-креста
-// (EngineContext::CreateCubemapFromCross). Объявлена в базе (общей для текстурного и
+// Env-кубмапа — глобалка пасса (как тень), слот 1. Объявлена в базе (общей для текстурного и
 // текстурелесс прологов); прологи знают про этот сэмплер и сдвигают свои регистры.
 [[vk::combinedImageSampler]]
 TextureCube  u_envCube    : register(t1, space2);
@@ -26,8 +25,8 @@ float3 sampleEnv(float3 dir, float roughness)
     return u_envCube.SampleLevel(u_envSampler, dir, saturate(roughness) * float(levels - 1)).rgb;
 }
 
-// Регистры заданы прологом (зависят от числа сэмплеров пасса: текстурный → t3/t4,
-// текстурелесс → t1/t2). База включается ПОСЛЕ пролога — макросы уже определены.
+// Регистры заданы прологом: storage нумеруются после сэмплеров, а сэмплеров у прологов разное
+// число. База включается ПОСЛЕ пролога — макросы уже определены.
 StructuredBuffer<Light>       LightBlock    : LIGHT_BLOCK_REGISTER;
 StructuredBuffer<ShadowCamera> ShadowCameras : SHADOW_CAMERAS_REGISTER;
 

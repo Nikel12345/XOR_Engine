@@ -44,8 +44,8 @@ struct TextureHandle {
 	uint32_t height = 0;
 
 	AtlasId           atlas_id;
-	// Пуст у текстур из сырых пикселей: из файла они не пересоздаются, поэтому и в манифест
-	// сцены не идут, и снос сцены их не трогает.
+	// Пуст у текстур из сырых пикселей: в манифест сцены они не идут, поэтому без CodeOwned снос
+	// сцены удаляет их безвозвратно.
 	std::string       source_path;
 	ChannelConvention conv = ChannelConvention::AsIs;
 	ResourceTag       tags = ResourceTag::None;
