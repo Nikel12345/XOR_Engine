@@ -72,7 +72,6 @@ public:
 
     // Зовётся ДО join'ов: иначе поток на condvar не проснётся и join повиснет.
     void NotifyShutdown();
-    bool IsShuttingDown() const { return shutting_down_.load(std::memory_order_acquire); }
 
     struct RenderChoiceStats { uint64_t fresh = 0, fresh_after_wait = 0, fallback = 0; };
     RenderChoiceStats GetRenderChoiceStats() const;
