@@ -27,7 +27,7 @@ public:
     static bool WantCaptureMouse();
     static bool WantCaptureKeyboard();
     static bool WantTextInput();
-    // Звать с MAIN-потока, из цикла событий приложения.
+    // Звать с MAIN-потока, из цикла событий приложения, под Engine::imgui_input_mutex.
     static void ProcessEvent(const SDL_Event& event);
 
 private:

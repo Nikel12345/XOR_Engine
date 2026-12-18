@@ -45,8 +45,6 @@ FontData* FontManager::CreateFont(TextureManager* tm,
 
 	TTF_Font* ttf = TTF_OpenFont(path, px);
 	if (!ttf) { Log::Warn("FontManager::CreateFont: TTF_OpenFont('{}') failed: {}", path, SDL_GetError()); return nullptr; }
-	// SDF-шрифт кладёт в атлас поле расстояний, а UIGlyphCoverage (ui/glyph_text.hlsli) читает его
-	// как покрытие: края глифов расплываются в градиент поля.
 	if (sdf) TTF_SetFontSDF(ttf, true);
 
 	FontData fd;

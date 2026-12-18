@@ -196,6 +196,7 @@ private:
 
     // Рендер-поток стоит на всю загрузку сцены: компромисс «редактор читает живой ECS без замков»
     std::mutex scene_swap_mutex;
+    std::mutex imgui_input_mutex;
 
     SDL_Window* win = nullptr;
     bool        text_input_was_wanted = false;

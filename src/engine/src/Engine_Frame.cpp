@@ -422,6 +422,9 @@ void Engine::FenceFunc(uint8_t slot) {
 void Engine::BeginImGuiFrame()
 {
 	ImGui_ImplSDLGPU3_NewFrame();
+	// Main, ждущий этот замок, не прокачивает сообщения окна: вызов SDL, который ждёт main-поток, здесь
+	// повесит оба потока.
+	std::lock_guard<std::mutex> imgui_guard(imgui_input_mutex);
 	ImGui_ImplSDL3_NewFrame();
 	ImGui::NewFrame();
 }

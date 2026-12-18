@@ -543,7 +543,10 @@ int Engine::Run()
 	while (running.load(std::memory_order_relaxed)) {
 		SDL_Event event;
 		for (bool has_event = SDL_WaitEventTimeout(&event, 16); has_event; has_event = SDL_PollEvent(&event)) {
-			UI_ImGui::ProcessEvent(event);
+			{
+				std::lock_guard<std::mutex> imgui_guard(imgui_input_mutex);
+				UI_ImGui::ProcessEvent(event);
+			}
 
 			if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT) {
 				running.store(false, std::memory_order_relaxed);
