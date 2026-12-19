@@ -220,32 +220,40 @@ static void RegisterResourceComponentSpecs(MaterialManager* mtm, ModelManager* m
 		.custom_save = MakeSaveRenderable(mtm, mdm), .custom_load = MakeLoadRenderable(mtm, mdm) });
 }
 
+template <class Number>
+static bool ReadNumber(const std::string& text, Number& number)
+{
+	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+	return error == std::errc{} && end == text.data() + text.size();
+}
+
 void Engine::OnWindowChanged(uint64_t shown)
 {
 	int window_w = 0, window_h = 0;
 	SDL_GetWindowSize(win, &window_w, &window_h);
-	const bool     fullscreen = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
-	const uint64_t window     = EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h), fullscreen);
+	const SDL_WindowFlags window_flags = SDL_GetWindowFlags(win);
+	const WindowMode      mode         = (window_flags & SDL_WINDOW_FULLSCREEN) ? WindowMode::Fullscreen
+	                                   : (window_flags & SDL_WINDOW_BORDERLESS) ? WindowMode::Borderless
+	                                                                            : WindowMode::Windowed;
+	const uint64_t window = EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h), mode,
+	                                              (window_flags & SDL_WINDOW_MAXIMIZED) != 0);
 	size_state.window.store(window | (window != shown ? EngineSizeState::CHANGED : 0), std::memory_order_relaxed);
 }
 
 void Engine::DrainSettings()
 {
 	using namespace DefaultSettingsNames;
-	const UIVarId fps_var        = ui_manager->VarIdOf(FPS_LIMIT);
-	const UIVarId present_var    = ui_manager->VarIdOf(PRESENT_MODE);
-	const UIVarId width_var      = ui_manager->VarIdOf(WINDOW_WIDTH);
-	const UIVarId height_var     = ui_manager->VarIdOf(WINDOW_HEIGHT);
-	const UIVarId fullscreen_var = ui_manager->VarIdOf(FULLSCREEN);
-	const auto read_number = [](const std::string& text, auto& number) {
-		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-		return error == std::errc{} && end == text.data() + text.size();
-	};
+	const UIVarId fps_var       = ui_manager->VarIdOf(FPS_LIMIT);
+	const UIVarId present_var   = ui_manager->VarIdOf(PRESENT_MODE);
+	const UIVarId width_var     = ui_manager->VarIdOf(WINDOW_WIDTH);
+	const UIVarId height_var    = ui_manager->VarIdOf(WINDOW_HEIGHT);
+	const UIVarId mode_var      = ui_manager->VarIdOf(WINDOW_MODE);
+	const UIVarId maximized_var = ui_manager->VarIdOf(WINDOW_MAXIMIZED);
 
 	const uint32_t    fps_limit = thread_controller->FpsLimit();
 	const std::string fps_text  = ui_manager->GetVar(fps_var);
 	uint32_t fps = 0;
-	if (!read_number(fps_text, fps)) {
+	if (!ReadNumber(fps_text, fps)) {
 		Log::Warn("Engine::DrainSettings: {} '{}' is not a number - keeping {}", FPS_LIMIT, fps_text, fps_limit);
 		ui_manager->SetVar(fps_var, fps_limit);
 	}
@@ -271,49 +279,67 @@ void Engine::DrainSettings()
 	const uint64_t request = size_state.window_request.load(std::memory_order_acquire);
 	const uint64_t window  = request ? 0 : size_state.window.fetch_and(~EngineSizeState::CHANGED, std::memory_order_relaxed);
 	if (window & EngineSizeState::CHANGED) {
-		ui_manager->SetVar(width_var,  EngineSizeState::W(window));
-		ui_manager->SetVar(height_var, EngineSizeState::H(window));
-		ui_manager->SetVar(fullscreen_var, EngineSizeState::Fullscreen(window) ? "on" : "off");
+		if (EngineSizeState::Mode(window) != WindowMode::Fullscreen) {
+			ui_manager->SetVar(width_var,  EngineSizeState::W(window));
+			ui_manager->SetVar(height_var, EngineSizeState::H(window));
+			size_state.frame_size.store(EngineSizeState::Pack(EngineSizeState::W(window), EngineSizeState::H(window),
+			                                                  WindowMode::Windowed, false), std::memory_order_relaxed);
+		}
+		ui_manager->SetVar(mode_var,      WindowModeName(EngineSizeState::Mode(window)));
+		ui_manager->SetVar(maximized_var, EngineSizeState::Maximized(window) ? "on" : "off");
 		return;
 	}
 
-	const uint64_t target            = request ? request : window;
-	const uint32_t target_w          = EngineSizeState::W(target);
-	const uint32_t target_h          = EngineSizeState::H(target);
-	const bool     target_fullscreen = EngineSizeState::Fullscreen(target);
+	const uint64_t   target           = request ? request : window;
+	const uint32_t   target_w         = EngineSizeState::W(target);
+	const uint32_t   target_h         = EngineSizeState::H(target);
+	const WindowMode target_mode      = EngineSizeState::Mode(target);
+	const char*      target_maximized = EngineSizeState::Maximized(target) ? "on" : "off";
 
-	bool              fullscreen      = target_fullscreen;
-	const std::string fullscreen_text = ui_manager->GetVar(fullscreen_var);
-	if (fullscreen_text == "on" || fullscreen_text == "off") fullscreen = fullscreen_text == "on";
-	else {
-		Log::Warn("Engine::DrainSettings: {} '{}' is neither 'on' nor 'off' - keeping '{}'",
-			FULLSCREEN, fullscreen_text, target_fullscreen ? "on" : "off");
-		ui_manager->SetVar(fullscreen_var, target_fullscreen ? "on" : "off");
+	const std::string maximized_text = ui_manager->GetVar(maximized_var);
+	if (maximized_text != target_maximized) {
+		Log::Warn("Engine::DrainSettings: {} is written by the window only - '{}' replaced with '{}'",
+			WINDOW_MAXIMIZED, maximized_text, target_maximized);
+		ui_manager->SetVar(maximized_var, target_maximized);
 	}
 
+	std::optional<WindowMode> mode;
+	const std::string         mode_text = ui_manager->GetVar(mode_var);
+	for (WindowMode candidate : { WindowMode::Windowed, WindowMode::Borderless, WindowMode::Fullscreen })
+		if (mode_text == WindowModeName(candidate)) mode = candidate;
+	if (!mode) {
+		Log::Warn("Engine::DrainSettings: {} '{}' is not windowed, borderless or fullscreen - keeping '{}'",
+			WINDOW_MODE, mode_text, WindowModeName(target_mode));
+		ui_manager->SetVar(mode_var, WindowModeName(target_mode));
+		mode = target_mode;
+	}
+
+	const uint64_t    frame_size  = size_state.frame_size.load(std::memory_order_relaxed);
 	const std::string width_text  = ui_manager->GetVar(width_var);
 	const std::string height_text = ui_manager->GetVar(height_var);
 	uint32_t width = 0, height = 0;
-	if (!read_number(width_text, width) || !read_number(height_text, height) || width == 0 || height == 0
+	if (!ReadNumber(width_text, width) || !ReadNumber(height_text, height) || width == 0 || height == 0
 		|| width > EngineSizeState::MAX_SIZE || height > EngineSizeState::MAX_SIZE) {
+		width  = EngineSizeState::W(frame_size);
+		height = EngineSizeState::H(frame_size);
 		Log::Warn("Engine::DrainSettings: window size '{}' x '{}' is not two numbers from 1 to {} - keeping {} x {}",
-			width_text, height_text, EngineSizeState::MAX_SIZE, target_w, target_h);
-		ui_manager->SetVar(width_var,  target_w);
-		ui_manager->SetVar(height_var, target_h);
-		width  = target_w;
-		height = target_h;
+			width_text, height_text, EngineSizeState::MAX_SIZE, width, height);
+		ui_manager->SetVar(width_var,  width);
+		ui_manager->SetVar(height_var, height);
 	}
+	if (width != EngineSizeState::W(frame_size) || height != EngineSizeState::H(frame_size))
+		size_state.frame_size.store(EngineSizeState::Pack(width, height, WindowMode::Windowed, false),
+		                            std::memory_order_relaxed);
 
-	if (width == target_w && height == target_h && fullscreen == target_fullscreen) return;
-	// Биты заменённого поручения переходят в новое: main мог успеть его выполнить, и без них возврат к
-	// прежнему значению до окна не дошёл бы.
-	uint64_t new_request = EngineSizeState::Pack(width, height, fullscreen)
-	                     | (request & (EngineSizeState::SET_SIZE | EngineSizeState::SET_FULLSCREEN));
 	// Против поручения, не против окна: пока ящик не пуст, переменные размера не знают о ресайзе игрока, и
 	// сверка с окном откатила бы его.
-	if (width != target_w || height != target_h) new_request |= EngineSizeState::SET_SIZE;
-	if (fullscreen != target_fullscreen)          new_request |= EngineSizeState::SET_FULLSCREEN;
-	size_state.window_request.store(new_request, std::memory_order_relaxed);
+	const bool mode_changes = *mode != target_mode;
+	const bool size_changes = *mode != WindowMode::Fullscreen && (width != target_w || height != target_h);
+	if (!mode_changes && !size_changes) return;
+	// Разворот — как у цели, без предсказания: предсказанный выход из разворота совпал бы с окном, CHANGED не
+	// встал бы, и следующий тик принял бы оставшееся «on» за запись игры.
+	size_state.window_request.store(EngineSizeState::Pack(width, height, *mode, EngineSizeState::Maximized(target)),
+	                                std::memory_order_relaxed);
 }
 
 bool Engine::InitPlatform(const EngineConfig& cfg)
@@ -323,11 +349,33 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 		return false;
 	}
 
-	win = SDL_CreateWindow(cfg.title, safe_u32t_i(cfg.width), safe_u32t_i(cfg.height), cfg.window_flags);
+	using namespace DefaultSettingsNames;
+	uint32_t width = 0, height = 0;
+	if (!ReadNumber(ui_manager->GetVar(ui_manager->VarIdOf(WINDOW_WIDTH)), width)
+		|| !ReadNumber(ui_manager->GetVar(ui_manager->VarIdOf(WINDOW_HEIGHT)), height) || width == 0 || height == 0
+		|| width > EngineSizeState::MAX_SIZE || height > EngineSizeState::MAX_SIZE) {
+		width  = cfg.width;
+		height = cfg.height;
+	}
+	WindowMode        window_mode = WindowMode::Windowed;
+	const std::string mode_text   = ui_manager->GetVar(ui_manager->VarIdOf(WINDOW_MODE));
+	for (WindowMode candidate : { WindowMode::Windowed, WindowMode::Borderless, WindowMode::Fullscreen })
+		if (mode_text == WindowModeName(candidate)) window_mode = candidate;
+	const bool maximized = ui_manager->GetVar(ui_manager->VarIdOf(WINDOW_MAXIMIZED)) == "on";
+
+	SDL_WindowFlags window_flags = cfg.window_flags & ~(SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_MAXIMIZED);
+	if (maximized)                             window_flags |= SDL_WINDOW_MAXIMIZED;
+	if (window_mode == WindowMode::Borderless) window_flags |= SDL_WINDOW_BORDERLESS;
+	if (window_mode == WindowMode::Fullscreen) window_flags |= SDL_WINDOW_FULLSCREEN;
+	win = SDL_CreateWindow(cfg.title, safe_u32t_i(maximized ? cfg.width : width), safe_u32t_i(maximized ? cfg.height : height),
+	                       window_flags);
 	if (!win) {
 		Log::Warn("SDL_CreateWindow failed: {}", SDL_GetError());
 		return false;
 	}
+	SDL_SyncWindow(win);
+	size_state.frame_size.store(EngineSizeState::Pack(width, height, WindowMode::Windowed, false), std::memory_order_relaxed);
+	OnWindowChanged(EngineSizeState::Pack(width, height, window_mode, maximized));
 
 	// SDL включает depthBiasClamp только по запросу, а без неё ненулевой depth_bias_clamp у spd - ошибка валидации.
 	VkPhysicalDeviceFeatures vk10_features{};
@@ -365,6 +413,9 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 	size_state.supported_present_modes.store(supported_present_modes, std::memory_order_relaxed);
 
 	SDL_GPUPresentMode desired_mode = cfg.present_mode;
+	const std::string  present_text = ui_manager->GetVar(ui_manager->VarIdOf(PRESENT_MODE));
+	for (SDL_GPUPresentMode mode : { SDL_GPU_PRESENTMODE_VSYNC, SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX })
+		if (present_text == PresentModeName(mode)) desired_mode = mode;
 	SDL_GPUSwapchainComposition desired_comp = cfg.composition;
 	if (!(supported_present_modes & (1u << desired_mode))) {
 		Log::Warn("Present mode {} not supported - falling back to VSYNC", (int)desired_mode);
@@ -388,14 +439,10 @@ bool Engine::InitPlatform(const EngineConfig& cfg)
 
 Engine::Engine(const EngineConfig& cfg)
 {
+	ui_manager = new UI_Manager();
+	ui_manager->LoadSettings(UserPath("config/settings.json"));
+	DefaultResourceSet::SetDefaultSettings(ui_manager, cfg);
 	if (!InitPlatform(cfg)) return;
-	// Окно, открывшееся не размером cfg (полноэкранный старт), иначе дало бы на событиях создания CHANGED, и
-	// первый тик переписал бы фактом настройки окна, прочитанные из файла.
-	int window_w = 0, window_h = 0;
-	SDL_GetWindowSize(win, &window_w, &window_h);
-	size_state.window.store(EngineSizeState::Pack(safe_i_u32(window_w), safe_i_u32(window_h),
-	                                              (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0),
-	                        std::memory_order_relaxed);
 	transfer_manager = new TransferManager(dev);
 	queue_manager = new QueueManager(dev);
 	buffer_manager = new BufferManager(dev);
@@ -430,7 +477,6 @@ Engine::Engine(const EngineConfig& cfg)
 	ui_data_module = new UI_DataModule();
 	ui_clip_data_module = new UI_ClipDataModule();
 	transform_hierarchy = new TransformHierarchySystem();
-	ui_manager = new UI_Manager();
 
 	engine_context = new EngineContext(buffer_manager, texture_manager, pass_manager, material_manager, object_manager, shader_manager, model_manager, camera_manager, pipe_manager, batch_builder, texture_loader);
 	engine_context->SetInputManager(input_manager);
@@ -466,8 +512,6 @@ Engine::Engine(const EngineConfig& cfg)
 			UserPath("config"), config_error.message());
 	UI_ImGui::Init(win, dev);
 	DefaultResourceSet::SetDefaultResources(engine_context);
-	ui_manager->LoadSettings(UserPath("config/settings.json"));
-	DefaultResourceSet::SetDefaultSettings(engine_context, cfg);
 	DefaultShaderProgramSet::SetDefaultShaders(engine_context, light_data_module);
 	DefaultShaderProgramSet::SetCullingPrograms(engine_context, culling_data_module);
 	DefaultShaderProgramSet::SetBloomPrograms(engine_context);
@@ -555,7 +599,8 @@ int Engine::Run()
 			// Слово с неснятым CHANGED не равно никакому окну, и флаг остаётся; эхо выполненного поручения
 			// совпадает со словом и флага не ставит.
 			if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN
-				|| event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN)
+				|| event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN || event.type == SDL_EVENT_WINDOW_MAXIMIZED
+				|| event.type == SDL_EVENT_WINDOW_RESTORED)
 				OnWindowChanged(size_state.window.load(std::memory_order_relaxed));
 			if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
 				size_state.present_modes_stale.store(true, std::memory_order_relaxed);
@@ -565,15 +610,38 @@ int Engine::Run()
 
 		uint64_t window_request = size_state.window_request.load(std::memory_order_relaxed);
 		if (window_request) {
-			if (window_request & EngineSizeState::SET_FULLSCREEN)
-				SDL_SetWindowFullscreen(win, EngineSizeState::Fullscreen(window_request));
-			if (window_request & EngineSizeState::SET_SIZE)
-				SDL_SetWindowSize(win, safe_u32t_i(EngineSizeState::W(window_request)),
-				                       safe_u32t_i(EngineSizeState::H(window_request)));
+			const WindowMode      mode         = EngineSizeState::Mode(window_request);
+			const int             width        = safe_u32t_i(EngineSizeState::W(window_request));
+			const int             height       = safe_u32t_i(EngineSizeState::H(window_request));
+			const SDL_WindowFlags window_flags = SDL_GetWindowFlags(win);
+			switch (mode) {
+			case WindowMode::Fullscreen:
+				if (!(window_flags & SDL_WINDOW_FULLSCREEN)) SDL_SetWindowFullscreen(win, true);
+				break;
+			case WindowMode::Windowed:
+			case WindowMode::Borderless: {
+				if (window_flags & SDL_WINDOW_FULLSCREEN) SDL_SetWindowFullscreen(win, false);
+				SDL_SetWindowBordered(win, mode == WindowMode::Windowed);
+				// Размер развёрнутого окна Windows не меняет, а выход из полноэкранного режима мог вернуть разворот.
+				SDL_SyncWindow(win);
+				int window_w = 0, window_h = 0;
+				SDL_GetWindowSize(win, &window_w, &window_h);
+				if (window_w != width || window_h != height) {
+					if (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(win);
+					SDL_SyncWindow(win);
+					SDL_SetWindowSize(win, width, height);
+				}
+				if (mode == WindowMode::Borderless) {
+					const SDL_DisplayID display = SDL_GetDisplayForWindow(win);
+					SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED_DISPLAY(display), SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+				}
+				break;
+			}
+			}
 			SDL_SyncWindow(win);
 			// Не принятое окном поручение события не даёт: без этой публикации с CHANGED переменные так и
 			// разошлись бы с окном, и дрейн ставил бы поручение каждый тик.
-			OnWindowChanged(window_request & ~(EngineSizeState::SET_SIZE | EngineSizeState::SET_FULLSCREEN));
+			OnWindowChanged(window_request);
 			// Очищать только после публикации: дрейн, увидев пустой ящик, сверяет переменные с окном и до
 			// публикации увидел бы старое окно и поставил бы поручение заново. Не прошёл CAS — дрейн положил
 			// новое поручение, оно выполнится на следующей итерации.
@@ -590,6 +658,7 @@ int Engine::Run()
 Engine::~Engine()
 {
 	if (!init_ok) {
+		delete ui_manager;
 		SDL_DestroyGPUDevice(dev);
 		SDL_DestroyWindow(win);
 		SDL_Quit();

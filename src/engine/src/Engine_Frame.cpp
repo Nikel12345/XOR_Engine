@@ -339,11 +339,13 @@ bool Engine::RenderFunc(uint8_t slot)
 		return false;
 	}
 
-	// Размер назначения берём из свопчейна: в него и бьёт present-блит. Инструкции зовутся безусловно
-	// каждый кадр — пересоздание гейтит сам таргет, сравнивая с применённым
+	// Инструкции зовутся безусловно каждый кадр — пересоздание гейтит сам таргет, сравнивая с применённым
 	// (TextureManager::RecreateAtlasTexture).
 	pass_manager->SetSwapchain(tex, w, h);
-	texture_manager->ExecuteResizeInstructions(w, h);
+	const bool     fullscreen = EngineSizeState::Mode(size_state.window.load(std::memory_order_relaxed)) == WindowMode::Fullscreen;
+	const uint64_t frame_size = size_state.frame_size.load(std::memory_order_relaxed);
+	texture_manager->ExecuteResizeInstructions(fullscreen ? EngineSizeState::W(frame_size) : w,
+	                                           fullscreen ? EngineSizeState::H(frame_size) : h);
 	texture_manager->TrashTextures(slot_controller->RenderFencesDone());
 	pass_manager->SetRenderFrame(slot, batch_builder->AskLayout(slot));
 	pass_manager->ResolveAllTextureTargets();

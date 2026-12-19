@@ -4,7 +4,9 @@
 class EngineContext;
 class BufferManager;
 class TextureManager;
+class UI_Manager;
 struct EngineConfig;
+enum class WindowMode : uint8_t;
 
 namespace DefaultBuffersNames {
 	inline constexpr const char* DEFAULT_TRANSFORM_BUFFER = "DefaultTransformBuffer";
@@ -52,17 +54,19 @@ namespace DefaultAtlasNames {
 namespace DefaultSettingsNames {
 	inline constexpr const char* FPS_LIMIT     = "engine_fps_limit";       // число, 0 — без лимита
 	inline constexpr const char* PRESENT_MODE  = "engine_present_mode";    // vsync / mailbox / immediate
-	inline constexpr const char* WINDOW_WIDTH  = "engine_window_width";
-	inline constexpr const char* WINDOW_HEIGHT = "engine_window_height";
-	inline constexpr const char* FULLSCREEN    = "engine_fullscreen";      // on / off
+	inline constexpr const char* WINDOW_WIDTH     = "engine_window_width";
+	inline constexpr const char* WINDOW_HEIGHT    = "engine_window_height";
+	inline constexpr const char* WINDOW_MODE      = "engine_window_mode";      // windowed / borderless / fullscreen
+	inline constexpr const char* WINDOW_MAXIMIZED = "engine_window_maximized"; // on / off, пишет только окно
 
 	const char* PresentModeName(SDL_GPUPresentMode mode);
+	const char* WindowModeName(WindowMode mode);
 };
 
 namespace DefaultResourceSet
 {
     void SetDefaultResources(EngineContext* ctx);
-    void SetDefaultSettings(EngineContext* ctx, const EngineConfig& cfg);
+    void SetDefaultSettings(UI_Manager* ui, const EngineConfig& cfg);
     void CreateDefaultBuffers(BufferManager* bm);
     void CreateDefaultTextureResources(TextureManager* tm);
 }

@@ -249,15 +249,28 @@ const char* DefaultSettingsNames::PresentModeName(SDL_GPUPresentMode mode)
     return "";
 }
 
-void DefaultResourceSet::SetDefaultSettings(EngineContext* ctx, const EngineConfig& cfg)
+const char* DefaultSettingsNames::WindowModeName(WindowMode mode)
+{
+    switch (mode) {
+    case WindowMode::Windowed:   return "windowed";
+    case WindowMode::Borderless: return "borderless";
+    case WindowMode::Fullscreen: return "fullscreen";
+    }
+    return "";
+}
+
+void DefaultResourceSet::SetDefaultSettings(UI_Manager* ui, const EngineConfig& cfg)
 {
     using namespace DefaultSettingsNames;
-    UI_Manager* ui = ctx->GetUIManager();
     const ResourceTag tags    = ResourceTag::CodeOwned | ResourceTag::System | ResourceTag::Default;
     const UIVarFlag   setting = UIVarFlag::Setting;
-    ui->InternVar(FPS_LIMIT,     std::to_string(cfg.fps_limit), tags, setting);
-    ui->InternVar(PRESENT_MODE,  PresentModeName(cfg.present_mode), tags, setting);
-    ui->InternVar(WINDOW_WIDTH,  std::to_string(cfg.width), tags, setting);
-    ui->InternVar(WINDOW_HEIGHT, std::to_string(cfg.height), tags, setting);
-    ui->InternVar(FULLSCREEN,    (cfg.window_flags & SDL_WINDOW_FULLSCREEN) ? "on" : "off", tags, setting);
+    const WindowMode  mode    = (cfg.window_flags & SDL_WINDOW_FULLSCREEN) ? WindowMode::Fullscreen
+                              : (cfg.window_flags & SDL_WINDOW_BORDERLESS) ? WindowMode::Borderless
+                                                                           : WindowMode::Windowed;
+    ui->InternVar(FPS_LIMIT,        std::to_string(cfg.fps_limit), tags, setting);
+    ui->InternVar(PRESENT_MODE,     PresentModeName(cfg.present_mode), tags, setting);
+    ui->InternVar(WINDOW_WIDTH,     std::to_string(cfg.width), tags, setting);
+    ui->InternVar(WINDOW_HEIGHT,    std::to_string(cfg.height), tags, setting);
+    ui->InternVar(WINDOW_MODE,      WindowModeName(mode), tags, setting);
+    ui->InternVar(WINDOW_MAXIMIZED, (cfg.window_flags & SDL_WINDOW_MAXIMIZED) ? "on" : "off", tags, setting);
 }

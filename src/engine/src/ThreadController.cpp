@@ -147,7 +147,10 @@ void ThreadController::SimulationThread()
 
         if (elapsed_ms < period_ms)
         {
-            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(period_ms - elapsed_ms));
+            // Не дробный остаток: sleep_for в MSVC округлит его вверх до миллисекунды, и при лимите 60 выйдет
+            // около 57.
+            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(
+                std::chrono::duration<double, std::milli>(period_ms - elapsed_ms)));
         }
     }
 }
@@ -232,7 +235,9 @@ void ThreadController::RenderThread()
 
         if (elapsed_ms < period_ms)
         {
-            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(period_ms - elapsed_ms));
+            // Целые миллисекунды вниз — по той же причине, что в SimulationThread.
+            std::this_thread::sleep_for(std::chrono::floor<std::chrono::milliseconds>(
+                std::chrono::duration<double, std::milli>(period_ms - elapsed_ms)));
         }
     }
 }
