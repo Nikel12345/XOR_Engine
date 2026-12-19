@@ -117,10 +117,6 @@ private:
 
     std::unordered_map<SceneName, std::unique_ptr<SceneData>> scenes_data;
 	uint64_t entity_revision = 0;
-    // «Про отсутствие активной сцены уже сообщено»: геттеры сцены зовут десятки раз за кадр, и
-    // без флага состояние топит себя в логе — сотни строк в секунду роняют ещё и fps, то есть
-    // ровно тот пустой кадр, который смотрят. Логируется каждый ВХОД в состояние, ровно раз.
-    bool no_active_scene_reported = false;
 };
 
 #include "ObjectManager.inl"

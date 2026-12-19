@@ -106,31 +106,15 @@ void ObjectManager::SetActiveScene(const SceneName& scene_name)
 
 SceneData* ObjectManager::GetActiveScene()
 {
-    for (auto& [name, scene] : scenes_data) {
-        if (scene->is_active) {
-            no_active_scene_reported = false;
-            return scene.get();
-        }
-    }
-    if (!no_active_scene_reported) {
-        no_active_scene_reported = true;
-        Log::Warn("No active scene found! (further reports suppressed until one becomes active)");
-    }
+    for (auto& [name, scene] : scenes_data)
+        if (scene->is_active) return scene.get();
     return nullptr;
 }
 
 SceneName ObjectManager::GetActiveSceneName()
 {
-    for (auto& [name, scene] : scenes_data) {
-        if (scene->is_active) {
-            no_active_scene_reported = false;
-            return name;
-        }
-    }
-    if (!no_active_scene_reported) {
-        no_active_scene_reported = true;
-        Log::Warn("No active scene found! (further reports suppressed until one becomes active)");
-    }
+    for (auto& [name, scene] : scenes_data)
+        if (scene->is_active) return name;
     // ПУСТОЕ имя = «активной сцены нет», и потребители обязаны читать его так: CreateScene и
     // LoadScene его отвергают, UI на нём не рисует блок сцен и не шлёт команд.
     return {};
